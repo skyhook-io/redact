@@ -20,6 +20,17 @@ Blanking out anything that looks suspicious isn't the answer either. An agent de
 - **Sharing by hand:** clean a log or manifest before pasting it into a chat, ticket or pull request.
 - **Your own Go services:** clean text before it is logged or sent elsewhere.
 
+## Design goals
+
+- **Fast enough to always leave on.** A few microseconds for a typical log line, so it can run on every tool result and log stream. Benchmarks run in CI.
+- **Broad coverage.** Three kinds of detection, because each misses what the others catch:
+  - known formats, such as GitHub, AWS and Slack tokens, JWTs and private keys;
+  - secrets identified by their name or position, such as `password=`, `Authorization:` headers and passwords in URLs;
+  - structure, such as JSON fields, environment variables and Kubernetes Secrets.
+- **Few false alarms.** Hiding an image digest or a resource version makes the output less useful, so harmless values are tested as carefully as secrets.
+- **No dependencies in the library.** Only Go's standard library, so it's easy to add and review. The CLI may use a YAML parser, kept out of the library's module.
+- **Local only.** It makes no network calls.
+
 ## Planned interface
 
 ```go
