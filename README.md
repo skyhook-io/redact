@@ -31,6 +31,24 @@ Blanking out anything that looks suspicious isn't the answer either. An agent de
 - **No dependencies in the library.** Only Go's standard library, so it's easy to add and review. The CLI may use a YAML parser, kept out of the library's module.
 - **Local only.** It makes no network calls.
 
+## Why not an existing tool?
+
+We wanted to use one. In December 2026 we ran seven open source tools on 82 made-up secrets, 28 harmless values and about 67,000 real log lines from Kubernetes clusters, and read their source. Each does its own job well, but each had a drawback that ruled it out for cleaning what an AI agent reads from a cluster:
+
+| Tool | What ruled it out for us |
+|---|---|
+| [flare-redact](https://github.com/flare-collection/flare-redact) | The closest fit. Its Go engine took about 870 µs per log line. On Kubernetes objects it hid the names of Secrets but left a `DB_PASSWORD` environment value visible. |
+| [Betterleaks](https://github.com/betterleaks/betterleaks) | A scanner first. It missed `password=…` when more text followed on the line, and its redaction package brings in eight other modules. |
+| [goredact](https://github.com/baum-ai/goredact) | Fast and dependency-free, but text only. It missed several token formats, such as DigitalOcean, Databricks and Atlassian. |
+| [mask-go](https://github.com/koki-develop/mask-go) | The fastest, with no false alarms on our logs. It looks for known token formats, so it misses ordinary passwords. |
+| [portcullis](https://github.com/docker/portcullis) | It also looks for card numbers and hid Kubernetes resource versions as if they were cards, with no option to turn that off. It has no general rule for passwords. |
+| [PII-Shield](https://github.com/pii-shield/pii-shield) | It caught nearly every secret, but changed 38% of our log lines, and still 20% after we raised its threshold. |
+| [ferret-scan](https://github.com/awslabs/ferret-scan) | Built for files and documents. It took about 330 µs per log line and missed many token formats. |
+
+None of them handled Kubernetes objects the way we needed: hide the value, keep the reference.
+
+We wrote the test samples ourselves, so treat this as why we made our choice, not as a ranking. These projects are changing quickly, and corrections are welcome.
+
 ## Planned interface
 
 ```go
