@@ -15,7 +15,7 @@ It replaces each secret with `[REDACTED]` and keeps what you need to debug: name
 - **Quiet.** It changed **5** of 32,000 lines of [public logs](https://github.com/logpai/loghub) that we had never tried it on. The one tool that hides about as much changed 12,833.
 - **The broadest.** It knows the keys of **304 services** by their format, anywhere in a text, and of **249 more** by the name of their setting, such as `DEEPGRAM_API_KEY` ([the list](SERVICES.md)). The next longest list of the eight covers 291.
 - **Made for Kubernetes.** In plain YAML text, it's the only one of the eight that hides every value in a Secret and the passwords in a container's environment.
-- **Small, with zero dependencies.** Two functions, nothing to `require` in its `go.mod`, no network calls, nothing to configure. It adds half a megabyte to a Go server.
+- **Small, with zero dependencies.** Two functions and one type, nothing to `require` in its `go.mod`, no network calls, nothing to configure. It adds half a megabyte to a Go server.
 
 [The numbers](#how-it-compares-with-other-redaction-tools) are below, with their fine print. See also the [charts](docs/comparison.md#at-a-glance) and [where other tools win](docs/comparison.md#when-to-use-another-tool).
 

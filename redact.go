@@ -18,3 +18,17 @@ import "github.com/skyhook-io/redact/internal/engine"
 // Text returns s with the secrets in it replaced by [REDACTED]. Each call is on
 // its own: a private key is only found whole if all its lines are in s.
 func Text(s string) string { return engine.Text(s) }
+
+// Lines redacts a text one line at a time, for lines that arrive one by one or
+// that have something else before each, such as a timestamp. It remembers the
+// lines before, so it finds what [Text] finds in all of them together, such as
+// a private key or a password on the line below its name. The exception is a
+// Kubernetes Secret whose kind comes after its data.
+//
+// The zero value is ready. Use one for each text, and not from several
+// goroutines at once.
+type Lines struct{ lines engine.Lines }
+
+// Next returns the next line with the secrets in it replaced by [REDACTED].
+// Pass a line without its line break. There is always one line for each.
+func (l *Lines) Next(line string) string { return l.lines.Next(line) }

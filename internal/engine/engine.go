@@ -172,9 +172,32 @@ func (s *Stream) Text(lines string) string { return render(lines, s.Find(lines))
 // Find returns what Text hides. Use one of the two.
 func (s *Stream) Find(lines string) []Finding { return std().find(lines, &s.b, nil) }
 
+// Lines redacts the lines of one text one at a time. The zero value is ready.
+type Lines struct{ b block }
+
+// Next returns a line, without its line break, with the secrets in it replaced.
+func (l *Lines) Next(line string) string {
+	out := render(line+"\n", std().find(line+"\n", &l.b, nil))
+	if out == "" && line != "" {
+		return Marker // a line in the middle of a secret
+	}
+	return strings.TrimSuffix(out, "\n")
+}
+
 // find appends the findings of text, which starts at a line's start, to out.
 // b carries an unfinished block from one call to the next.
 func (x *index) find(text string, b *block, out []Finding) []Finding {
+	if plain, cuts := uncolored(text); cuts != nil {
+		n := len(out)
+		out = x.findPlain(plain, b, out)
+		restore(out[n:], cuts)
+		return out
+	}
+	return x.findPlain(text, b, out)
+}
+
+// findPlain is find for a text without terminal sequences.
+func (x *index) findPlain(text string, b *block, out []Finding) []Finding {
 	b.budget = 8*len(text) + 1<<20
 	for i := 0; i < len(text); {
 		limit := len(text)
