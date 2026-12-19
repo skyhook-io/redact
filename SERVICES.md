@@ -1,4 +1,4 @@
-# Services
+# API keys and tokens that redact recognizes, by service
 
 What `redact` knows by name, so that you can look yours up. A test checks this file against the rules.
 

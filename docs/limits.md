@@ -1,4 +1,4 @@
-# Known limits
+# What redact does not hide: known limits
 
 What `redact` leaves readable although it may be a secret. Some of it is on purpose, because the rule that would catch it hides too much else. Know of another one? [Add it as a test case](../CONTRIBUTING.md).
 

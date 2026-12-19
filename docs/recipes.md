@@ -1,0 +1,97 @@
+# Recipes: redact secrets in Go loggers, MCP servers, kubectl and CI
+
+Short, complete answers. Each was run as it stands here. To install the command:
+
+```sh
+go install github.com/skyhook-io/redact/cmd/redact@latest
+```
+
+## How do I redact secrets from Go logs?
+
+Wrap the writer that your logger writes to. This works for `log/slog`, `log`, and others that write each record at once:
+
+```go
+type redactingWriter struct{ w io.Writer }
+
+func (r redactingWriter) Write(p []byte) (int, error) {
+	if _, err := io.WriteString(r.w, redact.Text(string(p))); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+logger := slog.New(slog.NewJSONHandler(redactingWriter{os.Stdout}, nil))
+logger.Error("connect failed", "user", "app", "password", "hunter2", "dsn", "postgres://app:hunter2@db/shop")
+// {…,"msg":"connect failed","user":"app","password":"[REDACTED]","dsn":"postgres://app:[REDACTED]@db/shop"}
+```
+
+It also catches secrets that nobody marked as such, for example in an error message from a database driver. For a type of your own that must never be logged, implement [`slog.LogValuer`](https://pkg.go.dev/log/slog#LogValuer) as well.
+
+## How do I keep secrets out of what an AI agent reads?
+
+Redact at the one place that all tool results pass through, not in each tool. In an MCP server with the [official Go SDK](https://github.com/modelcontextprotocol/go-sdk), that is a middleware:
+
+```go
+server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		result, err := next(ctx, method, req)
+		if err != nil {
+			return nil, errors.New(redact.Text(err.Error()))
+		}
+		if r, ok := result.(*mcp.CallToolResult); ok {
+			for _, c := range r.Content {
+				if text, ok := c.(*mcp.TextContent); ok {
+					text.Text = redact.Text(text.Text)
+				}
+			}
+		}
+		return result, nil
+	}
+})
+```
+
+If your tools return `StructuredContent` or your server has resources, redact those too. Where you have the decoded data, use `redact.Object`: it sees which value belongs to which field. [Radar](https://github.com/skyhook-io/radar), a Kubernetes UI with an MCP server, is what `redact` was made for.
+
+## How do I redact secrets from kubectl output before I share it?
+
+```sh
+kubectl logs -f my-pod | redact
+kubectl describe pod my-pod | redact
+kubectl get secret my-secret -o yaml | redact
+kubectl get deploy my-app -o json | redact --json
+```
+
+In a Secret it hides every value, whatever its key is called, and also the copy that `kubectl apply` leaves in the `kubectl.kubernetes.io/last-applied-configuration` annotation. In a Pod or Deployment it hides the values of variables such as `DB_PASSWORD`, and keeps names, images and references to Secrets:
+
+```yaml
+    - name: DB_PASSWORD
+      value: [REDACTED]
+    - name: LOG_LEVEL
+      value: debug
+```
+
+## How do I clean a log before I paste it into ChatGPT, Claude or an issue?
+
+```sh
+redact < app.log > clean.log
+pbpaste | redact | pbcopy        # the clipboard, on macOS
+```
+
+To see first what it would hide, and why, without showing the secrets:
+
+```sh
+redact --explain < app.log
+```
+
+## How do I redact the output of a command or a CI job?
+
+```sh
+set -o pipefail                  # keep the exit code of the first command
+./deploy.sh 2>&1 | redact
+```
+
+It writes line by line as the output comes. GitHub Actions and other CI systems mask the secrets that they handed out themselves. This also hides those that the job read from elsewhere.
+
+## Which secrets does it find?
+
+Tokens and keys of [304 services by their format](../SERVICES.md), values with a telling name such as `password`, and Kubernetes Secrets. It does not hide personal data or random strings without a name. [What it misses](limits.md) and [how it compares with other tools](comparison.md) have the details.
