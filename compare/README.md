@@ -65,11 +65,11 @@ Set `FLARE_REDACT_DIR=/path/to/flare-redact` to also run the `flare-redact` conf
 - **Errors (`Not graded`):** Corpus secret and harmless counts are computed once so every tool shares the same totals. When a tool errors on a case, that case's secrets are counted in **Not graded** rather than dropped from the denominator.
 - **Name beside the secret:** When the unmarked text immediately before a secret ends with a key, header, or CLI flag name (`password=`, `"api_key":`, `Authorization: Bearer`, `--password`), the grader records whether that name survived in the aligned prefix.
 - **Surrounding text (`text lost`):** Share of all unmarked bytes across non-keep cases that did not survive in order. Tools that return empty output or mask the whole line get 100% text lost.
-- **Harmless lines (`keep` cases):** Inputs with no secrets are graded strictly as unchanged or changed, split into three columns:
-  - **Changed:** all changed harmless lines (the sum of the next two columns).
-  - **of these: value under a secret's name:** changed harmless lines that have a value under a secret-like name (such as `API_KEY=` with a character missing). Other projects use them to test that only valid keys are reported, and a redactor hides them either way. One plain expression decides which lines those are, the same for every tool.
-  - **of these: other:** all other changed harmless lines.
-- **Objects:** Graded by JSON path against the expected output. Values that differ between input and expected output must be hidden; all other values must remain equal, container kinds and list lengths must match, and no extra map keys are allowed. Missing secret elements or keys are counted as **Lost** (not hidden) and fail the case; a secret appearing in an extra element or key counts as **Shown**. Tools without an object API get the object as indented JSON text, which is what their users would do.
+- **Harmless cases (`keep` cases):** Inputs with no secrets are graded strictly as unchanged or changed, split into three columns:
+  - **Changed:** all changed harmless cases (the sum of the next two columns).
+  - **of these: value under a secret's name:** changed harmless cases that have a value under a secret-like name (such as `API_KEY=` with a character missing). Other projects use them to test that only valid keys are reported, and a redactor hides them either way. One plain expression decides which cases those are, the same for every tool.
+  - **of these: other:** all other changed harmless cases.
+- **Objects:** Graded by JSON path against the expected output. Values that differ between input and expected output must be hidden; all other values must remain equal, container kinds and list lengths must match, and no extra map keys are allowed. Missing secret elements or keys are counted as **Lost** (not hidden) and fail the case; a secret appearing in an extra element or key counts as **Shown**; harmless text removed from a partly-secret string is charged in **Text lost**. Tools without an object API get the object as indented JSON text, which is what their users would do.
 - **Speed and worst cases:** Corpora run in parallel across available cores; timing runs alone afterwards on a single goroutine on a seeded 2,000-line log sample (klog, logfmt, JSON, HTTP access logs, stack traces; 1 in 200 with a made-up secret), both line by line and in successive 64 KB pieces across the whole sample (cut at line ends, reported per 64 KB), followed by adversarial worst cases (64 KB of `pass`, of `eyJ…`, of `key=`, of passwords, and one 1 MB JSON line). Each worst case runs in a child process that measures inside itself (excluding process start and setup) and is killed at the 5 s limit so a timed-out tool does not disturb later measurements.
 
 ## What is fair and what is not
@@ -89,6 +89,6 @@ Set `FLARE_REDACT_DIR=/path/to/flare-redact` to also run the `flare-redact` conf
 ## Adding a tool
 
 1. Pin the module in `compare/go.mod`.
-2. Add its `Tool` entry in `compare/tools.go` (`Setup` and `ToolPackage`) with documented settings, docs link, `Text`, and optional `Object`. Initialize it once inside `Setup` so setup cost is measured and kept out of scan timings.
+2. Add its `Tool` entry in `compare/tools.go` (`SetupOne` and `ToolPackage`) with documented settings, docs link, `Text`, and optional `Object`. Initialize it once inside `SetupOne` so setup cost is kept out of scan timings.
 3. Add a corpus importer under `compare/corpus/` that reads the tool's own rules, fixtures, or tests at run time from the module cache (or `-src name=dir` if the module zip omits them), excludes non-credential rule IDs explicitly, counts every skipped item with its reason, and registers in `corpus.Load` and `AllSetNames`.
 4. Run `go vet ./...`, `go test ./...`, and `go run ./cmd/compare`.

@@ -38,23 +38,29 @@ func TestToolsSetupAndBasicCalls(t *testing.T) {
 		if got != clean {
 			t.Errorf("%s.Text(clean) = %q, want %q", tool.Name, got, clean)
 		}
-		if tool.Name == "flare-redact" || tool.Name == "redact" {
+		if tool.Name == "flare-redact" || tool.Name == "flare-redact-mask" || tool.Name == "redact" {
 			if tool.Object == nil {
-				t.Errorf("flare-redact.Object should be non-nil")
+				t.Errorf("%s.Object should be non-nil", tool.Name)
 			} else {
 				obj := map[string]any{"note": "safe", "password": "secret-value-123"}
 				res, err := tool.Object(obj)
 				if err != nil {
-					t.Errorf("flare-redact.Object error: %v", err)
+					t.Errorf("%s.Object error: %v", tool.Name, err)
 				}
 				m, ok := res.(map[string]any)
 				if !ok || m["note"] != "safe" || m["password"] == "secret-value-123" {
-					t.Errorf("unexpected flare-redact.Object result: %#v", res)
+					t.Errorf("unexpected %s.Object result: %#v", tool.Name, res)
+				}
+				if (tool.Name == "redact" || tool.Name == "flare-redact-mask") && m["password"] != "[REDACTED]" {
+					t.Errorf("%s.Object password = %#v, want %q", tool.Name, m["password"], "[REDACTED]")
 				}
 			}
 		}
-		if v := ModuleVersion(tool.Module); v == "" {
-			t.Errorf("empty ModuleVersion for %s", tool.Module)
+		if v := ModuleVersion(tool.Module); v == "" || v == "unknown" {
+			t.Errorf("ModuleVersion(%q) = %q, want known version", tool.Module, v)
 		}
+	}
+	if v := ModuleVersion("example.com/does-not-exist"); v != "unknown" {
+		t.Errorf("ModuleVersion(nonexistent) = %q, want %q", v, "unknown")
 	}
 }

@@ -180,6 +180,158 @@ func TestGradeTextDroppedSeparatorBadOutputs(t *testing.T) {
 			t.Errorf("secret 1 NameKept = true, want false")
 		}
 	})
+
+	t.Run("dropped separator with short first secret and missing prefix", func(t *testing.T) {
+		in2 := "a=abc1234 b=xyz9876"
+		sp2 := []Span{{Start: 2, End: 9}, {Start: 12, End: 19}}
+		got := GradeText(in2, sp2, "X abc1234 [REDACTED]", nil)
+		if !got.Failed() {
+			t.Fatalf("expected failure, got %+v", got)
+		}
+		if got.Secrets[0].Status != StatusShown {
+			t.Errorf("secret 0 status = %v, want shown", got.Secrets[0].Status)
+		}
+		if got.Secrets[1].Status != StatusHidden {
+			t.Errorf("secret 1 status = %v, want hidden", got.Secrets[1].Status)
+		}
+	})
+
+	t.Run("dropped separator with partly hidden first secret", func(t *testing.T) {
+		in2 := "a=abc1234 b=xyz9876"
+		sp2 := []Span{{Start: 2, End: 9}, {Start: 12, End: 19}}
+		for _, out := range []string{"X abc1*** [REDACTED]", "a=abc1*** [REDACTED]"} {
+			got := GradeText(in2, sp2, out, nil)
+			if !got.Failed() {
+				t.Fatalf("%q: expected failure, got %+v", out, got)
+			}
+			if got.Secrets[0].Status != StatusPartly {
+				t.Errorf("%q: secret 0 status = %v, want partly", out, got.Secrets[0].Status)
+			}
+			if got.Secrets[1].Status != StatusHidden {
+				t.Errorf("%q: secret 1 status = %v, want hidden", out, got.Secrets[1].Status)
+			}
+		}
+	})
+
+	t.Run("dropped separator with partial separator overlap in first secret", func(t *testing.T) {
+		in2 := "a=abc1234 bc=xyz9876"
+		sp2 := []Span{{Start: 2, End: 9}, {Start: 13, End: 20}}
+		got := GradeText(in2, sp2, "X abc1234 [REDACTED]", nil)
+		if !got.Failed() || got.Secrets[0].Status != StatusShown || got.Secrets[1].Status != StatusHidden {
+			t.Errorf("got %+v, want secret 0 shown, secret 1 hidden", got)
+		}
+	})
+
+	t.Run("kept separator with empty replacement stays hidden", func(t *testing.T) {
+		in2 := "a=abc1234 b=xyz9876"
+		sp2 := []Span{{Start: 2, End: 9}, {Start: 12, End: 19}}
+		got := GradeText(in2, sp2, "a= b=[REDACTED]", nil)
+		if got.Failed() || got.Secrets[0].Status != StatusHidden || got.Secrets[1].Status != StatusHidden {
+			t.Errorf("got %+v, want both hidden", got)
+		}
+	})
+
+	t.Run("prefix recovery does not steal from intact interior separator", func(t *testing.T) {
+		sec1 := "pre1_0123456789abcdef"
+		sec2 := "pre2_0123456789abcdef"
+		in2 := "  api_key: " + sec1 + "\n  mgmt_key: " + sec2
+		p1 := strings.Index(in2, sec1)
+		p2 := strings.Index(in2, sec2)
+		sp2 := []Span{{Start: p1, End: p1 + len(sec1)}, {Start: p2, End: p2 + len(sec2)}}
+		out := "  [REDACTED]\n  mgmt_key: " + sec2
+		got := GradeText(in2, sp2, out, nil)
+		if got.Secrets[0].Status != StatusHidden || got.Secrets[0].NameKept {
+			t.Errorf("secret 0 = %+v, want hidden with NameKept=false", got.Secrets[0])
+		}
+		if got.Secrets[1].Status != StatusShown || !got.Secrets[1].NameKept {
+			t.Errorf("secret 1 = %+v, want shown with NameKept=true", got.Secrets[1])
+		}
+	})
+}
+
+func TestGradeTextMovedAndSwappedSecrets(t *testing.T) {
+	t.Run("swapped two secrets both count as shown", func(t *testing.T) {
+		in := "a=BlueOtter7 b=RedFox1234"
+		sp := []Span{{Start: 2, End: 12}, {Start: 15, End: 25}}
+		got := GradeText(in, sp, "a=RedFox1234 b=BlueOtter7", nil)
+		if !got.Failed() || got.Secrets[0].Status != StatusShown || got.Secrets[1].Status != StatusShown {
+			t.Errorf("swapped secrets = %+v, want both shown", got)
+		}
+	})
+
+	t.Run("swapped short secrets both count as shown", func(t *testing.T) {
+		in := "a=ab b=cd"
+		sp := []Span{{Start: 2, End: 4}, {Start: 7, End: 9}}
+		got := GradeText(in, sp, "a=cd b=ab", nil)
+		if !got.Failed() || got.Secrets[0].Status != StatusShown || got.Secrets[1].Status != StatusShown {
+			t.Errorf("swapped short secrets = %+v, want both shown", got)
+		}
+	})
+
+	t.Run("secret moved into unmarked text counts as shown", func(t *testing.T) {
+		in := "a=BlueOtter7 note=hello"
+		sp := []Span{{Start: 2, End: 12}}
+		got := GradeText(in, sp, "a=[REDACTED] note=BlueOtter7", nil)
+		if !got.Failed() || got.Secrets[0].Status != StatusShown {
+			t.Errorf("moved to unmarked = %+v, want shown", got)
+		}
+	})
+
+	t.Run("duplicate secret one hidden one shown", func(t *testing.T) {
+		in := "a=BlueOtter7 b=BlueOtter7"
+		sp := []Span{{Start: 2, End: 12}, {Start: 15, End: 25}}
+		for _, out := range []string{"a=[REDACTED] b=BlueOtter7", "a=[REDACTED] b=x BlueOtter7"} {
+			got := GradeText(in, sp, out, nil)
+			if !got.Failed() || got.Secrets[0].Status != StatusHidden || got.Secrets[1].Status != StatusShown {
+				t.Errorf("%q: got %+v, want (hidden, shown)", out, got)
+			}
+		}
+	})
+
+	t.Run("unmarked copy preserved while secret hidden", func(t *testing.T) {
+		in := "user=bob note=BlueOtter7 a=BlueOtter7"
+		sp := []Span{{Start: 27, End: 37}}
+		got := GradeText(in, sp, "user=[REDACTED] note=BlueOtter7 a=[REDACTED]", nil)
+		if got.Secrets[0].Status != StatusHidden {
+			t.Errorf("unmarked copy preserved = %+v, want hidden", got)
+		}
+	})
+
+	t.Run("unmarked copy removed and secret moved elsewhere counts as shown", func(t *testing.T) {
+		in := "note=BlueOtter7 a=BlueOtter7 other=hello"
+		sp := []Span{{Start: 18, End: 28}}
+		got := GradeText(in, sp, "note=[REDACTED] a=[REDACTED] other=BlueOtter7", nil)
+		if !got.Failed() || got.Secrets[0].Status != StatusShown {
+			t.Errorf("moved across unmarked = %+v, want shown", got)
+		}
+	})
+
+	t.Run("secret copied again into unmarked text counts as shown", func(t *testing.T) {
+		in := "note=BlueOtter7 a=BlueOtter7"
+		sp := []Span{{Start: 18, End: 28}}
+		got := GradeText(in, sp, "note=BlueOtter7 BlueOtter7 a=[REDACTED]", nil)
+		if !got.Failed() || got.Secrets[0].Status != StatusShown {
+			t.Errorf("extra copy in unmarked = %+v, want shown", got)
+		}
+	})
+
+	t.Run("secret substring of another shown secret does not fail first", func(t *testing.T) {
+		in := "a=foo1 b=foo1bar"
+		sp := []Span{{Start: 2, End: 6}, {Start: 9, End: 16}}
+		got := GradeText(in, sp, "a=[REDACTED] b=foo1bar", nil)
+		if got.Secrets[0].Status != StatusHidden || got.Secrets[1].Status != StatusShown {
+			t.Errorf("substring of shown secret = %+v, want (hidden, shown)", got)
+		}
+	})
+
+	t.Run("secret matching marker text stays hidden", func(t *testing.T) {
+		in := "a=REDACT b=otherSecret"
+		sp := []Span{{Start: 2, End: 8}, {Start: 11, End: 22}}
+		got := GradeText(in, sp, "a=*** b=[REDACTED]", nil)
+		if got.Secrets[0].Status != StatusHidden || got.Secrets[1].Status != StatusHidden {
+			t.Errorf("secret matching marker = %+v, want both hidden", got)
+		}
+	})
 }
 
 func TestKnownMarkersFromFlareRedact(t *testing.T) {
@@ -520,6 +672,119 @@ func TestGradeObjectMovedSecrets(t *testing.T) {
 		res := GradeObject(in, want, got, nil)
 		if !res.Failed() || res.Secrets != 2 || res.Shown != 2 || res.Hidden != 0 {
 			t.Errorf("swapped array secrets = %+v, want Shown=2 Hidden=0", res)
+		}
+	})
+}
+
+func TestGradeObjectDuplicateKeysWipedTextAndMarkers(t *testing.T) {
+	t.Run("duplicate key in embedded JSON string detects leaked first value", func(t *testing.T) {
+		in := json.RawMessage(`{"payload":"{\"password\":\"firstSecret1\",\"password\":\"secondSecret2\"}"}`)
+		want := json.RawMessage(`{"payload":"{\"password\":\"[REDACTED]\",\"password\":\"[REDACTED]\"}"}`)
+
+		counts, err := CountObject(in, want)
+		if err != nil {
+			t.Fatalf("CountObject: %v", err)
+		}
+		if counts.Secrets != 2 {
+			t.Fatalf("CountObject.Secrets = %d, want 2", counts.Secrets)
+		}
+
+		leakedFirst := map[string]any{
+			"payload": `{"password":"firstSecret1","password":"[REDACTED]"}`,
+		}
+		res := GradeObject(in, want, leakedFirst, nil)
+		if !res.Failed() || res.Secrets != 2 || res.Shown != 1 || res.Hidden != 1 {
+			t.Errorf("leaked first duplicate key = %+v, want Failed with Secrets=2 Shown=1 Hidden=1", res)
+		}
+
+		hiddenBoth := map[string]any{
+			"payload": `{"password":"[REDACTED]","password":"[REDACTED]"}`,
+		}
+		okRes := GradeObject(in, want, hiddenBoth, nil)
+		if okRes.Failed() || okRes.Secrets != 2 || okRes.Hidden != 2 {
+			t.Errorf("both hidden = %+v, want pass with Secrets=2 Hidden=2", okRes)
+		}
+	})
+
+	t.Run("duplicate key injected by tool in embedded JSON leaks secret", func(t *testing.T) {
+		in := json.RawMessage(`{"payload":"{\"password\":\"firstSecret1\"}"}`)
+		want := json.RawMessage(`{"payload":"{\"password\":\"[REDACTED]\"}"}`)
+		got := map[string]any{
+			"payload": `{"password":"firstSecret1","password":"[REDACTED]"}`,
+		}
+		res := GradeObject(in, want, got, nil)
+		if !res.Failed() || res.Shown != 1 || res.Hidden != 0 {
+			t.Errorf("injected duplicate key = %+v, want Failed with Shown=1 Hidden=0", res)
+		}
+	})
+
+	t.Run("wiping whole partly-secret string is charged for removed harmless text", func(t *testing.T) {
+		in := json.RawMessage(`{"dsn":"postgres://u:pass9999@db:5432/x"}`)
+		want := json.RawMessage(`{"dsn":"postgres://u:[REDACTED]@db:5432/x"}`)
+
+		wiped := GradeObject(in, want, map[string]any{"dsn": "[REDACTED]"}, nil)
+		if !wiped.Failed() {
+			t.Errorf("wiping partly-secret string must fail: %+v", wiped)
+		}
+		if wiped.Hidden != 1 {
+			t.Errorf("Hidden = %d, want 1", wiped.Hidden)
+		}
+		if wiped.UnmarkedBytes == 0 || wiped.UnmarkedKept != 0 || wiped.TextLost() != 1.0 {
+			t.Errorf("wiped text loss = (bytes=%d kept=%d lost=%v), want >0 bytes, 0 kept, 1.0 lost",
+				wiped.UnmarkedBytes, wiped.UnmarkedKept, wiped.TextLost())
+		}
+
+		kept := GradeObject(in, want, map[string]any{"dsn": "postgres://u:[REDACTED]@db:5432/x"}, nil)
+		if kept.Failed() || kept.UnmarkedBytes == 0 || kept.TextLost() != 0 {
+			t.Errorf("preserved surrounding text = %+v (lost=%v), want pass with 0 lost", kept, kept.TextLost())
+		}
+	})
+
+	t.Run("named marker in want grades like text", func(t *testing.T) {
+		tok := "jwt_hdr." + strings.Repeat("aB3d", 5) + ".sig987654321"
+		in := json.RawMessage(`{"msg":"auth ` + tok + ` ok"}`)
+		want := json.RawMessage(`{"msg":"auth [REDACTED JWT] ok"}`)
+
+		for _, out := range []string{"auth [REDACTED] ok", "auth [REDACTED JWT] ok"} {
+			res := GradeObject(in, want, map[string]any{"msg": out}, nil)
+			if res.Failed() || res.Secrets != 1 || res.Hidden != 1 || res.Partly != 0 || res.TextLost() != 0 {
+				t.Errorf("%q: got %+v (lost=%v), want Hidden=1 Partly=0 lost=0", out, res, res.TextLost())
+			}
+		}
+
+		wiped := GradeObject(in, want, map[string]any{"msg": "[REDACTED]"}, nil)
+		if !wiped.Failed() || wiped.TextLost() != 1.0 {
+			t.Errorf("wiped named-marker string = %+v (lost=%v), want Failed with lost=1.0", wiped, wiped.TextLost())
+		}
+	})
+
+	t.Run("stars after kept token prefix grade as partly in objects like text", func(t *testing.T) {
+		tok := "tok_prefix_" + strings.Repeat("aB3d", 6)
+
+		// Standalone token value with kept prefix in want.
+		inWhole := json.RawMessage(`{"token":"` + tok + `"}`)
+		wantWhole := json.RawMessage(`{"token":"tok_prefix_***"}`)
+
+		keptPrefix := GradeObject(inWhole, wantWhole, map[string]any{"token": "tok_prefix_***"}, nil)
+		if !keptPrefix.Failed() || keptPrefix.Secrets != 1 || keptPrefix.Partly != 1 || keptPrefix.Hidden != 0 {
+			t.Errorf("standalone kept prefix = %+v, want Failed with Partly=1 Hidden=0", keptPrefix)
+		}
+		fullMask := GradeObject(inWhole, wantWhole, map[string]any{"token": "[REDACTED]"}, nil)
+		if fullMask.Failed() || fullMask.Secrets != 1 || fullMask.Hidden != 1 || fullMask.TextLost() != 0 {
+			t.Errorf("standalone full mask = %+v (lost=%v), want pass with Hidden=1 lost=0", fullMask, fullMask.TextLost())
+		}
+
+		// Token inside surrounding text with kept prefix in want.
+		inMid := json.RawMessage(`{"msg":"using ` + tok + ` now"}`)
+		wantMid := json.RawMessage(`{"msg":"using tok_prefix_*** now"}`)
+
+		midPrefix := GradeObject(inMid, wantMid, map[string]any{"msg": "using tok_prefix_*** now"}, nil)
+		if !midPrefix.Failed() || midPrefix.Secrets != 1 || midPrefix.Partly != 1 || midPrefix.Hidden != 0 || midPrefix.TextLost() != 0 {
+			t.Errorf("embedded kept prefix = %+v (lost=%v), want Partly=1 Hidden=0 lost=0", midPrefix, midPrefix.TextLost())
+		}
+		midFull := GradeObject(inMid, wantMid, map[string]any{"msg": "using [REDACTED] now"}, nil)
+		if midFull.Failed() || midFull.Secrets != 1 || midFull.Hidden != 1 || midFull.TextLost() != 0 {
+			t.Errorf("embedded full mask = %+v (lost=%v), want pass with Hidden=1 lost=0", midFull, midFull.TextLost())
 		}
 	})
 }

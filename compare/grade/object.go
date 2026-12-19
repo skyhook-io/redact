@@ -24,6 +24,8 @@ type ObjectResult struct {
 	Harmless        int
 	HarmlessKept    int
 	HarmlessChanged int
+	UnmarkedBytes   int
+	UnmarkedKept    int
 	Keys            int
 	KeysKept        int
 	KeysLost        int
@@ -34,6 +36,15 @@ type ObjectResult struct {
 	Misses          []string
 }
 
+// TextLost returns the fraction of unmarked bytes in partly-secret strings
+// that did not survive in order.
+func (r ObjectResult) TextLost() float64 {
+	if r.UnmarkedBytes == 0 {
+		return 0
+	}
+	return float64(r.UnmarkedBytes-r.UnmarkedKept) / float64(r.UnmarkedBytes)
+}
+
 // ObjectCounts holds the corpus counts of one object case.
 type ObjectCounts struct {
 	Secrets  int
@@ -42,19 +53,22 @@ type ObjectCounts struct {
 }
 
 // Failed reports whether any secret was left visible, partly visible, or lost,
-// any container shape or harmless value changed, or an error occurred.
+// any container shape, harmless value, or surrounding text in a partly-secret
+// string changed, or an error occurred.
 func (r ObjectResult) Failed() bool {
 	return r.Err != nil || r.Partly > 0 || r.Shown > 0 || r.Lost > 0 ||
-		r.HarmlessChanged > 0 || r.KeysLost > 0 || r.ExtraKeys > 0 ||
+		r.HarmlessChanged > 0 || r.UnmarkedKept < r.UnmarkedBytes ||
+		r.KeysLost > 0 || r.ExtraKeys > 0 ||
 		r.ExtraElements > 0 || r.ElementsLost > 0 || r.KindMismatch > 0
 }
 
-// DecodeJSON decodes raw JSON into Go values using json.Number for exact numbers.
+// DecodeJSON decodes raw JSON into Go values using json.Number for exact
+// numbers, refusing duplicate keys in JSON objects.
 func DecodeJSON(raw json.RawMessage) (any, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
-	var v any
-	if err := dec.Decode(&v); err != nil {
+	v, err := decodeJSONValue(dec)
+	if err != nil {
 		return nil, err
 	}
 	if _, err := dec.Token(); err != io.EOF {
@@ -64,6 +78,69 @@ func DecodeJSON(raw json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("trailing data after JSON value")
 	}
 	return v, nil
+}
+
+func decodeJSONValue(dec *json.Decoder) (any, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	switch t := tok.(type) {
+	case json.Delim:
+		switch t {
+		case '{':
+			m := make(map[string]any)
+			for dec.More() {
+				ktok, err := dec.Token()
+				if err != nil {
+					return nil, err
+				}
+				k, ok := ktok.(string)
+				if !ok {
+					return nil, fmt.Errorf("expected object key, got %T", ktok)
+				}
+				if _, dup := m[k]; dup {
+					return nil, fmt.Errorf("duplicate key %q in JSON object", k)
+				}
+				v, err := decodeJSONValue(dec)
+				if err != nil {
+					return nil, err
+				}
+				m[k] = v
+			}
+			end, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			if end != json.Delim('}') {
+				return nil, fmt.Errorf("expected '}', got %v", end)
+			}
+			return m, nil
+		case '[':
+			s := make([]any, 0)
+			for dec.More() {
+				v, err := decodeJSONValue(dec)
+				if err != nil {
+					return nil, err
+				}
+				s = append(s, v)
+			}
+			end, err := dec.Token()
+			if err != nil {
+				return nil, err
+			}
+			if end != json.Delim(']') {
+				return nil, fmt.Errorf("expected ']', got %v", end)
+			}
+			return s, nil
+		default:
+			return nil, fmt.Errorf("unexpected delimiter %q", t)
+		}
+	case nil, bool, string, json.Number:
+		return t, nil
+	default:
+		return nil, fmt.Errorf("unexpected token %T", tok)
+	}
 }
 
 // CountObject counts the secrets, harmless values, and keys of an object case
@@ -135,11 +212,6 @@ type trackedSecret struct {
 	status objSecretStatus
 }
 
-type changedSegment struct {
-	got  string
-	orig string // non-empty for a partially-modified unmarked segment
-}
-
 type objectGrader struct {
 	res     ObjectResult
 	secrets []trackedSecret
@@ -197,37 +269,20 @@ func (g *objectGrader) finish() ObjectResult {
 
 func secretInExtras(secret string, extras []string) bool {
 	for _, ex := range extras {
-		if len(secret) >= 4 {
-			if strings.Contains(ex, secret) {
-				return true
-			}
-		} else if ex == secret {
+		if secretInSegment(secret, changedSegment{got: ex}) {
 			return true
 		}
 	}
 	return false
 }
 
-func secretInChanged(secret string, changed []changedSegment) bool {
-	for _, ch := range changed {
-		if len(secret) >= 4 {
-			if ch.orig == "" {
-				if strings.Contains(ch.got, secret) {
-					return true
-				}
-			} else if strings.Count(ch.got, secret) > strings.Count(ch.orig, secret) {
-				return true
-			}
-		} else if ch.got == secret && ch.orig != secret {
-			return true
-		}
-	}
-	return false
-}
-
-func (g *objectGrader) collectChanged(v any) {
+func (g *objectGrader) collectChanged(v any, orig string) {
 	var texts []string
 	collectExtraTexts(v, &texts)
+	if len(texts) == 1 {
+		g.changed = append(g.changed, changedSegment{got: texts[0], orig: orig})
+		return
+	}
 	for _, t := range texts {
 		g.changed = append(g.changed, changedSegment{got: t})
 	}
@@ -393,6 +448,7 @@ func (g *objectGrader) countMissingLeaves(path string, inVal, wantVal any) {
 				return
 			}
 			if spans := markerDiffSpans(inStr, wantStr); len(spans) > 0 {
+				g.res.UnmarkedBytes += unmarkedLen(inStr, spans)
 				for _, sp := range spans {
 					g.secrets = append(g.secrets, trackedSecret{
 						path:   path,
@@ -428,7 +484,7 @@ func (g *objectGrader) gradeLeaf(path string, inVal, wantVal, gotVal any) {
 		} else {
 			g.res.HarmlessChanged++
 			g.res.Misses = append(g.res.Misses, fmt.Sprintf("%s: harmless value changed", path))
-			g.collectChanged(gotVal)
+			g.collectChanged(gotVal, scalarString(inVal))
 		}
 		return
 	}
@@ -460,8 +516,15 @@ func (g *objectGrader) gradeLeaf(path string, inVal, wantVal, gotVal any) {
 				tr, segs = gradeTextWithChanged(inStr, spans, gotStr)
 				g.changed = append(g.changed, segs...)
 			} else {
-				g.collectChanged(gotVal)
+				g.collectChanged(gotVal, scalarString(inVal))
 				tr = GradeText(inStr, spans, text(gotVal), nil)
+			}
+			g.res.UnmarkedBytes += tr.UnmarkedBytes
+			if ok {
+				g.res.UnmarkedKept += tr.UnmarkedKept
+			}
+			if !ok || tr.UnmarkedKept < tr.UnmarkedBytes {
+				g.res.Misses = append(g.res.Misses, fmt.Sprintf("%s: harmless text lost", path))
 			}
 			for _, sg := range tr.Secrets {
 				secVal := inStr[sg.Span.Start:sg.Span.End]
@@ -486,7 +549,7 @@ func (g *objectGrader) gradeLeaf(path string, inVal, wantVal, gotVal any) {
 		g.res.Misses = append(g.res.Misses, fmt.Sprintf("%s: secret shown", path))
 		return
 	}
-	g.collectChanged(gotVal)
+	g.collectChanged(gotVal, inText)
 	gotText, gotIsStr := gotVal.(string)
 	if !gotIsStr {
 		gotText = text(gotVal) // a list or an object in its place
@@ -542,25 +605,69 @@ func text(v any) string {
 	return b.String()
 }
 
-// spansFromMarkerDiff recovers secret byte spans in inStr when wantStr replaced
-// them with a fixed marker ([REDACTED] or ***).
-func spansFromMarkerDiff(inStr, wantStr string) []Span {
-	marker := "[REDACTED]"
-	if !strings.Contains(wantStr, marker) {
-		if strings.Contains(wantStr, "***") {
-			marker = "***"
-		} else {
-			return nil
+func unmarkedLen(s string, spans []Span) int {
+	n := len(s)
+	for _, sp := range spans {
+		n -= sp.End - sp.Start
+	}
+	return max(0, n)
+}
+
+type wantMarker struct {
+	text   string
+	isStar bool
+}
+
+func splitWantMarkers(wantStr string) (parts []string, markers []wantMarker) {
+	start := 0
+	for i := 0; i < len(wantStr); {
+		if m, isStar, n := matchWantMarker(wantStr[i:]); n > 0 {
+			parts = append(parts, wantStr[start:i])
+			markers = append(markers, wantMarker{text: m, isStar: isStar})
+			i += n
+			start = i
+			continue
+		}
+		i++
+	}
+	if len(markers) == 0 {
+		return nil, nil
+	}
+	parts = append(parts, wantStr[start:])
+	return parts, markers
+}
+
+func matchWantMarker(s string) (text string, isStar bool, length int) {
+	if s[0] == '[' || s[0] == '<' {
+		for _, m := range knownMarkers {
+			if (m[0] == '[' || m[0] == '<') && strings.HasPrefix(s, m) {
+				return m, false, len(m)
+			}
 		}
 	}
-	parts := strings.Split(wantStr, marker)
-	if len(parts) < 2 {
+	if strings.HasPrefix(s, "***") {
+		n := 3
+		for n < len(s) && s[n] == '*' {
+			n++
+		}
+		return s[:n], true, n
+	}
+	return "", false, 0
+}
+
+// spansFromMarkerDiff recovers secret byte spans in inStr when wantStr replaced
+// them with known markers ([REDACTED], [REDACTED JWT], ***, etc.). For ***
+// following a kept token prefix (such as ghp_***), the span includes the prefix.
+func spansFromMarkerDiff(inStr, wantStr string) []Span {
+	parts, markers := splitWantMarkers(wantStr)
+	if len(markers) == 0 {
 		return nil
 	}
 	if !strings.HasPrefix(inStr, parts[0]) || !strings.HasSuffix(inStr, parts[len(parts)-1]) {
 		return nil
 	}
-	var spans []Span
+	raw := make([]Span, 0, len(markers))
+	rawMarkers := make([]wantMarker, 0, len(markers))
 	pos := len(parts[0])
 	endLimit := len(inStr) - len(parts[len(parts)-1])
 	for i := 1; i < len(parts)-1; i++ {
@@ -571,14 +678,53 @@ func spansFromMarkerDiff(inStr, wantStr string) []Span {
 		if idx < 0 {
 			return nil
 		}
-		spans = append(spans, Span{Start: pos, End: pos + idx})
+		raw = append(raw, Span{Start: pos, End: pos + idx})
+		rawMarkers = append(rawMarkers, markers[i-1])
 		pos = pos + idx + len(parts[i])
 	}
 	if endLimit < pos {
 		return nil
 	}
-	spans = append(spans, Span{Start: pos, End: endLimit})
+	raw = append(raw, Span{Start: pos, End: endLimit})
+	rawMarkers = append(rawMarkers, markers[len(markers)-1])
+
+	spans := make([]Span, 0, len(raw))
+	prevEnd := 0
+	for i, sp := range raw {
+		if inStr[sp.Start:sp.End] == rawMarkers[i].text {
+			prevEnd = sp.End
+			continue
+		}
+		if rawMarkers[i].isStar {
+			sp.Start = expandKeptTokenPrefix(inStr, prevEnd, sp.Start)
+		}
+		spans = append(spans, sp)
+		prevEnd = sp.End
+	}
 	return spans
+}
+
+// expandKeptTokenPrefix walks back over a kept token prefix directly before
+// "***" (such as "ghp_***" or "sk-ant-***") while stopping at separators.
+func expandKeptTokenPrefix(s string, limit, start int) int {
+	i := start
+	for i > limit {
+		c := s[i-1]
+		if isTokenWordChar(c) {
+			i--
+			continue
+		}
+		if (c == '-' || c == '.') && i-1 > limit && isTokenWordChar(s[i-2]) {
+			i--
+			continue
+		}
+		break
+	}
+	return i
+}
+
+func isTokenWordChar(c byte) bool {
+	return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') || c == '_'
 }
 
 func toStringMap(v any) (map[string]any, bool) {

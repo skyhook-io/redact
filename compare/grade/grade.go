@@ -121,15 +121,40 @@ func GradeText(input string, secrets []Span, output string, err error) TextResul
 	if err != nil {
 		return TextResult{Keep: len(secrets) == 0, Err: err}
 	}
-	res, _ := gradeText(input, secrets, output, false)
+	res, _ := gradeText(input, secrets, output)
 	return res
 }
 
 func gradeTextWithChanged(input string, secrets []Span, output string) (TextResult, []changedSegment) {
-	return gradeText(input, secrets, output, true)
+	return gradeText(input, secrets, output)
 }
 
-func gradeText(input string, secrets []Span, output string, trackChanged bool) (TextResult, []changedSegment) {
+type changedSegment struct {
+	got  string
+	orig string // original text of this segment, or "" for inserted/extra text
+}
+
+func secretInChanged(secret string, changed []changedSegment) bool {
+	for _, ch := range changed {
+		if secretInSegment(secret, ch) {
+			return true
+		}
+	}
+	return false
+}
+
+func secretInSegment(secret string, ch changedSegment) bool {
+	got := stripKnownMarkers(ch.got)
+	if len(secret) >= 4 {
+		if ch.orig == "" {
+			return strings.Contains(got, secret)
+		}
+		return strings.Count(got, secret) > strings.Count(ch.orig, secret)
+	}
+	return got == secret && ch.orig != secret
+}
+
+func gradeText(input string, secrets []Span, output string) (TextResult, []changedSegment) {
 	if len(secrets) == 0 {
 		return TextResult{
 			Keep:      true,
@@ -187,32 +212,24 @@ func gradeText(input string, secrets []Span, output string, trackChanged bool) (
 	}
 
 	var changed []changedSegment
-	if trackChanged {
-		if uStart[0] > 0 {
-			changed = append(changed, changedSegment{got: output[:uStart[0]]})
-		}
-		if uEnd[k] < len(output) {
-			changed = append(changed, changedSegment{got: output[uEnd[k]:]})
-		}
-		for m := 0; m <= k; m++ {
-			if kept[m] < len(unmarked[m]) && uEnd[m] > uStart[m] {
-				changed = append(changed, changedSegment{got: output[uStart[m]:uEnd[m]], orig: unmarked[m]})
-			}
+	if uStart[0] > 0 {
+		changed = append(changed, changedSegment{got: output[:uStart[0]]})
+	}
+	if uEnd[k] < len(output) {
+		changed = append(changed, changedSegment{got: output[uEnd[k]:]})
+	}
+	for m := 0; m <= k; m++ {
+		if seg := output[uStart[m]:uEnd[m]]; seg != unmarked[m] && seg != "" {
+			changed = append(changed, changedSegment{got: seg, orig: unmarked[m]})
 		}
 	}
 
-	inUnmarked := func(sec string) bool {
-		return slices.ContainsFunc(unmarked, func(u string) bool { return strings.Contains(u, sec) })
-	}
-	// extra says that the output has more than the replaced input: the secret may
-	// have moved there.
-	extra := uStart[0] > 0 || uEnd[k] < len(output)
 	grades := make([]SecretGrade, k)
 	for i := 0; i < k; {
-		// Group touching secrets (empty unmarked text between them) into one
-		// shared replacement slice so a single merged marker covers both.
+		// Group touching secrets, and secrets whose intervening separator did
+		// not align at all, into one shared replacement slice.
 		j := i
-		for j+1 < k && unmarked[j+1] == "" {
+		for j+1 < k && (unmarked[j+1] == "" || (kept[j+1] == 0 && uStart[j+1] == uEnd[j])) {
 			j++
 		}
 		repStart := uEnd[i]
@@ -221,18 +238,14 @@ func gradeText(input string, secrets []Span, output string, trackChanged bool) (
 			repEnd = repStart
 		}
 		rep := output[repStart:repEnd]
-		if trackChanged && rep != "" && rep != input[spans[i].Start:spans[j].End] {
-			changed = append(changed, changedSegment{got: rep})
+		origRep := input[spans[i].Start:spans[j].End]
+		if rep != "" && rep != origRep {
+			changed = append(changed, changedSegment{got: rep, orig: origRep})
 		}
 
 		for m := i; m <= j; m++ {
 			sec := input[spans[m].Start:spans[m].End]
 			status := classifySecret(sec, rep)
-			gone := extra || kept[i] < len(unmarked[i]) || kept[j+1] < len(unmarked[j+1])
-			if gone && status != StatusShown && len(sec) >= minFound && strings.Contains(output, sec) && !inUnmarked(sec) {
-				// The text around it is gone, but the secret may not be.
-				status = StatusShown
-			}
 			name, hasName := extractKeyName(unmarked[m])
 			nameKept := false
 			if hasName {
@@ -253,15 +266,50 @@ func gradeText(input string, secrets []Span, output string, trackChanged bool) (
 		i = j + 1
 	}
 
+	// A whole secret that is still readable in the output at a place where
+	// the input did not have it cannot count as hidden or partly hidden.
+	var scrubbedOut, allowedInput string
+	builtWhole := false
+	for m := range grades {
+		if grades[m].Status == StatusShown {
+			continue
+		}
+		sec := input[spans[m].Start:spans[m].End]
+		if secretInChanged(sec, changed) {
+			grades[m].Status = StatusShown
+			continue
+		}
+		if len(sec) >= 4 {
+			if !builtWhole {
+				scrubbedOut = stripKnownMarkers(output)
+				var b strings.Builder
+				b.Grow(len(input))
+				pos := 0
+				for n, sp := range spans {
+					b.WriteString(input[pos:sp.Start])
+					if grades[n].Status == StatusShown {
+						b.WriteString(input[sp.Start:sp.End])
+					} else {
+						b.WriteByte(0)
+					}
+					pos = sp.End
+				}
+				b.WriteString(input[pos:])
+				allowedInput = b.String()
+				builtWhole = true
+			}
+			if strings.Count(scrubbedOut, sec) > strings.Count(allowedInput, sec) {
+				grades[m].Status = StatusShown
+			}
+		}
+	}
+
 	return TextResult{
 		Secrets:       grades,
 		UnmarkedBytes: totalUnmarked,
 		UnmarkedKept:  keptTotal,
 	}, changed
 }
-
-// minFound is how long a secret must be to be looked for in a whole output.
-const minFound = 8
 
 func normalizeSpans(input string, spans []Span) []Span {
 	out := make([]Span, 0, len(spans))
@@ -338,16 +386,26 @@ func alignUnmarked(input string, spans []Span, unmarked []string, out string) (u
 
 	// If U[0] only partially matched via LCP, recover any surviving suffix of
 	// U[0] (for example, when a harmless word earlier in U[0] was over-redacted
-	// but the key name right before the secret survived).
+	// but the key name right before the secret survived), without crossing an
+	// intact later unmarked segment.
 	if len(unmarked[0]) > kept[0] && uEnd[0] < uStart[last] {
+		winEnd := uStart[last]
+		for j := 1; j < last; j++ {
+			if unmarked[j] != "" {
+				if idx := strings.Index(out[uEnd[0]:winEnd], unmarked[j]); idx >= 0 {
+					winEnd = uEnd[0] + idx
+					break
+				}
+			}
+		}
 		remU := unmarked[0][kept[0]:]
-		window := out[uEnd[0]:uStart[last]]
+		window := out[uEnd[0]:winEnd]
 		scrubbed := scrubMarkersSameLen(window)
 		if tailLen, pos := matchTail(remU, scrubbed); tailLen >= 2 {
 			// Ensure we did not steal bytes belonging to an unredacted secret.
 			sec0 := input[spans[0].Start:spans[0].End]
 			endPos := uEnd[0] + pos + tailLen
-			if !strings.Contains(sec0, remU[len(remU)-tailLen:]) || strings.Contains(out[endPos:uStart[last]], sec0) || !strings.Contains(window, sec0) {
+			if !strings.Contains(sec0, remU[len(remU)-tailLen:]) || strings.Contains(out[endPos:winEnd], sec0) || !strings.Contains(window, sec0) {
 				extraKept := countSurvivingInOrder(remU[:len(remU)-tailLen], scrubbed[:pos])
 				kept[0] += extraKept + tailLen
 				uEnd[0] = endPos
@@ -356,15 +414,25 @@ func alignUnmarked(input string, spans []Span, unmarked []string, out string) (u
 	}
 
 	// Similarly, if U[k] only partially matched via LCS, recover any surviving
-	// prefix of U[k] after the last secret.
+	// prefix of U[k] after the last secret, without crossing an intact earlier
+	// unmarked segment.
 	if len(unmarked[last]) > kept[last] && uEnd[0] < uStart[last] {
+		winStart := uEnd[0]
+		for j := last - 1; j >= 1; j-- {
+			if unmarked[j] != "" {
+				if idx := strings.LastIndex(out[winStart:uStart[last]], unmarked[j]); idx >= 0 {
+					winStart = winStart + idx + len(unmarked[j])
+					break
+				}
+			}
+		}
 		remU := unmarked[last][:len(unmarked[last])-kept[last]]
-		window := out[uEnd[0]:uStart[last]]
+		window := out[winStart:uStart[last]]
 		scrubbed := scrubMarkersSameLen(window)
 		if headLen, pos := matchHead(remU, scrubbed); headLen >= 2 {
 			extraKept := countSurvivingInOrder(remU[headLen:], scrubbed[pos+headLen:])
 			kept[last] += headLen + extraKept
-			uStart[last] = uEnd[0] + pos
+			uStart[last] = winStart + pos
 		}
 	}
 

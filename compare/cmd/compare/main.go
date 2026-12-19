@@ -92,14 +92,11 @@ func main() {
 	}
 
 	tools := make([]compare.Tool, 0, len(selectedToolNames))
-	setupTimes := make(map[string]time.Duration, len(selectedToolNames))
 	for _, name := range selectedToolNames {
-		t0 := time.Now()
 		tool, err := compare.SetupOne(name)
 		if err != nil {
 			fatalf("setup tools: %v", err)
 		}
-		setupTimes[name] = time.Since(t0)
 		tools = append(tools, tool)
 	}
 
@@ -167,7 +164,6 @@ func main() {
 			Settings:       tool.Settings,
 			Docs:           tool.Docs,
 			HasObject:      tool.Object != nil,
-			SetupMs:        float64(setupTimes[tool.Name].Microseconds()) / 1000.0,
 			OutsideModules: compare.OutsideModuleCount(compareDir, compare.ToolPackage(tool.Name)),
 		})
 	}
@@ -380,6 +376,8 @@ func runCorporaParallel(sets []corpus.Set, tools []compare.Tool, missesTool stri
 						osStat.Shown += res.Shown
 						osStat.Lost += res.Lost
 						osStat.HarmlessChanged += res.HarmlessChanged
+						osStat.UnmarkedBytes += res.UnmarkedBytes
+						osStat.UnmarkedKept += res.UnmarkedKept
 						osStat.KeysLost += res.KeysLost
 						osStat.ShapeErrors += res.ExtraKeys + res.ExtraElements + res.ElementsLost + res.KindMismatch
 					}
@@ -398,6 +396,9 @@ func runCorporaParallel(sets []corpus.Set, tools []compare.Tool, missesTool stri
 							Output:   string(outBytes),
 						})
 					}
+				}
+				if osStat.UnmarkedBytes > 0 {
+					osStat.TextLostPct = 100.0 * float64(osStat.UnmarkedBytes-osStat.UnmarkedKept) / float64(osStat.UnmarkedBytes)
 				}
 				sr.ObjectRows[ti] = osStat
 			}
@@ -448,7 +449,7 @@ func callObjectSafe(tool compare.Tool, in any) (out any, err error) {
 
 func addTextResult(agg *TextStats, secrets int, keep bool, r grade.TextResult) {
 	if keep {
-		agg.HarmlessLines++
+		agg.HarmlessCases++
 		if r.Err != nil {
 			agg.Errors++
 			return
@@ -505,7 +506,7 @@ func summarizeTextFailure(r grade.TextResult) string {
 		return "value under a secret's name hidden"
 	}
 	if r.Keep {
-		return "harmless line changed"
+		return "harmless case changed"
 	}
 	var parts []string
 	shown, partly, nameLost := 0, 0, 0

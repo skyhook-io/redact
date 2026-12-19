@@ -99,8 +99,8 @@ func TestConsistentDenominatorsAndNotGraded(t *testing.T) {
 	if goodT.Secrets != 3 || flakyT.Secrets != 3 {
 		t.Errorf("text Secrets denominators differ: good=%d flaky=%d, want 3", goodT.Secrets, flakyT.Secrets)
 	}
-	if goodT.HarmlessLines != 2 || flakyT.HarmlessLines != 2 {
-		t.Errorf("text HarmlessLines differ: good=%d flaky=%d, want 2", goodT.HarmlessLines, flakyT.HarmlessLines)
+	if goodT.HarmlessCases != 2 || flakyT.HarmlessCases != 2 {
+		t.Errorf("text HarmlessCases differ: good=%d flaky=%d, want 2", goodT.HarmlessCases, flakyT.HarmlessCases)
 	}
 	if flakyT.NotGraded != 2 || flakyT.Hidden != 1 || flakyT.Errors != 2 {
 		t.Errorf("flaky text stats = %+v, want Hidden=1 NotGraded=2 Errors=2", flakyT)
@@ -133,6 +133,9 @@ func TestConsistentDenominatorsAndNotGraded(t *testing.T) {
 	if !strings.Contains(md, "| Lost | Not graded |") {
 		t.Errorf("markdown object table missing Lost / Not graded columns:\n%s", md)
 	}
+	if !strings.Contains(md, "| Other changes | Text lost | Errors |") {
+		t.Errorf("markdown object table missing Text lost column:\n%s", md)
+	}
 }
 
 func TestChangedThreeColumns(t *testing.T) {
@@ -156,17 +159,37 @@ func TestChangedThreeColumns(t *testing.T) {
 
 	reports := runCorporaParallel([]corpus.Set{set}, []compare.Tool{tool}, "")
 	row := reports[0].TextRows[0]
-	if row.HarmlessLines != 3 || row.Changed != 2 || row.ChangedNamed != 1 || row.ChangedOther != 1 {
-		t.Fatalf("got %+v, want HarmlessLines=3 Changed=2 ChangedNamed=1 ChangedOther=1", row)
+	if row.HarmlessCases != 3 || row.Changed != 2 || row.ChangedNamed != 1 || row.ChangedOther != 1 {
+		t.Fatalf("got %+v, want HarmlessCases=3 Changed=2 ChangedNamed=1 ChangedOther=1", row)
 	}
 
-	md := renderMarkdown(Report{Sets: reports})
-	wantHeader := "| Changed | of these: value under a secret's name | of these: other |"
+	rep := Report{
+		Tools: []ToolInfo{{Name: "overzealous", Version: "v1.0.0", Settings: "default", Docs: "https://example.com"}},
+		Sets:  reports,
+	}
+	md := renderMarkdown(rep)
+	wantHeader := "| Harmless cases | Changed | of these: value under a secret's name | of these: other |"
 	if !strings.Contains(md, wantHeader) {
-		t.Errorf("markdown missing three Changed columns %q:\n%s", wantHeader, md)
+		t.Errorf("markdown missing Harmless cases and three Changed columns %q:\n%s", wantHeader, md)
+	}
+	if strings.Contains(md, "Harmless lines") {
+		t.Errorf("markdown should not call harmless cases 'Harmless lines':\n%s", md)
+	}
+	if strings.Contains(md, "| Setup |") {
+		t.Errorf("markdown should not include non-comparable Setup column:\n%s", md)
 	}
 	if !strings.Contains(md, "| 3 | 2 | 1 | 1 |") {
 		t.Errorf("markdown row does not show 3 harmless, 2 changed, 1 named, 1 other:\n%s", md)
+	}
+	raw, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	if !strings.Contains(string(raw), `"harmlessCases":3`) || strings.Contains(string(raw), "harmlessLines") {
+		t.Errorf("JSON should use harmlessCases, not harmlessLines: %s", raw)
+	}
+	if strings.Contains(string(raw), "setupMs") {
+		t.Errorf("JSON should not include setupMs: %s", raw)
 	}
 }
 

@@ -39,7 +39,7 @@ findings "$work/base" >"$work/base.txt"
 } >"$work/diff.txt"
 head -n 200 "$work/diff.txt"
 echo
-lines=$(find "$logs" -type f -exec awk 'END {print NR+0}' {} + | awk '{s+=$1} END {print s+0}')
+lines=$(find "$logs" -type f -exec awk 'BEGIN { for (i = 1; i < ARGC; i++) { f = ARGV[i]; while ((getline < f) > 0) n++; close(f) } print n+0; exit }' -- {} + | awk '{s+=$1} END {print s+0}')
 echo "lines read: $lines"
 echo "new findings: $(grep -c '^+' "$work/diff.txt" || true), gone: $(grep -c '^-' "$work/diff.txt" || true)"
 awk '{print $1, $NF}' "$work/diff.txt" | sort | uniq -c | sort -rn

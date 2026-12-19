@@ -74,9 +74,10 @@ func loadPortcullis(opts Options) (Set, error) {
 				importPortcullisKnownTokens(fset, "portcullis_test.go", fnScope, fn.Body, &s)
 			case "TestContainsIgnoresHarmlessText",
 				"TestRedactPreservesNonMatchingText",
-				"TestConnectionStringRulesIgnoreTemplatePlaceholders",
 				"TestCaseSensitiveRulesIgnoreLowercaseLookalikes":
 				importPortcullisKeepTable(fset, "portcullis_test.go", fn.Name.Name, fnScope, fn.Body, seenKeep, &s)
+			case "TestConnectionStringRulesIgnoreTemplatePlaceholders":
+				importPortcullisKeepCombinations(fset, "portcullis_test.go", fn.Name.Name, fnScope, fn.Body, seenKeep, &s)
 			}
 		}
 	} else {
@@ -204,6 +205,95 @@ func importPortcullisConnPreserve(fset *token.FileSet, relPath string, sc *scope
 				Secrets:  spans,
 			})
 			s.Imported++
+		}
+	}
+}
+
+func importPortcullisKeepCombinations(fset *token.FileSet, relPath, funcName string, sc *scope, body *ast.BlockStmt, seen map[string]bool, s *Set) {
+	lists := map[string][]string{}
+	for _, st := range body.List {
+		as, ok := st.(*ast.AssignStmt)
+		if !ok || (as.Tok != token.DEFINE && as.Tok != token.ASSIGN) || len(as.Lhs) != len(as.Rhs) {
+			continue
+		}
+		for i, lhs := range as.Lhs {
+			id, ok := lhs.(*ast.Ident)
+			if !ok || id.Name == "_" {
+				continue
+			}
+			if vals, ok := sc.evalStringSlice(as.Rhs[i]); ok {
+				lists[id.Name] = vals
+			}
+		}
+	}
+
+	seq := 0
+	var walkRange func(rs *ast.RangeStmt, cur *scope)
+	walkRange = func(rs *ast.RangeStmt, cur *scope) {
+		var vals []string
+		if id, ok := rs.X.(*ast.Ident); ok {
+			vals = lists[id.Name]
+		} else {
+			vals, _ = cur.evalStringSlice(rs.X)
+		}
+		var varName string
+		if id, ok := rs.Value.(*ast.Ident); ok && id.Name != "_" {
+			varName = id.Name
+		}
+		var nested []*ast.RangeStmt
+		for _, st := range rs.Body.List {
+			if inner, ok := st.(*ast.RangeStmt); ok {
+				nested = append(nested, inner)
+			}
+		}
+		for _, v := range vals {
+			child := newScope(cur)
+			if varName != "" {
+				child.strs[varName] = v
+			}
+			if len(nested) > 0 {
+				for _, inner := range nested {
+					walkRange(inner, child)
+				}
+				continue
+			}
+			child.collectStmts(rs.Body.List, token.NoPos)
+			var arg ast.Expr
+			var pos token.Pos
+			ast.Inspect(rs.Body, func(n ast.Node) bool {
+				if arg != nil {
+					return false
+				}
+				call, ok := n.(*ast.CallExpr)
+				if !ok || len(call.Args) != 1 {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "Contains" {
+					return true
+				}
+				if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "portcullis" {
+					arg = call.Args[0]
+					pos = call.Pos()
+					return false
+				}
+				return true
+			})
+			if arg == nil {
+				continue
+			}
+			text, ok := child.evalString(arg)
+			if !ok {
+				s.exclude("unevaluated AST expression")
+				continue
+			}
+			addPortcullisKeep(fset, relPath, funcName, pos, "", text, &seq, seen, s)
+		}
+	}
+
+	for _, st := range body.List {
+		if rs, ok := st.(*ast.RangeStmt); ok {
+			walkRange(rs, sc)
 		}
 	}
 }

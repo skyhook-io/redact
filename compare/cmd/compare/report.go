@@ -26,14 +26,13 @@ type MachineInfo struct {
 }
 
 type ToolInfo struct {
-	Name           string  `json:"name"`
-	Module         string  `json:"module"`
-	Version        string  `json:"version"`
-	Settings       string  `json:"settings"`
-	Docs           string  `json:"docs"`
-	HasObject      bool    `json:"hasObject"`
-	SetupMs        float64 `json:"setupMs"`
-	OutsideModules int     `json:"outsideModules"`
+	Name           string `json:"name"`
+	Module         string `json:"module"`
+	Version        string `json:"version"`
+	Settings       string `json:"settings"`
+	Docs           string `json:"docs"`
+	HasObject      bool   `json:"hasObject"`
+	OutsideModules int    `json:"outsideModules"`
 }
 
 type SetReport struct {
@@ -72,7 +71,7 @@ type TextStats struct {
 	NamedSecrets  int     `json:"namedSecrets"`
 	NamesKept     int     `json:"namesKept"`
 	NamesLost     int     `json:"namesLost"`
-	HarmlessLines int     `json:"harmlessLines"`
+	HarmlessCases int     `json:"harmlessCases"`
 	Changed       int     `json:"changed"`
 	ChangedNamed  int     `json:"changedNamed"`
 	ChangedOther  int     `json:"changedOther"`
@@ -83,20 +82,23 @@ type TextStats struct {
 }
 
 type ObjectStats struct {
-	Tool            string `json:"tool"`
-	Offered         bool   `json:"offered"`
-	Secrets         int    `json:"secrets"`
-	Hidden          int    `json:"hidden"`
-	Partly          int    `json:"partly"`
-	Shown           int    `json:"shown"`
-	Lost            int    `json:"lost"`
-	NotGraded       int    `json:"notGraded"`
-	Harmless        int    `json:"harmless"`
-	HarmlessChanged int    `json:"harmlessChanged"`
-	Keys            int    `json:"keys"`
-	KeysLost        int    `json:"keysLost"`
-	ShapeErrors     int    `json:"shapeErrors"` // added keys, added or lost elements, other types
-	Errors          int    `json:"errors"`
+	Tool            string  `json:"tool"`
+	Offered         bool    `json:"offered"`
+	Secrets         int     `json:"secrets"`
+	Hidden          int     `json:"hidden"`
+	Partly          int     `json:"partly"`
+	Shown           int     `json:"shown"`
+	Lost            int     `json:"lost"`
+	NotGraded       int     `json:"notGraded"`
+	Harmless        int     `json:"harmless"`
+	HarmlessChanged int     `json:"harmlessChanged"`
+	UnmarkedBytes   int     `json:"unmarkedBytes"`
+	UnmarkedKept    int     `json:"unmarkedKept"`
+	TextLostPct     float64 `json:"textLostPct"`
+	Keys            int     `json:"keys"`
+	KeysLost        int     `json:"keysLost"`
+	ShapeErrors     int     `json:"shapeErrors"` // added keys, added or lost elements, other types
+	Errors          int     `json:"errors"`
 }
 
 type MissRecord struct {
@@ -122,8 +124,8 @@ func renderMarkdown(rep Report) string {
 
 	// Tools & settings.
 	b.WriteString("## Tools, Versions, Settings, and Footprint\n\n")
-	b.WriteString("| Tool | Version | Object API | Setup | Outside modules | Settings | Docs |\n")
-	b.WriteString("|---|---|---|---:|---:|---|---|\n")
+	b.WriteString("| Tool | Version | Object API | Outside modules | Settings | Docs |\n")
+	b.WriteString("|---|---|---|---:|---|---|\n")
 	for _, t := range rep.Tools {
 		obj := "not offered"
 		if t.HasObject {
@@ -133,8 +135,8 @@ func renderMarkdown(rep Report) string {
 		if t.OutsideModules < 0 {
 			deps = "n/a"
 		}
-		fmt.Fprintf(&b, "| %s | `%s` | %s | %.2f ms | %s | %s | [docs](%s) |\n",
-			t.Name, t.Version, obj, t.SetupMs, deps, escapeMD(t.Settings), t.Docs)
+		fmt.Fprintf(&b, "| %s | `%s` | %s | %s | %s | [docs](%s) |\n",
+			t.Name, t.Version, obj, deps, escapeMD(t.Settings), t.Docs)
 	}
 	b.WriteString("\n")
 
@@ -177,15 +179,15 @@ func renderMarkdown(rep Report) string {
 		}
 		if len(s.ObjectRows) > 0 {
 			fmt.Fprintf(&b, "### Objects (%s)\n\n", s.Name)
-			b.WriteString("| Tool | Input | Secrets | Hidden | Partly | Shown | Lost | Not graded | Harmless values | Changed | Keys lost | Other changes | Errors |\n")
-			b.WriteString("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
+			b.WriteString("| Tool | Input | Secrets | Hidden | Partly | Shown | Lost | Not graded | Harmless values | Changed | Keys lost | Other changes | Text lost | Errors |\n")
+			b.WriteString("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
 			for _, row := range s.ObjectRows {
 				input := "JSON as text"
 				if row.Offered {
 					input = "object"
 				}
-				fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d |\n",
-					row.Tool, input, row.Secrets, row.Hidden, row.Partly, row.Shown, row.Lost, row.NotGraded, row.Harmless, row.HarmlessChanged, row.KeysLost, row.ShapeErrors, row.Errors)
+				fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d | %.2f%% | %d |\n",
+					row.Tool, input, row.Secrets, row.Hidden, row.Partly, row.Shown, row.Lost, row.NotGraded, row.Harmless, row.HarmlessChanged, row.KeysLost, row.ShapeErrors, row.TextLostPct, row.Errors)
 			}
 			b.WriteString("\n")
 		}
@@ -231,11 +233,11 @@ func renderMarkdown(rep Report) string {
 }
 
 func writeTextTable(b *strings.Builder, rows []TextStats) {
-	b.WriteString("| Tool | Secrets | Hidden | Partly | Shown | Not graded | Name beside it lost | Harmless lines | Changed | of these: value under a secret's name | of these: other | Text lost | Errors |\n")
+	b.WriteString("| Tool | Secrets | Hidden | Partly | Shown | Not graded | Name beside it lost | Harmless cases | Changed | of these: value under a secret's name | of these: other | Text lost | Errors |\n")
 	b.WriteString("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
 	for _, r := range rows {
 		fmt.Fprintf(b, "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d | %.2f%% | %d |\n",
-			r.Tool, r.Secrets, r.Hidden, r.Partly, r.Shown, r.NotGraded, r.NamesLost, r.HarmlessLines, r.Changed, r.ChangedNamed, r.ChangedOther, r.TextLostPct, r.Errors)
+			r.Tool, r.Secrets, r.Hidden, r.Partly, r.Shown, r.NotGraded, r.NamesLost, r.HarmlessCases, r.Changed, r.ChangedNamed, r.ChangedOther, r.TextLostPct, r.Errors)
 	}
 	b.WriteString("\n")
 }

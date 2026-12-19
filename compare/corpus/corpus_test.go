@@ -341,6 +341,54 @@ func subRule() config.Rule {
 	}
 }
 
+func TestPortcullisTemplatePlaceholderCombinations(t *testing.T) {
+	compareDir, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoRoot := filepath.Dir(compareDir)
+
+	sets, err := Load(Options{
+		RepoRoot:   repoRoot,
+		CompareDir: compareDir,
+		Sets:       []string{"portcullis"},
+	})
+	if err != nil {
+		t.Fatalf("Load portcullis: %v", err)
+	}
+	if len(sets) != 1 || sets[0].Skipped {
+		t.Fatalf("unexpected portcullis set: %+v", sets)
+	}
+	texts := map[string]bool{}
+	var placeholders int
+	for _, c := range sets[0].Text {
+		if !c.Keep {
+			continue
+		}
+		texts[c.Text] = true
+		if strings.HasPrefix(c.ID, "keep/TestConnectionStringRulesIgnoreTemplatePlaceholders/") {
+			placeholders++
+		}
+	}
+	for _, bare := range []string{"postgres://user:", "${PASSWORD}", "<password>"} {
+		if texts[bare] {
+			t.Errorf("bare list entry %q must not be imported as its own case", bare)
+		}
+	}
+	for _, want := range []string{
+		"postgres://user:${PASSWORD}@host.example.com/db",
+		"mongodb+srv://user:{{ .Values.password }}@host.example.com/db",
+		"amqps://user:$PASSWORD@host.example.com/db",
+	} {
+		if !texts[want] {
+			t.Errorf("missing combined placeholder case %q", want)
+		}
+	}
+	if placeholders != 54 {
+		t.Errorf("got %d placeholder combination cases, want 54", placeholders)
+	}
+}
+
 func TestLoadUnknownSetFails(t *testing.T) {
 	_, err := Load(Options{Sets: []string{"does-not-exist"}})
 	if err == nil {

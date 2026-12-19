@@ -237,7 +237,7 @@ func TestHostile(t *testing.T) {
 			for _, end := range []string{"", " ", "=", "&", `\`, `"`, ":"} {
 				add("", a+end)
 			}
-			if i == 0 {
+			if i == 0 || len(d.anchors) <= 16 {
 				before(a)
 			}
 		}
@@ -286,8 +286,9 @@ func TestHostile(t *testing.T) {
 // there for speed, does not change what a token detector finds.
 func TestWindow(t *testing.T) {
 	std()
+	all := loadCases(t)
 	for _, d := range tokens {
-		for _, c := range loadCases(t) {
+		for _, c := range all {
 			if c.Detector != d.id || len(c.Secrets) == 0 {
 				continue
 			}
@@ -306,9 +307,10 @@ func TestWindow(t *testing.T) {
 // else is hidden to the end of the word, and what can be is left alone.
 func TestGlued(t *testing.T) {
 	std()
+	all := loadCases(t)
 	for _, d := range tokens {
 		x := newIndex([]detector{{id: d.id, anchors: d.anchors, match: d.match}})
-		for _, c := range loadCases(t) {
+		for _, c := range all {
 			if c.Detector != d.id || len(c.Secrets) != 1 {
 				continue
 			}
@@ -321,6 +323,23 @@ func TestGlued(t *testing.T) {
 			if (d.common || d.ending) && strings.Contains(got, Marker) {
 				t.Errorf("%s: %q was found in a word", d.id, secret)
 			}
+		}
+	}
+}
+
+func TestForeignPasswords(t *testing.T) {
+	const secret = "hunter2go"
+	for _, w := range foreignPasswords {
+		in := w + ": " + secret
+		want := w + ": " + Marker
+		if got := Text(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+		fs := Find(in)
+		if !slices.ContainsFunc(fs, func(f Finding) bool {
+			return f.Rule == "foreign-name" && f.Start == len(w)+2 && f.End == len(in)
+		}) {
+			t.Errorf("%q: foreign-name did not find %q; findings: %+v", in, secret, fs)
 		}
 	}
 }
