@@ -28,7 +28,7 @@ func (c class) likely() bool { return c >= classToken }
 
 // nameAnchors are the literals, in lower case, one of which every name that
 // classify calls weak or strong contains. TestNameAnchors checks that.
-var nameAnchors = []string{"pass", "pwd", "secret", "token", "key", "auth", "cred", "phrase", "_pw", "rootpw", "bindpw"}
+var nameAnchors = []string{"pass", "pwd", "secret", "token", "key", "auth", "cred", "phrase", "_pw", "-pw", "psw", "rootpw", "bindpw"}
 
 // maxNameLen is the longest name classify looks at.
 const maxNameLen = 256
@@ -88,7 +88,7 @@ func classify(name string) (c class, plural bool) {
 			return classNone, false
 		}
 		return classStrong, plural
-	case compoundSecrets.has(last), eqFold(last, "phrase") && phraseWords.has(prev), hasSuffixFold(name, "_pw"):
+	case compoundSecrets.has(last), eqFold(last, "phrase") && phraseWords.has(prev), hasSuffixFold(name, "_pw"), hasSuffixFold(name, "-pw"):
 		return classStrong, plural
 	case eqFold(last, "pass"), eqFold(last, "pwd"):
 		if passWords.has(prev) {
@@ -207,7 +207,7 @@ var (
 		"secretkey", "secretaccesskey", "sharedaccesskey", "accountkey", "privatekey", "clientsecret", "appsecret",
 		"sessiontoken", "bearertoken", "refreshtoken", "idtoken", "signingkey", "signingsecret", "encryptionkey", "masterkey",
 		"webhooksecret", "secrettoken", "usertoken", "bottoken", "csrftoken", "xsrftoken",
-		"requirepass", "masterauth", "rootpw", "bindpw"}
+		"requirepass", "masterauth", "psw", "rootpw", "bindpw"}
 )
 
 const maxWords = 12

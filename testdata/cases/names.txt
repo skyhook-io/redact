@@ -801,3 +801,9 @@ value: abc
 app -password «hunter2» -host x
 app -password -v
 pre-password hunter2
+psw: «hunter2»
+userPsw=«hunter2»
+service-pw: «hunter2»
+--db-pw «hunter2»
+"generate-password": "~1.7.1",
+"generate-password": "^1.7.1"

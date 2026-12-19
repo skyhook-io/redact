@@ -43,7 +43,7 @@ func TestClassify(t *testing.T) {
 // Every word that can end a weak or strong name must hold an anchor, or text
 // with that name is never looked at.
 func TestNameAnchors(t *testing.T) {
-	heads := append([]string{"password", "passwd", "passphrase", "passcode", "pass", "pwd", "secret", "token", "key", "auth", "credential", "cred", "passwort", "passord", "seedphrase", "seed_phrase", "db_pw"}, compoundSecrets...)
+	heads := append([]string{"password", "passwd", "passphrase", "passcode", "pass", "pwd", "secret", "token", "key", "auth", "credential", "cred", "passwort", "passord", "seedphrase", "seed_phrase", "db_pw", "service-pw"}, compoundSecrets...)
 	for _, h := range heads {
 		ok := false
 		for _, a := range nameAnchors {

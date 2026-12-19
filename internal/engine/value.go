@@ -15,6 +15,9 @@ func harmless(v string) bool {
 	if strings.HasPrefix(v, "ENC[") && len(v) > 5 { // encrypted by SOPS
 		return true
 	}
+	if len(v) > 3 && (v[0] == '^' || v[0] == '~') && strings.Trim(v[1:], "0123456789.") == "" && strings.Count(v, ".") == 2 {
+		return true // "generate-password": "~1.7.1"
+	}
 	if isTemplate(v) || isMask(v) || isEnvVarName(v) || isFilePath(v) {
 		return true
 	}
