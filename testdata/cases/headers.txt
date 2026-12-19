@@ -64,3 +64,5 @@ Authorization: Bearer ${AUTH_VAR:-${OTHER}}
 The bearer TokenExchangeService returned 200 OK.
 The bearer https://example.com/auth/docs1 explains it.
 Authorization: SSWS «hunter2-prod»
+Authorization: OAuth «hunter2-prod»
+Authorization: OAuth realm="photos"

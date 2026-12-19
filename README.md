@@ -29,10 +29,14 @@ go get github.com/skyhook-io/redact
 ```
 
 ```go
-line = redact.Text(line)         // logs, command output, error messages
+out := redact.Text(in)           // logs, command output, error messages
 
 obj, err := redact.Object(input) // JSON-style data: map[string]any and the like
 ```
+
+Give `Text` the whole text where you can. Called once per line, it finds what is on
+that line, but not the rest of a private key or of a Kubernetes Secret that goes on
+over several lines. The command keeps track of those as the lines come in.
 
 As a command:
 

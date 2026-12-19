@@ -5,5 +5,6 @@ package redact
 
 import "github.com/skyhook-io/redact/internal/engine"
 
-// Text returns s with the secrets in it replaced by [REDACTED].
+// Text returns s with the secrets in it replaced by [REDACTED]. Each call is on
+// its own: a private key is only found whole if all its lines are in s.
 func Text(s string) string { return engine.Text(s) }

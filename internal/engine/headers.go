@@ -147,7 +147,7 @@ func parseCredentials(line string, pos int, out []Finding) ([]Finding, int) {
 		// The word after one of these is the credential. After another word,
 		// as in "Authorization: token missing for", it must look like one.
 		credEnd := scanHeaderCred(line, start)
-		hide = isCommonAuthScheme(scheme) || isOpaque(line[start:credEnd]) || line[start:credEnd] == Marker
+		hide = isCommonAuthScheme(scheme) || eqFold(scheme, "oauth") && strings.IndexByte(line[start:credEnd], '=') < 0 || isOpaque(line[start:credEnd]) || line[start:credEnd] == Marker
 		if hide || !isCredential(scheme) {
 			pos, end = start, credEnd
 		}

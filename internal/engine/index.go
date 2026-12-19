@@ -37,7 +37,7 @@ func hash(v uint64) uint64 { return v ^ v>>3 ^ v>>7 }
 
 func newIndex(ds []detector) *index {
 	if len(ds) > maxDetectors {
-		panic("redact: more detectors than maxDetectors")
+		panic("redact: too many detectors: raise maxDetectors")
 	}
 	x := &index{detectors: ds, groups: make([][]entry, 1)}
 	for i, d := range ds {
