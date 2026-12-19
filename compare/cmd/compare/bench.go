@@ -158,16 +158,25 @@ func generateSecretLine(r *rand.Rand, idx int, svc, ns string, min, sec int) str
 	}
 }
 
-func make64KBChunk(lines []string) string {
+func make64KBChunks(lines []string) []string {
+	var chunks []string
 	var b strings.Builder
 	b.Grow(benchChunkTarget + 256)
-	for i := 0; b.Len() < benchChunkTarget; i++ {
-		if i > 0 {
+	for _, line := range lines {
+		if b.Len() > 0 && b.Len()+1+len(line) > benchChunkTarget {
+			chunks = append(chunks, b.String())
+			b.Reset()
+			b.Grow(benchChunkTarget + 256)
+		}
+		if b.Len() > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString(lines[i%len(lines)])
+		b.WriteString(line)
 	}
-	return b.String()
+	if b.Len() > 0 {
+		chunks = append(chunks, b.String())
+	}
+	return chunks
 }
 
 func makeWorstCases() []WorstCaseInput {
@@ -214,17 +223,21 @@ func makeWorstCase(name string) (WorstCaseInput, bool) {
 }
 
 // runSpeedBench measures one tool alone (single-threaded) on line-by-line and
-// 64 KB chunk inputs, including allocations per call.
-func runSpeedBench(tool compare.Tool, lines []string, chunk string) SpeedResult {
+// successive 64 KB chunk inputs, including allocations per call / per 64 KB.
+func runSpeedBench(tool compare.Tool, lines, chunks []string) SpeedResult {
 	totalLineBytes := 0
 	for _, l := range lines {
 		totalLineBytes += len(l)
+	}
+	totalChunkBytes := 0
+	for _, c := range chunks {
+		totalChunkBytes += len(c)
 	}
 	res := SpeedResult{
 		Tool:       tool.Name,
 		Lines:      len(lines),
 		LineBytes:  totalLineBytes,
-		ChunkBytes: len(chunk),
+		ChunkBytes: totalChunkBytes,
 	}
 
 	// Everything once before timing: some tools compile patterns when needed.
@@ -232,7 +245,7 @@ func runSpeedBench(tool compare.Tool, lines []string, chunk string) SpeedResult 
 		_, _ = tool.Text(l)
 	}
 
-	// Line-by-line timing: run full passes until >= 200 ms (capped at 1.5 s).
+	// Line-by-line timing: run full passes until >= 200 ms.
 	runtime.GC()
 	var mBefore, mAfter runtime.MemStats
 	runtime.ReadMemStats(&mBefore)
@@ -264,30 +277,39 @@ func runSpeedBench(tool compare.Tool, lines []string, chunk string) SpeedResult 
 		}
 	}
 
-	// 64 KB chunk timing: warm once, then run until >= 200 ms (capped at 1.5 s).
-	_, _ = tool.Text(chunk)
+	if len(chunks) == 0 || totalChunkBytes == 0 {
+		return res
+	}
+
+	// 64 KB chunk timing: walk successive pieces of the full sample until >= 200 ms
+	// and normalize time and allocations to 64 KB.
+	_, _ = tool.Text(chunks[0])
 	runtime.GC()
 	runtime.ReadMemStats(&mBefore)
 	start = time.Now()
-	iters := 0
+	chunkPasses := 0
 	for {
-		if _, err := tool.Text(chunk); err != nil {
-			res.Errors++
+		for _, c := range chunks {
+			if _, err := tool.Text(c); err != nil {
+				res.Errors++
+			}
 		}
-		iters++
+		chunkPasses++
 		elapsed := time.Since(start)
 		if elapsed >= 200*time.Millisecond {
 			runtime.ReadMemStats(&mAfter)
-			res.ChunkNs = float64(elapsed.Nanoseconds()) / float64(iters)
-			totalMB := float64(iters*len(chunk)) / (1024 * 1024)
+			totalBytes := float64(chunkPasses * totalChunkBytes)
+			units64KB := totalBytes / float64(benchChunkTarget)
+			res.ChunkNs = float64(elapsed.Nanoseconds()) / units64KB
+			totalMB := totalBytes / (1024 * 1024)
 			if elapsed.Seconds() > 0 {
 				res.ChunkMBPerSec = totalMB / elapsed.Seconds()
 			}
 			if mAfter.Mallocs >= mBefore.Mallocs {
-				res.AllocsChunk = float64(mAfter.Mallocs-mBefore.Mallocs) / float64(iters)
+				res.AllocsChunk = float64(mAfter.Mallocs-mBefore.Mallocs) / units64KB
 			}
 			if mAfter.TotalAlloc >= mBefore.TotalAlloc {
-				res.BytesChunk = float64(mAfter.TotalAlloc-mBefore.TotalAlloc) / float64(iters)
+				res.BytesChunk = float64(mAfter.TotalAlloc-mBefore.TotalAlloc) / units64KB
 			}
 			break
 		}

@@ -132,14 +132,14 @@ func main() {
 	// another program slowing the machine down does not hit one tool only. The
 	// best round of each tool counts.
 	lines := generateLogSample()
-	chunk := make64KBChunk(lines)
+	chunks := make64KBChunks(lines)
 	worstInputs := makeWorstCases()
 
 	speedResults := make([]SpeedResult, len(tools))
 	worstResults := make(map[string][]WorstCaseResult, len(tools))
 	for range speedRounds {
 		for i, tool := range tools {
-			speedResults[i] = speedResults[i].best(runSpeedBench(tool, lines, chunk))
+			speedResults[i] = speedResults[i].best(runSpeedBench(tool, lines, chunks))
 		}
 	}
 

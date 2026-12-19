@@ -113,12 +113,21 @@ func GradeText(input string, secrets []Span, output string, err error) TextResul
 	if err != nil {
 		return TextResult{Keep: len(secrets) == 0, Err: err}
 	}
+	res, _ := gradeText(input, secrets, output, false)
+	return res
+}
+
+func gradeTextWithChanged(input string, secrets []Span, output string) (TextResult, []changedSegment) {
+	return gradeText(input, secrets, output, true)
+}
+
+func gradeText(input string, secrets []Span, output string, trackChanged bool) (TextResult, []changedSegment) {
 	if len(secrets) == 0 {
 		return TextResult{
 			Keep:      true,
 			Unchanged: output == input,
 			Changed:   output != input,
-		}
+		}, nil
 	}
 
 	spans := normalizeSpans(input, secrets)
@@ -127,7 +136,7 @@ func GradeText(input string, secrets []Span, output string, err error) TextResul
 			Keep:      true,
 			Unchanged: output == input,
 			Changed:   output != input,
-		}
+		}, nil
 	}
 
 	k := len(spans)
@@ -160,13 +169,28 @@ func GradeText(input string, secrets []Span, output string, err error) TextResul
 			Secrets:       grades,
 			UnmarkedBytes: totalUnmarked,
 			UnmarkedKept:  totalUnmarked,
-		}
+		}, nil
 	}
 
 	uStart, uEnd, kept := alignUnmarked(input, spans, unmarked, output)
 	keptTotal := 0
 	for _, n := range kept {
 		keptTotal += n
+	}
+
+	var changed []changedSegment
+	if trackChanged {
+		if uStart[0] > 0 {
+			changed = append(changed, changedSegment{got: output[:uStart[0]]})
+		}
+		if uEnd[k] < len(output) {
+			changed = append(changed, changedSegment{got: output[uEnd[k]:]})
+		}
+		for m := 0; m <= k; m++ {
+			if kept[m] < len(unmarked[m]) && uEnd[m] > uStart[m] {
+				changed = append(changed, changedSegment{got: output[uStart[m]:uEnd[m]], orig: unmarked[m]})
+			}
+		}
 	}
 
 	inUnmarked := func(sec string) bool {
@@ -186,6 +210,9 @@ func GradeText(input string, secrets []Span, output string, err error) TextResul
 			repEnd = repStart
 		}
 		rep := output[repStart:repEnd]
+		if trackChanged && rep != "" && rep != input[spans[i].Start:spans[j].End] {
+			changed = append(changed, changedSegment{got: rep})
+		}
 
 		for m := i; m <= j; m++ {
 			sec := input[spans[m].Start:spans[m].End]
@@ -219,7 +246,7 @@ func GradeText(input string, secrets []Span, output string, err error) TextResul
 		Secrets:       grades,
 		UnmarkedBytes: totalUnmarked,
 		UnmarkedKept:  keptTotal,
-	}
+	}, changed
 }
 
 // minFound is how long a secret must be to be looked for in a whole output.
@@ -392,7 +419,7 @@ func classifySecret(secret, rep string) SecretStatus {
 		return StatusHidden
 	}
 	thresh := partlyThreshold(utf8.RuneCountInString(secret))
-	if longestCommonRuneSubstr(secret, cleaned) >= thresh {
+	if hasCommonRuneSubstr(secret, cleaned, thresh) {
 		return StatusPartly
 	}
 	return StatusHidden
@@ -645,38 +672,83 @@ func longestCommonSubstrSampled(a, b string) (aOff, bOff, bestLen int) {
 	return aOff, bOff, bestLen
 }
 
-// longestCommonRuneSubstr returns the longest contiguous rune substring shared
-// by secret and rep (ignoring NUL bytes used as marker separators).
-func longestCommonRuneSubstr(secret, rep string) int {
-	ra := []rune(secret)
-	rb := []rune(rep)
-	if len(ra) == 0 || len(rb) == 0 {
-		return 0
+// hasCommonRuneSubstr reports whether a and b share any contiguous rune
+// substring of length n (ignoring NUL runes used as marker separators).
+func hasCommonRuneSubstr(a, b string, n int) bool {
+	if n <= 0 {
+		return false
 	}
-	if len(ra)*len(rb) > 2_000_000 {
-		// Secret is very long (e.g. PEM); fall back to byte-level sampled check.
-		_, _, n := longestCommonSubstrSampled(secret, rep)
-		return n
+	ra := []rune(a)
+	rb := []rune(b)
+	if len(ra) < n || len(rb) < n {
+		return false
 	}
-	prev := make([]int, len(rb)+1)
-	curr := make([]int, len(rb)+1)
-	best := 0
-	for i := range ra {
-		ai := ra[i]
-		for j := range rb {
-			if rb[j] != 0 && ai == rb[j] {
-				v := prev[j] + 1
-				curr[j+1] = v
-				if v > best {
-					best = v
-				}
-			} else {
-				curr[j+1] = 0
+	if len(ra) > len(rb) {
+		ra, rb = rb, ra
+	}
+	if n <= 4 {
+		seen := make(map[[4]rune]struct{}, len(ra)-n+1)
+		var key [4]rune
+		run := 0
+		for i, r := range ra {
+			if r == 0 {
+				run = 0
+				continue
+			}
+			run++
+			if run >= n {
+				copy(key[:n], ra[i-n+1:i+1])
+				seen[key] = struct{}{}
 			}
 		}
-		prev, curr = curr, prev
+		if len(seen) == 0 {
+			return false
+		}
+		run = 0
+		for i, r := range rb {
+			if r == 0 {
+				run = 0
+				continue
+			}
+			run++
+			if run >= n {
+				copy(key[:n], rb[i-n+1:i+1])
+				if _, ok := seen[key]; ok {
+					return true
+				}
+			}
+		}
+		return false
 	}
-	return best
+	seen := make(map[string]struct{}, len(ra)-n+1)
+	run := 0
+	for i, r := range ra {
+		if r == 0 {
+			run = 0
+			continue
+		}
+		run++
+		if run >= n {
+			seen[string(ra[i-n+1:i+1])] = struct{}{}
+		}
+	}
+	if len(seen) == 0 {
+		return false
+	}
+	run = 0
+	for i, r := range rb {
+		if r == 0 {
+			run = 0
+			continue
+		}
+		run++
+		if run >= n {
+			if _, ok := seen[string(rb[i-n+1:i+1])]; ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // extractKeyName inspects the unmarked text immediately before a secret and

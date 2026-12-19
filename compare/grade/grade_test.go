@@ -371,3 +371,213 @@ func TestGradeObjectStrictStructure(t *testing.T) {
 		}
 	})
 }
+
+func TestGradeObjectMovedSecrets(t *testing.T) {
+	t.Run("swapped secrets both count as shown", func(t *testing.T) {
+		in := json.RawMessage(`{"password":"demoP4ss","token":"fakeIt73"}`)
+		want := json.RawMessage(`{"password":"[REDACTED]","token":"[REDACTED]"}`)
+		got := map[string]any{"password": "fakeIt73", "token": "demoP4ss"}
+		res := GradeObject(in, want, got, nil)
+		if !res.Failed() || res.Secrets != 2 || res.Shown != 2 || res.Hidden != 0 {
+			t.Errorf("swapped secrets = %+v, want Failed with Secrets=2 Shown=2 Hidden=0", res)
+		}
+	})
+
+	t.Run("secret moved into harmless field counts as shown", func(t *testing.T) {
+		in := json.RawMessage(`{"name":"api","password":"demoP4ss"}`)
+		want := json.RawMessage(`{"name":"api","password":"[REDACTED]"}`)
+		got := map[string]any{"name": "demoP4ss", "password": "[REDACTED]"}
+		res := GradeObject(in, want, got, nil)
+		if !res.Failed() || res.Secrets != 1 || res.Shown != 1 || res.Hidden != 0 || res.HarmlessChanged != 1 {
+			t.Errorf("moved to harmless = %+v, want Failed with Secrets=1 Shown=1 Hidden=0 HarmlessChanged=1", res)
+		}
+	})
+
+	t.Run("harmless field equal to secret staying unchanged does not count as shown", func(t *testing.T) {
+		in := json.RawMessage(`{"echo":"demoP4ss","password":"demoP4ss"}`)
+		want := json.RawMessage(`{"echo":"demoP4ss","password":"[REDACTED]"}`)
+		got := map[string]any{"echo": "demoP4ss", "password": "[REDACTED]"}
+		res := GradeObject(in, want, got, nil)
+		if res.Failed() || res.Secrets != 1 || res.Hidden != 1 || res.Shown != 0 || res.HarmlessKept != 1 {
+			t.Errorf("harmless copy kept = %+v, want Hidden=1 Shown=0 HarmlessKept=1", res)
+		}
+	})
+
+	t.Run("identical secret left unchanged in one field does not fail the other", func(t *testing.T) {
+		in := json.RawMessage(`{"password":"demoP4ss","password2":"demoP4ss"}`)
+		want := json.RawMessage(`{"password":"[REDACTED]","password2":"[REDACTED]"}`)
+		got := map[string]any{"password": "demoP4ss", "password2": "[REDACTED]"}
+		res := GradeObject(in, want, got, nil)
+		if !res.Failed() || res.Secrets != 2 || res.Shown != 1 || res.Hidden != 1 {
+			t.Errorf("one hidden one unchanged = %+v, want Shown=1 Hidden=1", res)
+		}
+	})
+
+	t.Run("unmarked part of partial string equal to another secret does not count as shown", func(t *testing.T) {
+		in := json.RawMessage(`{"secret":"demoP4ss","dsn":"postgres://demoP4ss:otherSec9@db/x"}`)
+		want := json.RawMessage(`{"secret":"[REDACTED]","dsn":"postgres://demoP4ss:[REDACTED]@db/x"}`)
+		got := map[string]any{"secret": "[REDACTED]", "dsn": "postgres://demoP4ss:[REDACTED]@db/x"}
+		res := GradeObject(in, want, got, nil)
+		if res.Failed() || res.Secrets != 2 || res.Hidden != 2 || res.Shown != 0 {
+			t.Errorf("partial string harmless prefix = %+v, want Hidden=2 Shown=0", res)
+		}
+	})
+
+	t.Run("secret moved into partial string replacement counts as shown", func(t *testing.T) {
+		in := json.RawMessage(`{"secret":"demoP4ss","dsn":"postgres://user:otherSec9@db/x"}`)
+		want := json.RawMessage(`{"secret":"[REDACTED]","dsn":"postgres://user:[REDACTED]@db/x"}`)
+		got := map[string]any{"secret": "[REDACTED]", "dsn": "postgres://user:demoP4ss@db/x"}
+		res := GradeObject(in, want, got, nil)
+		if !res.Failed() || res.Secrets != 2 || res.Shown != 1 || res.Hidden != 1 {
+			t.Errorf("moved into partial string = %+v, want Shown=1 Hidden=1", res)
+		}
+	})
+
+	t.Run("swapped secrets inside array count as shown", func(t *testing.T) {
+		in := json.RawMessage(`["demoP4ss","fakeIt73"]`)
+		want := json.RawMessage(`["[REDACTED]","[REDACTED]"]`)
+		got := []any{"fakeIt73", "demoP4ss"}
+		res := GradeObject(in, want, got, nil)
+		if !res.Failed() || res.Secrets != 2 || res.Shown != 2 || res.Hidden != 0 {
+			t.Errorf("swapped array secrets = %+v, want Shown=2 Hidden=0", res)
+		}
+	})
+}
+
+func TestGradeObjectExactNumbers(t *testing.T) {
+	t.Run("large integers differing in last digit are not equal", func(t *testing.T) {
+		in := json.RawMessage(`{"id":90071992547409931234567890}`)
+		want := json.RawMessage(`{"id":90071992547409931234567890}`)
+		got, err := DecodeJSON(json.RawMessage(`{"id":90071992547409931234567891}`))
+		if err != nil {
+			t.Fatalf("DecodeJSON: %v", err)
+		}
+		res := GradeObject(in, want, got, nil)
+		if !res.Failed() || res.HarmlessChanged != 1 {
+			t.Errorf("overflowing different numbers = %+v, want Failed with HarmlessChanged=1", res)
+		}
+	})
+
+	t.Run("large integer secret differing from output in last digit", func(t *testing.T) {
+		in := json.RawMessage(`{"pin":90071992547409931234567890}`)
+		want := json.RawMessage(`{"pin":90071992547409931234567891}`)
+		counts, err := CountObject(in, want)
+		if err != nil {
+			t.Fatalf("CountObject: %v", err)
+		}
+		if counts.Secrets != 1 || counts.Harmless != 0 {
+			t.Errorf("CountObject = %+v, want Secrets=1 Harmless=0", counts)
+		}
+	})
+
+	t.Run("numerically equal spellings stay equal", func(t *testing.T) {
+		pairs := [][2]string{
+			{`{"n":1}`, `{"n":1.0}`},
+			{`{"n":100}`, `{"n":1e2}`},
+			{`{"n":0}`, `{"n":-0.0}`},
+			{`{"n":1.5}`, `{"n":1.500}`},
+			{`{"n":90071992547409931234567890}`, `{"n":9.007199254740993123456789e25}`},
+		}
+		for _, p := range pairs {
+			in := json.RawMessage(p[0])
+			got, err := DecodeJSON(json.RawMessage(p[1]))
+			if err != nil {
+				t.Fatalf("DecodeJSON(%s): %v", p[1], err)
+			}
+			res := GradeObject(in, in, got, nil)
+			if res.Failed() || res.HarmlessKept != 1 {
+				t.Errorf("%s vs %s = %+v, want equal (HarmlessKept=1)", p[0], p[1], res)
+			}
+		}
+	})
+
+	t.Run("high precision decimals differing at end are not equal", func(t *testing.T) {
+		in := json.RawMessage(`{"x":1.000000000000000000000001}`)
+		got, err := DecodeJSON(json.RawMessage(`{"x":1.000000000000000000000002}`))
+		if err != nil {
+			t.Fatalf("DecodeJSON: %v", err)
+		}
+		res := GradeObject(in, in, got, nil)
+		if !res.Failed() || res.HarmlessChanged != 1 {
+			t.Errorf("high precision decimals = %+v, want HarmlessChanged=1", res)
+		}
+	})
+}
+
+func TestDecodeJSONRejectsTrailingData(t *testing.T) {
+	valid := []string{
+		`{"a":1}`,
+		`{"a":1}   ` + "\n\t\r",
+		`[1,2,3]`,
+		`"hello"`,
+	}
+	for _, s := range valid {
+		if _, err := DecodeJSON(json.RawMessage(s)); err != nil {
+			t.Errorf("DecodeJSON(%q) unexpected error: %v", s, err)
+		}
+	}
+
+	invalid := []string{
+		`{"a":1} trailing`,
+		`{"a":1}{"b":2}`,
+		`{"a":1} null`,
+		`{"a":1} 2`,
+		`[1,2]]`,
+	}
+	for _, s := range invalid {
+		if v, err := DecodeJSON(json.RawMessage(s)); err == nil {
+			t.Errorf("DecodeJSON(%q) = %#v, nil; want error for trailing data", s, v)
+		}
+	}
+}
+
+func TestPartlyLongSecretThreshold(t *testing.T) {
+	// Long secret and long replacement so len(secret)*len(rep) > 2_000_000.
+	// A surviving 4-character piece must still be graded StatusPartly, and a
+	// 3-character piece must be graded StatusHidden.
+	secret := strings.Repeat("aB3d", 500) + "WXYZ" + strings.Repeat("cE7f", 500) // 4004 chars
+	in := "key=" + secret
+	sp := []Span{{Start: 4, End: len(in)}}
+
+	filler := strings.Repeat("9", 600) // 4004 * 1204 > 2_000_000
+	out4 := "key=" + filler + "WXYZ" + filler
+	g4 := GradeText(in, sp, out4, nil)
+	if g4.Secrets[0].Status != StatusPartly {
+		t.Errorf("long secret with surviving 4-char piece = %v, want partly", g4.Secrets[0].Status)
+	}
+
+	out3 := "key=" + filler + "WXY" + filler
+	g3 := GradeText(in, sp, out3, nil)
+	if g3.Secrets[0].Status != StatusHidden {
+		t.Errorf("long secret with surviving 3-char piece = %v, want hidden", g3.Secrets[0].Status)
+	}
+
+	// Marker separation must prevent joining across [REDACTED].
+	outSplit := "key=" + filler + "WX[REDACTED]YZ" + filler
+	gSplit := GradeText(in, sp, outSplit, nil)
+	if gSplit.Secrets[0].Status != StatusHidden {
+		t.Errorf("long secret split across marker = %v, want hidden", gSplit.Secrets[0].Status)
+	}
+
+	// Verify short-value thresholds (lengths 2..16) are unchanged, including UTF-8 runes.
+	alpha := "abcdefghijklmnopqrstuvwxyz"
+	for n := 2; n <= 16; n++ {
+		sec := alpha[:n]
+		thresh := partlyThreshold(n)
+		below := sec[:thresh-1] + "[REDACTED]"
+		at := sec[:thresh] + "[REDACTED]"
+		if got := classifySecret(sec, below); got != StatusHidden {
+			t.Errorf("len=%d (%d chars left): got %v, want hidden", n, thresh-1, got)
+		}
+		if got := classifySecret(sec, at); got != StatusPartly {
+			t.Errorf("len=%d (%d chars left): got %v, want partly", n, thresh, got)
+		}
+	}
+	utfSec := "αβγδεζηθικλμνξοπρστυ" // 20 runes, thresh=4
+	if got := classifySecret(utfSec, "αβγ[REDACTED]"); got != StatusHidden {
+		t.Errorf("utf8 3 runes = %v, want hidden", got)
+	}
+	if got := classifySecret(utfSec, "αβγδ[REDACTED]"); got != StatusPartly {
+		t.Errorf("utf8 4 runes = %v, want partly", got)
+	}
+}

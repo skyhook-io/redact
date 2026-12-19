@@ -160,6 +160,9 @@ func renderMarkdown(rep Report) string {
 		if s.Selection != "" {
 			fmt.Fprintf(&b, "Selection: %s\n\n", s.Selection)
 		}
+		if note := selfMarkedNote(s); note != "" {
+			fmt.Fprintf(&b, "%s\n\n", note)
+		}
 		if len(s.TextRows) > 0 {
 			writeTextTable(&b, s.TextRows)
 		}
@@ -185,7 +188,7 @@ func renderMarkdown(rep Report) string {
 	// Speed table.
 	if len(rep.Speed) > 0 {
 		b.WriteString("## Speed\n\n")
-		fmt.Fprintf(&b, "Measured single-threaded after corpus runs on a seeded %d-line log sample (klog, logfmt, JSON, HTTP access logs, stack traces; 1 in %d with a made-up secret), both line by line and as one ~64 KB text.\n\n", benchLineCount, benchSecretEvery)
+		fmt.Fprintf(&b, "Measured single-threaded after corpus runs on a seeded %d-line log sample (klog, logfmt, JSON, HTTP access logs, stack traces; 1 in %d with a made-up secret), both line by line and in successive 64 KB pieces across the whole sample (reported per 64 KB).\n\n", benchLineCount, benchSecretEvery)
 		b.WriteString("| Tool | ns/line | Line MB/s | allocs/line | B/line | 64 KB (µs) | 64 KB MB/s | allocs/64 KB | B/64 KB | Errors |\n")
 		b.WriteString("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
 		for _, sp := range rep.Speed {
@@ -262,6 +265,26 @@ func formatExclusionSummary(m map[string]int) string {
 
 func escapeMD(s string) string {
 	return strings.ReplaceAll(s, "|", `\|`)
+}
+
+func selfMarkedNote(s SetReport) string {
+	switch s.Name {
+	case "goredact":
+		n := s.ExcludedByReason["no secret span confirmed by goredact"]
+		return fmt.Sprintf("Marked secrets come from running goredact (deep profile) on its own examples, so its score here is partly agreement with itself (%s left out because goredact found nothing).", exampleCount(n))
+	case "portcullis":
+		n := s.ExcludedByReason["no secret span confirmed by portcullis"]
+		return fmt.Sprintf("Marked secrets come from running portcullis on its own examples, so its score here is partly agreement with itself (%s left out because portcullis found nothing).", exampleCount(n))
+	default:
+		return ""
+	}
+}
+
+func exampleCount(n int) string {
+	if n == 1 {
+		return "1 example"
+	}
+	return fmt.Sprintf("%d examples", n)
 }
 
 // writeHeadings writes one line per detector: how many of its secrets each tool

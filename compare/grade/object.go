@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
+	"math/big"
 	"reflect"
 	"slices"
 	"strconv"
@@ -54,6 +56,12 @@ func DecodeJSON(raw json.RawMessage) (any, error) {
 	var v any
 	if err := dec.Decode(&v); err != nil {
 		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("trailing data after JSON value")
 	}
 	return v, nil
 }
@@ -127,10 +135,16 @@ type trackedSecret struct {
 	status objSecretStatus
 }
 
+type changedSegment struct {
+	got  string
+	orig string // non-empty for a partially-modified unmarked segment
+}
+
 type objectGrader struct {
 	res     ObjectResult
 	secrets []trackedSecret
 	extras  []string
+	changed []changedSegment
 }
 
 // GradeObject compares got against inputJSON and wantJSON by JSON path.
@@ -157,9 +171,14 @@ func GradeObject(inputJSON, wantJSON json.RawMessage, got any, err error) Object
 func (g *objectGrader) finish() ObjectResult {
 	for i := range g.secrets {
 		s := &g.secrets[i]
-		if s.status != objSecretShown && s.value != "" && secretInExtras(s.value, g.extras) {
-			s.status = objSecretShown
-			g.res.Misses = append(g.res.Misses, fmt.Sprintf("%s: secret shown in extra element or key", s.path))
+		if s.status != objSecretShown && s.value != "" {
+			if secretInExtras(s.value, g.extras) {
+				s.status = objSecretShown
+				g.res.Misses = append(g.res.Misses, fmt.Sprintf("%s: secret shown in extra element or key", s.path))
+			} else if secretInChanged(s.value, g.changed) {
+				s.status = objSecretShown
+				g.res.Misses = append(g.res.Misses, fmt.Sprintf("%s: secret shown in another field", s.path))
+			}
 		}
 		g.res.Secrets++
 		switch s.status {
@@ -187,6 +206,31 @@ func secretInExtras(secret string, extras []string) bool {
 		}
 	}
 	return false
+}
+
+func secretInChanged(secret string, changed []changedSegment) bool {
+	for _, ch := range changed {
+		if len(secret) >= 4 {
+			if ch.orig == "" {
+				if strings.Contains(ch.got, secret) {
+					return true
+				}
+			} else if strings.Count(ch.got, secret) > strings.Count(ch.orig, secret) {
+				return true
+			}
+		} else if ch.got == secret && ch.orig != secret {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *objectGrader) collectChanged(v any) {
+	var texts []string
+	collectExtraTexts(v, &texts)
+	for _, t := range texts {
+		g.changed = append(g.changed, changedSegment{got: t})
+	}
 }
 
 func collectExtraTexts(v any, out *[]string) {
@@ -384,6 +428,7 @@ func (g *objectGrader) gradeLeaf(path string, inVal, wantVal, gotVal any) {
 		} else {
 			g.res.HarmlessChanged++
 			g.res.Misses = append(g.res.Misses, fmt.Sprintf("%s: harmless value changed", path))
+			g.collectChanged(gotVal)
 		}
 		return
 	}
@@ -409,10 +454,15 @@ func (g *objectGrader) gradeLeaf(path string, inVal, wantVal, gotVal any) {
 		}
 		if spans := markerDiffSpans(inStr, wantStr); len(spans) > 0 {
 			gotStr, ok := gotVal.(string)
-			if !ok {
-				gotStr = text(gotVal)
+			var tr TextResult
+			if ok {
+				var segs []changedSegment
+				tr, segs = gradeTextWithChanged(inStr, spans, gotStr)
+				g.changed = append(g.changed, segs...)
+			} else {
+				g.collectChanged(gotVal)
+				tr = GradeText(inStr, spans, text(gotVal), nil)
 			}
-			tr := GradeText(inStr, spans, gotStr, nil)
 			for _, sg := range tr.Secrets {
 				secVal := inStr[sg.Span.Start:sg.Span.End]
 				switch sg.Status {
@@ -436,6 +486,7 @@ func (g *objectGrader) gradeLeaf(path string, inVal, wantVal, gotVal any) {
 		g.res.Misses = append(g.res.Misses, fmt.Sprintf("%s: secret shown", path))
 		return
 	}
+	g.collectChanged(gotVal)
 	gotText, gotIsStr := gotVal.(string)
 	if !gotIsStr {
 		gotText = text(gotVal) // a list or an object in its place
@@ -592,67 +643,136 @@ func valuesEqual(a, b any) bool {
 	if a == nil || b == nil {
 		return false
 	}
-	if af, okA := toFloat(a); okA {
-		if bf, okB := toFloat(b); okB {
-			if math.IsNaN(af) || math.IsNaN(bf) {
-				return false
-			}
-			// Compare exact integers when possible.
-			if ai, okAI := toInt64(a); okAI {
-				if bi, okBI := toInt64(b); okBI {
-					return ai == bi
-				}
-			}
-			return af == bf
-		}
-		return false
+	ad, okA := toDecimal(a)
+	bd, okB := toDecimal(b)
+	if okA || okB {
+		return okA && okB && ad.equal(bd)
 	}
 	return reflect.DeepEqual(a, b)
 }
 
-func toFloat(v any) (float64, bool) {
+type decimal struct {
+	zero   bool
+	neg    bool
+	digits string
+	exp    *big.Int
+}
+
+func (d decimal) equal(o decimal) bool {
+	if d.zero || o.zero {
+		return d.zero && o.zero
+	}
+	return d.neg == o.neg && d.digits == o.digits && d.exp.Cmp(o.exp) == 0
+}
+
+func toDecimal(v any) (decimal, bool) {
 	switch x := v.(type) {
 	case json.Number:
-		f, err := x.Float64()
-		return f, err == nil
-	case float64:
-		return x, true
-	case float32:
-		return float64(x), true
+		return parseDecimal(x.String())
 	case int:
-		return float64(x), true
-	case int64:
-		return float64(x), true
+		return parseDecimal(strconv.FormatInt(int64(x), 10))
+	case int8:
+		return parseDecimal(strconv.FormatInt(int64(x), 10))
+	case int16:
+		return parseDecimal(strconv.FormatInt(int64(x), 10))
 	case int32:
-		return float64(x), true
+		return parseDecimal(strconv.FormatInt(int64(x), 10))
+	case int64:
+		return parseDecimal(strconv.FormatInt(x, 10))
 	case uint:
-		return float64(x), true
-	case uint64:
-		return float64(x), true
+		return parseDecimal(strconv.FormatUint(uint64(x), 10))
+	case uint8:
+		return parseDecimal(strconv.FormatUint(uint64(x), 10))
+	case uint16:
+		return parseDecimal(strconv.FormatUint(uint64(x), 10))
 	case uint32:
-		return float64(x), true
+		return parseDecimal(strconv.FormatUint(uint64(x), 10))
+	case uint64:
+		return parseDecimal(strconv.FormatUint(x, 10))
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return decimal{}, false
+		}
+		return parseDecimal(strconv.FormatFloat(x, 'g', -1, 64))
+	case float32:
+		f := float64(x)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return decimal{}, false
+		}
+		return parseDecimal(strconv.FormatFloat(f, 'g', -1, 32))
 	default:
-		return 0, false
+		return decimal{}, false
 	}
 }
 
-func toInt64(v any) (int64, bool) {
-	switch x := v.(type) {
-	case json.Number:
-		i, err := strconv.ParseInt(x.String(), 10, 64)
-		return i, err == nil
-	case int:
-		return int64(x), true
-	case int64:
-		return x, true
-	case int32:
-		return int64(x), true
-	case float64:
-		if math.Trunc(x) == x && x >= math.MinInt64 && x <= math.MaxInt64 {
-			return int64(x), true
-		}
-		return 0, false
-	default:
-		return 0, false
+func parseDecimal(s string) (decimal, bool) {
+	if s == "" {
+		return decimal{}, false
 	}
+	neg := false
+	if s[0] == '-' {
+		neg = true
+		s = s[1:]
+	} else if s[0] == '+' {
+		s = s[1:]
+	}
+	if s == "" {
+		return decimal{}, false
+	}
+
+	mant, expPart, hasExp := strings.Cut(s, "e")
+	if !hasExp {
+		mant, expPart, hasExp = strings.Cut(s, "E")
+	}
+	exp := new(big.Int)
+	if hasExp {
+		if expPart == "" {
+			return decimal{}, false
+		}
+		expDigits := expPart
+		if expDigits[0] == '+' || expDigits[0] == '-' {
+			expDigits = expDigits[1:]
+		}
+		if expDigits == "" || !allDigits(expDigits) {
+			return decimal{}, false
+		}
+		if _, ok := exp.SetString(expPart, 10); !ok {
+			return decimal{}, false
+		}
+	}
+
+	intPart, fracPart, hasDot := strings.Cut(mant, ".")
+	if hasDot {
+		if strings.ContainsRune(fracPart, '.') {
+			return decimal{}, false
+		}
+		if (intPart == "" && fracPart == "") || !allDigits(intPart) || !allDigits(fracPart) {
+			return decimal{}, false
+		}
+	} else if intPart == "" || !allDigits(intPart) {
+		return decimal{}, false
+	}
+
+	digits := intPart + fracPart
+	if len(fracPart) > 0 {
+		exp.Sub(exp, big.NewInt(int64(len(fracPart))))
+	}
+	digits = strings.TrimLeft(digits, "0")
+	if digits == "" {
+		return decimal{zero: true}, true
+	}
+	trimmed := strings.TrimRight(digits, "0")
+	if n := len(digits) - len(trimmed); n > 0 {
+		exp.Add(exp, big.NewInt(int64(n)))
+	}
+	return decimal{neg: neg, digits: trimmed, exp: exp}, true
+}
+
+func allDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
