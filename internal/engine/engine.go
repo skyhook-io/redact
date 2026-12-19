@@ -144,16 +144,32 @@ func (x *index) find(text string, b *block, out []Finding) []Finding {
 		limit := len(text)
 		if b.kind != opensNothing {
 			end := lineEnd(text, i)
-			f, skip := b.next(text[i:end])
-			if f.End > f.Start {
-				f.Start, f.End = f.Start+i, f.End+i
-				out = append(out, f)
+			if b.kind == opensManifest {
+				var inside, skip bool
+				out, inside, skip = b.manifest.next(text[i:end], i, out)
+				if !inside {
+					b.kind = opensNothing
+				}
+				if skip {
+					i = end
+					continue
+				}
+				limit = end
+			} else {
+				f, skip := b.next(text[i:end])
+				if f.End > f.Start {
+					f.Start, f.End = f.Start+i, f.End+i
+					out = append(out, f)
+				}
+				if skip {
+					i = end
+					continue
+				}
+				if b.kind == opensManifest && f.End == 0 {
+					continue
+				}
+				limit = end
 			}
-			if skip {
-				i = end
-				continue
-			}
-			limit = end
 		}
 		i, out = x.scan(text, i, limit, b, out)
 	}

@@ -274,3 +274,230 @@ stringData: {«a: secret»} # comment }
   "type": "Opaque"
 }
 --- end
+
+--- input
+apiVersion: v1
+kind: Secret
+metadata:
+  name: child
+  ownerReferences:
+  - apiVersion: v1
+    kind: Secret
+    name: parent
+stringData:
+  login: «{{alnum 12}}»
+data:
+  cert: «{{base64 16}}»
+--- end
+
+--- input
+apiVersion: v1
+kind: Secret
+metadata:
+  name: child
+  ownerReferences:
+    - apiVersion: v1
+      kind: Secret
+      name: parent
+data:
+  cert: «{{base64 16}}»
+stringData:
+  login: «{{alnum 12}}»
+--- end
+
+--- input
+apiVersion: v1
+data:
+  cert: «{{base64 16}}»
+stringData:
+  login: «{{alnum 12}}»
+metadata:
+  name: child
+  ownerReferences:
+  - apiVersion: v1
+    kind: Secret
+    name: parent
+kind: Secret
+--- end
+
+--- input
+apiVersion: v1
+stringData:
+  login: «{{alnum 12}}»
+metadata:
+  name: child
+  ownerReferences:
+    - apiVersion: v1
+      kind: Secret
+      name: parent
+data:
+  cert: «{{base64 16}}»
+kind: Secret
+--- end
+
+--- input
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: child-cm
+  ownerReferences:
+  - apiVersion: v1
+    kind: Secret
+    name: parent
+data:
+  mode: fast
+--- end
+
+{"items":[{"data":{"login":"«ZGVtbw==»"}}],"kind":"SecretList"}
+{"items":[{"data":{"login":"«ZGVtbw==»","empty":"","nil":null,"done":"[REDACTED]"},"metadata":{"data":{"keep":"harmless"}}},{"stringData":{"note":"«{{alnum 12}}»"}}],"other":{"data":{"keep":"harmless"}},"kind":"SecretList"}
+{"items":[{"data":{"mode":"fast"},"kind":"ConfigMap"}],"kind":"List"}
+{"items":[{"data":{"mode":"fast"},"kind":"ConfigMap"},{"data":{"x":"«ZGVtbw==»"},"kind":"Secret"}],"kind":"List"}
+
+--- input
+apiVersion: v1
+items:
+- data:
+    login: «{{base64 12}}»
+    empty: ""
+    nil: null
+    tilde: ~
+    done: [REDACTED]
+  metadata:
+    name: one
+    annotations:
+      data:
+        keep: harmless
+- stringData:
+    note: «{{alnum 12}}»
+  metadata:
+    name: two
+kind: SecretList
+--- end
+
+--- input
+apiVersion: v1
+kind: SecretList
+items:
+  - apiVersion: v1
+    metadata:
+      name: one
+    data:
+      login: «{{base64 12}}»
+  - stringData:
+      note: «{{alnum 12}}»
+---
+apiVersion: v1
+kind: ConfigMap
+data:
+  mode: fast
+--- end
+
+--- input
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "metadata": {
+        "name": "one",
+        "annotations": {
+          "data": {
+            "keep": "harmless"
+          }
+        }
+      },
+      "data": {
+        "login": "«ZGVtbw==»",
+        "nil": null,
+        "empty": "",
+        "done": "[REDACTED]"
+      }
+    },
+    {
+      "stringData": {
+        "note": "«{{alnum 12}}»"
+      }
+    }
+  ],
+  "kind": "SecretList"
+}
+--- end
+
+--- input
+{
+  "apiVersion": "v1",
+  "kind": "SecretList",
+  "items": [
+    {
+      "data": {
+        "login": "«ZGVtbw==»"
+      }
+    },
+    {
+      "stringData": {
+        "note": "«{{alnum 12}}»"
+      }
+    }
+  ]
+}
+--- end
+
+--- input
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "data": {
+        "mode": "fast"
+      },
+      "kind": "ConfigMap"
+    },
+    {
+      "apiVersion": "v1",
+      "data": {
+        "login": "«ZGVtbw==»"
+      },
+      "kind": "Secret"
+    }
+  ],
+  "kind": "List"
+}
+--- end
+
+--- input
+{
+  "apiVersion": "v1",
+  "kind": "Secret",
+  "data": {
+    "one": "«ZGVtbw==»", "two": "«aGVsbG8=»",
+    "three": null, "four": "", "five": "[REDACTED]", "six": "«d29ybGQ=»"
+  }
+}
+--- end
+
+--- input
+{
+  "apiVersion": "v1",
+  "kind": "Secret",
+  "data": {"one": "«ZGVtbw==»", "two": "«aGVsbG8=»", "three": null}
+}
+--- end
+
+--- input
+apiVersion: v1
+kind: Secret
+"data": {«foo: {{base64 12}}, bar: {{base64 12}}»}
+--- end
+
+--- input
+apiVersion: v1
+kind: Secret
+'stringData': {«foo: {{alnum 12}}»} # comment }
+"data": { }
+--- end
+
+--- input
+apiVersion: v1
+"data": {«foo: {{base64 12}}»}
+kind: Secret
+--- end
