@@ -350,6 +350,11 @@ func runWorstCaseChild(toolName, caseName string) error {
 	t0 := time.Now()
 	_, callErr := callTextSafe(tool, wc.Text)
 	dur := time.Since(t0)
+	for i := 0; i < 4 && callErr == nil && dur < 50*time.Millisecond; i++ { // a short time varies more
+		t0 = time.Now()
+		_, callErr = callTextSafe(tool, wc.Text)
+		dur = min(dur, time.Since(t0))
+	}
 
 	res := WorstCaseResult{
 		Name:       wc.Name,

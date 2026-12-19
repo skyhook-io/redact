@@ -581,3 +581,19 @@ func TestPartlyLongSecretThreshold(t *testing.T) {
 		t.Errorf("utf8 4 runes = %v, want partly", got)
 	}
 }
+
+func TestValueUnderSecretName(t *testing.T) {
+	for text, want := range map[string]bool{
+		"API_KEY=abc":              true,
+		`"password": "x"`:          true,
+		"SECRET_KEY_BASE: abc":     true,
+		"secretName=db-creds":      false,
+		"password_file: /etc/pw":   false,
+		"secretName=a token=b":     true,
+		"nothing to see here: abc": false,
+	} {
+		if got := ValueUnderSecretName(text); got != want {
+			t.Errorf("ValueUnderSecretName(%q) = %v, want %v", text, got, want)
+		}
+	}
+}

@@ -66,14 +66,22 @@ func (r TextResult) TextLost() float64 {
 	return float64(r.UnmarkedBytes-r.UnmarkedKept) / float64(r.UnmarkedBytes)
 }
 
-var secretName = regexp.MustCompile(`(?i)(passw(or)?d|pwd|secret|token|api[_-]?key|access[_-]?key|credential|authorization)[a-z0-9_-]*["'\\]*\s*(:=|=>|[:=])\s*["'\\]*[^\s"'\\]`)
+var secretName = regexp.MustCompile(`(?i)(passw(or)?d|pwd|secret|token|api[_-]?key|access[_-]?key|credential|authorization)([a-z0-9_-]*)["'\\]*\s*(:=|=>|[:=])\s*["'\\]*[^\s"'\\]`)
 
 // ValueUnderSecretName reports whether a line its author calls harmless has a
 // value under a name such as API_KEY. Such lines test that a scanner reports
 // only keys that are valid, for example with one character missing. A redactor
 // hides the value whether it is a valid key or not, so they are counted apart.
 // The check is one plain expression, the same for every tool.
-func ValueUnderSecretName(text string) bool { return secretName.MatchString(text) }
+func ValueUnderSecretName(text string) bool {
+	return slices.ContainsFunc(secretName.FindAllStringSubmatch(text, -1), func(m []string) bool {
+		return !notSecret.MatchString(m[3])
+	})
+}
+
+// notSecret matches the end of names like secretName, password_file and
+// token_count, whose value is no secret.
+var notSecret = regexp.MustCompile(`(?i)(name|file|path|dir|ref|id|url|uri|type|count|limit|length|ttl|expiry|expires|expires_in|enabled|required|policy)s?$`)
 
 // Failed reports whether the tool missed any secret, lost the name beside it,
 // altered a keep case, or errored.
