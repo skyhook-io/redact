@@ -304,7 +304,8 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 	if isFieldSchema(m) {
 		ctx.pluralStrong = false
 	}
-	isSecret := ctx.inSecretList || isK8sSecret(m)
+	kind, _ := m["kind"].(string)
+	isSecret := ctx.inSecretList && (kind == "" || kind == "Secret") || isK8sSecret(m)
 	isSecretList := isK8sSecretList(m)
 
 	var out map[string]any
@@ -333,6 +334,9 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 			// In an ExternalSecret this is the name of a key.
 			child = walkCtx{depth: ctx.depth + 1}
 		}
+		if s, ok := val.(string); ok && !ctx.secretData && namesSecretKey(m, k, s) {
+			child = walkCtx{depth: ctx.depth + 1}
+		}
 		if w.collect {
 			w.path = append(w.path, pathStep{key: k, index: -1})
 		}
@@ -355,6 +359,26 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		w.leave(id)
 	}
 	return out, changed, nil
+}
+
+// namesSecretKey reports whether field k of m, with value s, is the name of a
+// key in the Kubernetes Secret that the field before it names, as in
+// apiKeySecret: openai, apiKeySecretKey: api-key.
+func namesSecretKey(m map[string]any, k, s string) bool {
+	secret, ok := strings.CutSuffix(k, "Key")
+	if !ok || len(secret) <= len("Secret") || !strings.HasSuffix(secret, "Secret") || s == "" || len(s) > 40 {
+		return false
+	}
+	name, _ := m[secret].(string)
+	if name == "" || Text(secret+"="+name) != secret+"="+name {
+		return false // the field before it holds a secret itself
+	}
+	for i := 0; i < len(s); i++ {
+		if !isAlpha(s[i]) && s[i] != '-' && s[i] != '_' && s[i] != '.' {
+			return false
+		}
+	}
+	return true
 }
 
 // isFieldSchema reports whether m describes a field, as a JSON Schema does for

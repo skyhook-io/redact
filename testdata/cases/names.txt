@@ -1,4 +1,13 @@
 # named-value
+{"msg":"Enter password:","query":"x"}
+{"msg":"could not connect: password=","query":"x"}
+{"msg": "Enter password: ", "level": "info"}
+{"lines":["password=","ready"]}
+{"log":"{\"msg\":\"Enter password:\",\"level\":\"info\"}"}
+msg="Enter password:" level=info
+{"msg":"login with password="«Winter7413#»" failed"}
+{"password": "«,Winter7413#»"}
+["password=«Winter7413#»","ready"]
 mvn sonar:sonar -Dsonar.login=«{{hex 40}}»
 const SONAR_LOGIN = "«{{upper 8}}1234{{hex 28}}»"
 sonar.login: the user of the server

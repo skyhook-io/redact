@@ -660,6 +660,25 @@ func valueField(line string, i int) (int, bool) {
 	return i, i < len(line)
 }
 
+// closesMessage reports whether the quote at line[q], after k backslashes, ends
+// the string that the name is in, as in {"msg":"Enter password:","id":7}.
+func closesMessage(line string, q, k int) bool {
+	from := max(0, q-k-4096)
+	p := from + strings.LastIndexByte(line[from:q-k], line[q])
+	if p < from || backslashes(line, p) != k {
+		return false
+	}
+	p -= k
+	for p > 0 && line[p-1] == ' ' {
+		p--
+	}
+	if p == 0 || strings.IndexByte(":,[{=", line[p-1]) < 0 {
+		return false
+	}
+	after := skipHSpace(line, q+1)
+	return after == len(line) || strings.IndexByte(",}]", line[after]) >= 0 || line[p-1] == '=' && after > q+1
+}
+
 // hideValue appends the value at line[at:], if it is one to hide, and returns
 // the first position after it, or next if nothing was hidden.
 func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]Finding, int) {
@@ -685,6 +704,9 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	}
 	k := countBackslashesForward(line, at)
 	if q := at + k; q < len(line) && (line[q] == '"' || line[q] == '\'') {
+		if f != formPair && n.quote == 0 && closesMessage(line, q, k) {
+			return out, next
+		}
 		start := q + 1
 		end, after := scanQuoted(line, start, line[q], k)
 		if n.quote != 0 && f == formFlag {

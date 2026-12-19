@@ -722,5 +722,37 @@
         ]
       }
     }
+  },
+  {
+    "name": "the_name_of_a_secret_and_of_its_key",
+    "input": {
+      "apiVersion": "kagent.dev/v1alpha2",
+      "kind": "ModelConfig",
+      "spec": {
+        "apiKeySecret": "openai",
+        "apiKeySecretKey": "api-key",
+        "model": "gpt-4o"
+      }
+    },
+    "want": {
+      "apiVersion": "kagent.dev/v1alpha2",
+      "kind": "ModelConfig",
+      "spec": {
+        "apiKeySecret": "openai",
+        "apiKeySecretKey": "api-key",
+        "model": "gpt-4o"
+      }
+    }
+  },
+  {
+    "name": "a_secret_key_next_to_a_name",
+    "input": {
+      "apiKeySecret": "openai",
+      "apiKeySecretKey": "Winter7413Sommer"
+    },
+    "want": {
+      "apiKeySecret": "openai",
+      "apiKeySecretKey": "[REDACTED]"
+    }
   }
 ]
