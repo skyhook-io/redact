@@ -68,9 +68,9 @@ Authorization: OAuth «hunter2-prod»
 Authorization: Token based auth is optional
 Authorization: Basic realm=x
 Authorization: Basic «support»
-curl -H Authorization: Bearer --compressed https://example.com/api
+Authorization: Token «based» status=200
 Authorization: Bearer «-{{url64 30}}»
-Authorization: Bearer «--{{alnum 30}}»
+Authorization: Bearer «--my-secret-token»
 Authorization: Bearer «hunter»
 Authorization: OAuth realm="photos"
 

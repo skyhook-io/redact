@@ -99,7 +99,7 @@ We ran eight tools on the same input: the test cases that six of the projects wr
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Secrets hidden in the _other_ projects' tests¹ | **91%** | 89% | 27% | 59% | 17% | 23% | 31% | 28% |
 | Lines changed, of 32,000 in public logs² | 5 | 12,833 | 0 | 57 | 5 | 0 | 238 | 1 |
-| Harmless text changed in those tests³ | 2.8% | 45% | 0.7% | 10% | 1.4% | 1.2% | 2.6% | 6.2% |
+| Harmless text changed in those tests³ | 2.9% | 45% | 0.7% | 10% | 1.4% | 1.2% | 2.6% | 6.2% |
 | Time for a line of logs | **0.14 µs** | 6.4 µs | 6.4 µs | 600 µs | 0.68 µs | 0.64 µs | 3.4 µs | 740 µs |
 | Dependencies it brings⁴ | **0** | 0 | 8 | 0 | 0 | 0 | 0 | 2 |
 | Added to a Go server⁴ | 0.5 MB | 0.3 MB | 6.0 MB | 0.3 MB | 0.3 MB | 0.3 MB | 0.2 MB | Python |

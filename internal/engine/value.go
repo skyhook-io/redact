@@ -31,11 +31,14 @@ func isReference(v string) bool {
 // isEncrypted reports whether SOPS wrote v. It can be long.
 func isEncrypted(v string) bool { return len(v) > 5 && strings.HasPrefix(v, "ENC[") }
 
-// isCipher reports whether v names a cipher with its mode or key size, such as
+// isCipher reports whether v names a cipher with its mode, such as
 // AES-256-GCM or aes/cbc/pkcs5padding.
 func isCipher(v string) bool {
-	cipher, parts := false, 0
-	for rest, more := v, true; more; parts++ {
+	if len(v) > 40 {
+		return false
+	}
+	cipher, mode := false, false
+	for rest, more := v, true; more; {
 		part := rest
 		i := strings.IndexAny(rest, "-_/")
 		if more = i >= 0; more {
@@ -44,16 +47,18 @@ func isCipher(v string) bool {
 		switch {
 		case ciphers.has(part):
 			cipher = true
-		case !cipherModes.has(part):
+		case cipherModes.has(part):
+			mode = true
+		case !isDigits(part):
 			return false
 		}
 	}
-	return cipher && parts > 1
+	return cipher && mode
 }
 
 var ciphers = wordSet{"aes", "aes128", "aes192", "aes256", "aria", "camellia", "chacha20", "xchacha20", "salsa20", "xsalsa20", "des", "3des", "sm4", "rsa"}
 
-var cipherModes = wordSet{"128", "192", "256", "2048", "4096", "cbc", "gcm", "ctr", "ccm", "ecb", "cfb", "ofb", "xts", "siv", "ede", "ede3", "hmac", "poly1305",
+var cipherModes = wordSet{"cbc", "gcm", "ctr", "ccm", "ecb", "cfb", "ofb", "xts", "siv", "ede", "ede3", "hmac", "poly1305",
 	"sha", "sha1", "sha256", "sha384", "sha512", "oaep", "nopadding", "pkcs1padding", "pkcs5padding", "pkcs7padding"}
 
 func isBlank(s string) bool {

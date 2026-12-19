@@ -778,10 +778,10 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			}
 		}
 	}
-	if f == formColon && line[n.start:n.end] == "passwd" && startsLine(line, n.start) && isNameService(line, at) {
+	if f == formColon && line[n.start:n.end] == "passwd" && startsLine(line, n.start) && isNameService(line[at:]) {
 		return out, next
 	}
-	if !isPasswordName(line[n.start:n.end]) && (f == formAssign && isVariable(line, at, end, n) || f == formColon && isKeyPage(v)) {
+	if (f == formAssign && isVariable(line, at, end, n) || f == formColon && isKeyPage(line, at, end)) && !saysPassword(line[n.start:n.end]) {
 		return out, next
 	}
 	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && (isKeyName(v) || strings.HasSuffix(line[:n.start], "- ")) {
@@ -1103,64 +1103,64 @@ func isExpression(line string, at, end int, f form) bool {
 // Python prints it by default, and a message and not a value is at val.
 func isLogger(line string, start, end, val int) bool {
 	level, ok := strings.CutSuffix(line[:min(start, len("CRITICAL:"))], ":")
-	if !ok || len(level)+1 != start || !logLevels.has(level) || strings.IndexByte(line[start:end], '.') < 0 || line[val-1] != ':' {
+	if !ok || len(level)+1 != start || !logLevels.has(level) || line[val-1] != ':' ||
+		strings.IndexByte(line[start:end], '.') < 0 || saysPassword(line[start:end]) {
 		return false
 	}
-	i := val
-	for i < len(line) && isAlpha(line[i]) {
-		i++
-	}
-	return i > val && i+1 < len(line) && line[i] == ' ' && isWord(line[i+1])
+	// A word that is no scheme and no key, and after it no credential.
+	first, rest, _ := strings.Cut(line[val:min(len(line), val+maxHarmlessLen)], " ")
+	second, _, _ := strings.Cut(rest, " ")
+	return len(first) > 1 && isAlpha(first[0]) && isLowerWords(first[1:]) && (isLowerWords(second) || len(second) < 8 && isDigits(second))
 }
 
 var logLevels = wordSet{"debug", "info", "warning", "error", "critical"}
 
-// isVariable reports whether the unquoted value is a variable in source code or
-// in a template: api_key=api_key, token = this.token, token={token}. People
-// choose passwords like these, so this is not for the name of a password.
-func isVariable(line string, at, end int, n name) bool {
-	v := line[at:end]
-	if v[0] == '{' {
-		i := at + 1
-		for i < len(line) && i-at < maxHarmlessLen/4 && (isAlpha(line[i]) || line[i] == '_') {
-			i++
+// saysPassword reports whether there is a word for password anywhere in name, as
+// in DB_PASSWORD_PROD. People choose passwords, so they can look like anything.
+func saysPassword(name string) bool {
+	for i := range name {
+		if rest := name[i:]; hasPrefixFold(rest, "pass") || hasPrefixFold(rest, "pw") || hasPrefixFold(rest, "psw") || hasPrefixFold(rest, "phrase") {
+			return true
 		}
-		c, _ := classify(line[at+1 : i])
-		return c != classNone && i < len(line) && line[i] == '}'
 	}
-	if strings.HasPrefix(v, "this.") || strings.HasPrefix(v, "self.") {
-		return len(v) <= maxHarmlessLen/4
+	return false
+}
+
+// isVariable reports whether the value line[at:end] is a variable in source code
+// or in a template: api_key=api_key, token={token}.
+func isVariable(line string, at, end int, n name) bool {
+	v, name := line[at:end], line[n.start:n.end]
+	if v[0] == '{' && len(v) <= maxNameLen/4 && end < len(line) && line[end] == '}' && (end+1 == len(line) || !isWord(line[end+1])) {
+		c, _ := classify(v[1:])
+		return c != classNone && strings.Trim(v[1:], "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == ""
 	}
-	name := line[n.start:n.end]
 	return v == name[strings.LastIndexByte(name, '.')+1:]
 }
 
-// isKeyPage reports whether v is the address of a page about keys, as in
-// "API key: https://example.com/docs/api-keys", with nothing in it that could
-// be one.
-func isKeyPage(v string) bool {
+// isKeyPage reports whether line[at:end] is the address of the page where one
+// gets a key, as in "API key: https://example.com/api-keys", and ends the line.
+func isKeyPage(line string, at, end int) bool {
+	v := line[at:end]
 	rest, ok := strings.CutPrefix(v, "https://")
-	if !ok || len(v) > maxHarmlessLen || strings.Trim(rest, "abcdefghijklmnopqrstuvwxyz./-_") != "" {
+	return ok && len(v) <= maxHarmlessLen && isBlank(line[end:]) && strings.Trim(rest, "abcdefghijklmnopqrstuvwxyz./-") == "" &&
+		(strings.HasSuffix(rest, "/api-keys") || strings.HasSuffix(rest, "/tokens"))
+}
+
+// isNameService reports whether v, after passwd:, is a line of the file
+// /etc/nsswitch.conf, which lists where users are looked up.
+func isNameService(v string) bool {
+	if len(v) > maxHarmlessLen/4 || !strings.HasPrefix(v, "files ") && !strings.HasPrefix(v, "compat ") {
 		return false
 	}
-	_, path, _ := strings.Cut(rest, "/")
-	return strings.Contains(path, "api-key") || strings.Contains(path, "tokens") || strings.HasPrefix(path, "docs/")
-}
-
-// isNameService reports whether line[at:], after passwd:, is of the file
-// /etc/nsswitch.conf, which lists where users are looked up.
-func isNameService(line string, at int) bool {
-	words := 0
-	for w := range strings.FieldsSeq(restOfLine(line, at)) {
-		if !nameServices.has(w) {
+	for w := range strings.FieldsSeq(v) {
+		if !slices.Contains(nameServices, w) {
 			return false
 		}
-		words++
 	}
-	return words > 0
+	return true
 }
 
-var nameServices = wordSet{"files", "compat", "systemd", "sss", "ldap", "nis", "db", "winbind", "altfiles", "cache"}
+var nameServices = []string{"files", "compat", "systemd", "sss", "ldap", "nis", "db", "winbind"}
 
 // skipYAMLProperty skips the &anchor or !!type that can be before a value.
 func skipYAMLProperty(line string, at int) int {

@@ -12,7 +12,7 @@ Without more flags this leaves out detect-secrets and the cases of flare-redact,
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/accuracy-dark.svg">
-  <img src="img/accuracy-light.svg" alt="Secrets hidden, public log lines changed and harmless test cases changed, for eight tools. redact hides 91 percent, and changes 5 of 32,000 log lines and 2.8 percent of the harmless cases. PII-Shield hides 89 percent, and changes 40 percent of the log lines and 45 percent of the harmless cases. The others hide 59 percent or less. betterleaks changes the fewest harmless cases, 0.7 percent. The tables below have all numbers.">
+  <img src="img/accuracy-light.svg" alt="Secrets hidden, public log lines changed and harmless test cases changed, for eight tools. redact hides 91 percent, and changes 5 of 32,000 log lines and 2.9 percent of the harmless cases. PII-Shield hides 89 percent, and changes 40 percent of the log lines and 45 percent of the harmless cases. The others hide 59 percent or less. betterleaks changes the fewest harmless cases, 0.7 percent. The tables below have all numbers.">
 </picture>
 
 The first and the last column come from the _other_ projects' tests: each tool is left out for its own, and ours are left out for all. What a bar lacks to the full width in the first are the secrets that stay readable, the false negatives. The other two columns are false positives. Each tool has one setting here, the one that hides most.
@@ -28,7 +28,7 @@ Measured on pieces of 64 KB, with the default settings of goredact and flare-red
 
 | Cases from | Secrets | redact | PII-Shield | betterleaks | flare-redact¹ | portcullis | goredact² | mask-go | detect-secrets |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| this project | 1,482 | **1,482** | 1,197 | 396 | 468 | 230 | 206 | 216 | 227 |
+| this project | 1,494 | **1,494** | 1,203 | 397 | 476 | 230 | 206 | 216 | 230 |
 | betterleaks | 1,164 | 1,069 | 1,082 | **1,164** | 831 | 379 | 435 | 249 | 498 |
 | goredact | 192 | 184 | 181 | 154 | 170 | 70 | **192** | 82 | 98 |
 | mask-go | 1,387 | 1,308 | 1,338 | 318 | 686 | 490 | 42 | **1,387** | 204 |
@@ -53,7 +53,7 @@ What `redact` still misses there is mostly strings with no known format and no t
 | | redact | goredact | mask-go | betterleaks | flare-redact | detect-secrets | portcullis | PII-Shield |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Lines changed, of 32,000 in public logs | 5 | 2 | **0** | **0** | 57 | 1 | 238 | 12,833 |
-| Harmless test cases changed, of 1,197 | 2.8% | **0.2%** | 1.2% | 0.7% | 10% | 6.2% | 2.6% | 45% |
+| Harmless test cases changed, of 1,197 | 2.9% | **0.2%** | 1.2% | 0.7% | 10% | 6.2% | 2.6% | 45% |
 | _Tuned on by us:_ lines changed, of 56,162 in our own logs | 0 | 0 | 0 | 0 | 2 | 6 | 1,194 | 19,042 |
 | _Mostly look like a secret:_ all 3,611 harmless test cases | 19% | **2.0%** | 7.8% | 4.4% | 19% | 12% | 7.1% | 79% |
 
