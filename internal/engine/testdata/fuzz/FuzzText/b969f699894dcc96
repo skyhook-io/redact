@@ -1,0 +1,2 @@
+go test fuzz v1
+string("  \"items\": [QQQ\n    {\n      \"metadata\": {\"name\": \"db\"},\n      \"data\": {\n        \"foo\": \"YWJj\"\n      }\n    }\n  ],\n  \"apiVersion\": \"v1\",\n  \"kind\": \"SecretList\"")

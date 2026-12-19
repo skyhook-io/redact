@@ -9,13 +9,14 @@ import (
 // Report is the complete serializable output written to results.json and
 // rendered to RESULTS.md.
 type Report struct {
-	GeneratedAt string                       `json:"generatedAt"`
-	Commit      string                       `json:"commit"`
-	Machine     MachineInfo                  `json:"machine"`
-	Tools       []ToolInfo                   `json:"tools"`
-	Sets        []SetReport                  `json:"sets"`
-	Speed       []SpeedResult                `json:"speed"`
-	WorstCases  map[string][]WorstCaseResult `json:"worstCases"`
+	GeneratedAt  string                       `json:"generatedAt"`
+	Commit       string                       `json:"commit"`
+	Machine      MachineInfo                  `json:"machine"`
+	Tools        []ToolInfo                   `json:"tools"`
+	SkippedTools []SkippedTool                `json:"skippedTools,omitempty"`
+	Sets         []SetReport                  `json:"sets"`
+	Speed        []SpeedResult                `json:"speed"`
+	WorstCases   map[string][]WorstCaseResult `json:"worstCases"`
 }
 
 type MachineInfo struct {
@@ -25,10 +26,17 @@ type MachineInfo struct {
 	NumCPU    int    `json:"numCPU"`
 }
 
+// SkippedTool is a tool that was asked for and could not be tried.
+type SkippedTool struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
 type ToolInfo struct {
 	Name           string `json:"name"`
 	Module         string `json:"module"`
 	Version        string `json:"version"`
+	SourceCommit   string `json:"sourceCommit,omitempty"`
 	Settings       string `json:"settings"`
 	Docs           string `json:"docs"`
 	HasObject      bool   `json:"hasObject"`
@@ -135,10 +143,13 @@ func renderMarkdown(rep Report) string {
 		if t.OutsideModules < 0 {
 			deps = "n/a"
 		}
-		fmt.Fprintf(&b, "| %s | `%s` | %s | %s | %s | [docs](%s) |\n",
-			t.Name, t.Version, obj, deps, escapeMD(t.Settings), t.Docs)
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | [docs](%s) |\n",
+			t.Name, formatVersion(t.Version, t.SourceCommit), obj, deps, escapeMD(t.Settings), t.Docs)
 	}
 	b.WriteString("\n")
+	for _, t := range rep.SkippedTools {
+		fmt.Fprintf(&b, "_Skipped %s: %s_\n\n", t.Name, t.Reason)
+	}
 
 	// Corpus import accounting.
 	b.WriteString("## Case Sets\n\n")
@@ -149,12 +160,8 @@ func renderMarkdown(rep Report) string {
 		if s.Skipped {
 			note = "SKIPPED: " + s.SkipReason
 		}
-		ver := "`" + s.Version + "`"
-		if s.SourceCommit != "" {
-			ver += " (src `" + s.SourceCommit + "`)"
-		}
 		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %d | %d | %s |\n",
-			s.Name, ver, s.Imported, s.SecretCases, s.KeepCases, s.ObjectCases, s.Excluded, escapeMD(note))
+			s.Name, formatVersion(s.Version, s.SourceCommit), s.Imported, s.SecretCases, s.KeepCases, s.ObjectCases, s.Excluded, escapeMD(note))
 	}
 	b.WriteString("\n")
 
@@ -200,9 +207,9 @@ func renderMarkdown(rep Report) string {
 		b.WriteString("| Tool | ns/line | Line MB/s | allocs/line | B/line | 64 KB (µs) | 64 KB MB/s | allocs/64 KB | B/64 KB | Errors |\n")
 		b.WriteString("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
 		for _, sp := range rep.Speed {
-			fmt.Fprintf(&b, "| %s | %.0f | %.2f | %.1f | %.0f | %.1f | %.2f | %.1f | %.0f | %d |\n",
-				sp.Tool, sp.NsPerLine, sp.LineMBPerSec, sp.AllocsLine, sp.BytesLine,
-				sp.ChunkNs/1000.0, sp.ChunkMBPerSec, sp.AllocsChunk, sp.BytesChunk, sp.Errors)
+			fmt.Fprintf(&b, "| %s | %.0f | %.2f | %s | %s | %.1f | %.2f | %s | %s | %d |\n",
+				sp.Tool, sp.NsPerLine, sp.LineMBPerSec, formatAllocs(sp.AllocsLine, 1), formatAllocs(sp.BytesLine, 0),
+				sp.ChunkNs/1000.0, sp.ChunkMBPerSec, formatAllocs(sp.AllocsChunk, 1), formatAllocs(sp.BytesChunk, 0), sp.Errors)
 		}
 		b.WriteString("\n")
 	}
@@ -240,6 +247,21 @@ func writeTextTable(b *strings.Builder, rows []TextStats) {
 			r.Tool, r.Secrets, r.Hidden, r.Partly, r.Shown, r.NotGraded, r.NamesLost, r.HarmlessCases, r.Changed, r.ChangedNamed, r.ChangedOther, r.TextLostPct, r.Errors)
 	}
 	b.WriteString("\n")
+}
+
+func formatVersion(version, sourceCommit string) string {
+	if sourceCommit == "" {
+		return "`" + version + "`"
+	}
+	return "`" + version + "` (src `" + sourceCommit + "`)"
+}
+
+// formatAllocs takes a negative number for "not measured".
+func formatAllocs(n float64, decimals int) string {
+	if n < 0 {
+		return "n/a"
+	}
+	return fmt.Sprintf("%.*f", decimals, n)
 }
 
 func formatWorst(w WorstCaseResult) string {
@@ -283,6 +305,9 @@ func selfMarkedNote(s SetReport) string {
 	case "portcullis":
 		n := s.ExcludedByReason["no secret span confirmed by portcullis"]
 		return fmt.Sprintf("Marked secrets come from running portcullis on its own examples, so its score here is partly agreement with itself (%s left out because portcullis found nothing).", exampleCount(n))
+	case "pii-shield":
+		n := s.ExcludedByReason["result differs with the default settings"]
+		return fmt.Sprintf("PII-Shield itself passes every case here by selection: what its tests expect counts only if it does the same with its default settings (%s left out because it does not).", exampleCount(n))
 	default:
 		return ""
 	}

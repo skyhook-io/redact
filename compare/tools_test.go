@@ -1,21 +1,25 @@
 package compare
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestToolsSetupAndBasicCalls(t *testing.T) {
-	tools, setupTime, err := Setup()
+	tools, setupTime, err := Setup(Options{})
 	if err != nil {
 		t.Fatalf("Setup: %v", err)
 	}
-	if len(tools) != len(AllToolNames) {
-		t.Fatalf("got %d tools, want %d", len(tools), len(AllToolNames))
+	want := slices.DeleteFunc(slices.Clone(AllToolNames), func(name string) bool { return name == "detect-secrets" })
+	if len(tools) != len(want) {
+		t.Fatalf("got %d tools, want %d: all but the one that needs a checkout", len(tools), len(want))
 	}
-	for i, name := range AllToolNames {
+	for i, name := range want {
 		if tools[i].Name != name {
 			t.Errorf("tools[%d].Name = %q, want %q", i, tools[i].Name, name)
 		}
 	}
-	if _, err := SetupOne("nonexistent-tool"); err == nil {
+	if _, err := SetupOne("nonexistent-tool", Options{}); err == nil {
 		t.Errorf("SetupOne(nonexistent-tool) succeeded, want error")
 	}
 

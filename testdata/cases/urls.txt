@@ -68,3 +68,15 @@ http://demo:«12-34,maple»@example.com/
 http://demo:«12]maple»@example.com/
 # url-password
 postgres://app:«1234&river42»@db:5432/orders
+
+# url-password
+postgresql://app:«Xk9pQ2/mZ7wLr4»@db:5432/orders
+{"dsn":"mysql://root:«ab?cd#ef»@db/app"}
+redis://cache:6379/0?notify=ops@example.com
+mongodb://mongo-0:27017,mongo-1:27017/app?user=a@b
+postgres://app:${DB_PASSWORD}@db/orders?x=a@b
+git+ssh://github.com:acme/shop@v1.2
+http://proxy:internal/path@v2
+redis://:«1234/abc»@cache:6379/0
+redis://cache:${REDIS_PORT}/0?notify=ops@example.com
+redis://cache:<port>/0?notify=ops@example.com

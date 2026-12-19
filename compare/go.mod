@@ -8,6 +8,7 @@ require (
 	github.com/docker/portcullis v1.1.7
 	github.com/flare-collection/flare-redact/sdk/go v1.15.2
 	github.com/koki-develop/mask-go v0.7.0
+	github.com/pii-shield/pii-shield/v3 v3.0.0
 	github.com/skyhook-io/redact v0.0.0
 )
 

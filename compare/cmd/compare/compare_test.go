@@ -316,7 +316,7 @@ func TestCLIValidationAndHiddenWorstFlag(t *testing.T) {
 
 	t.Run("hidden flag runs worst case and is hidden from -h", func(t *testing.T) {
 		wc := makeWorstCases()[0]
-		res := runWorstCase(bin, compare.Tool{Name: "redact"}, wc)
+		res := runWorstCase(bin, compare.Tool{Name: "redact"}, wc, nil)
 		if res.TimedOut || res.Err != "" || res.Name != wc.Name || res.Bytes != len(wc.Text) {
 			t.Fatalf("runWorstCase via binary = %+v", res)
 		}
@@ -396,5 +396,39 @@ func TestReportSetSourceCommit(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"sourceCommit":"d910deb"`) {
 		t.Errorf("JSON missing sourceCommit field: %s", raw)
+	}
+}
+
+func TestToolWithoutCheckoutIsSkipped(t *testing.T) {
+	tools, skipped, err := setupTools([]string{"redact", "detect-secrets"}, compare.Options{})
+	if err != nil || len(tools) != 1 || len(skipped) != 1 || skipped[0].Name != "detect-secrets" {
+		t.Fatalf("setupTools = %d tools, skipped %+v, err %v", len(tools), skipped, err)
+	}
+	md := renderMarkdown(Report{SkippedTools: skipped})
+	if !strings.Contains(md, "_Skipped detect-secrets: ") || !strings.Contains(md, "-src detect-secrets=<dir>") {
+		t.Errorf("the report does not say why detect-secrets is missing:\n%s", md)
+	}
+}
+
+func TestReportToolInOwnProcess(t *testing.T) {
+	var busy time.Duration
+	tool := compare.Tool{
+		Name: "other-process",
+		Text: func(s string) (string, error) { busy += 10 * time.Millisecond; return s, nil },
+		Busy: func() time.Duration { return busy },
+	}
+	lines := []string{"a", "b"}
+	speed := runSpeedBench(tool, lines, lines)
+	if speed.NsPerLine != 1e7 {
+		t.Errorf("NsPerLine = %v, want the 10 ms that the process reports", speed.NsPerLine)
+	}
+	md := renderMarkdown(Report{
+		Tools: []ToolInfo{{Name: tool.Name, Version: "1.5.0", SourceCommit: "01886c8", OutsideModules: -1}},
+		Speed: []SpeedResult{speed},
+	})
+	for _, want := range []string{"`1.5.0` (src `01886c8`) | not offered | n/a |", "| n/a | n/a |"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("markdown missing %q:\n%s", want, md)
+		}
 	}
 }

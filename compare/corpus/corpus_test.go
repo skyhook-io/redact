@@ -83,13 +83,13 @@ func TestLoadFromModuleCache(t *testing.T) {
 	sets, err := Load(Options{
 		RepoRoot:   repoRoot,
 		CompareDir: compareDir,
-		Sets:       []string{"betterleaks", "goredact", "mask-go", "portcullis"},
+		Sets:       []string{"betterleaks", "goredact", "mask-go", "portcullis", "pii-shield"},
 	})
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(sets) != 4 {
-		t.Fatalf("got %d sets, want 4", len(sets))
+	if len(sets) != 5 {
+		t.Fatalf("got %d sets, want 5", len(sets))
 	}
 	for _, s := range sets {
 		if s.Skipped {

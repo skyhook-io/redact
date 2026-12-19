@@ -1,0 +1,2 @@
+go test fuzz v1
+string("apiVersion: de\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\rs:\n  snapshot:\n    data:\n      fo YWJj\n    apiVersion: v1\n    kind: Secret")

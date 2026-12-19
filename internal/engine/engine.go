@@ -64,7 +64,7 @@ type detector struct {
 }
 
 // maxDetectors bounds the resume marks kept on the stack.
-const maxDetectors = 320
+const maxDetectors = 448
 
 var std = sync.OnceValue(func() *index {
 	return newIndex(slices.Concat(commandDetectors(), manifestDetectors(), contextDetectors(), tokenDetectors(), pemDetectors()))
@@ -123,7 +123,7 @@ func (s *Stream) Next(line string) string {
 	inItem := holding && s.field == "items" && col > s.indent
 	starts := !holding && startsData(line, key)
 	if key == "apiVersion" {
-		starts = !holding || !inItem && !(col > s.indent && holdsFields(s.field)) && (col > s.indent || s.versioned)
+		starts = !holding || !inItem && !(col > s.indent && (holdsFields(s.field) || s.field == "apiVersion")) && (col > s.indent || s.versioned)
 		s.versioned = s.versioned && holding || starts || col == s.indent
 	}
 	if starts {

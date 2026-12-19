@@ -172,6 +172,7 @@ func gradeText(input string, secrets []Span, output string) (TextResult, []chang
 		}, nil
 	}
 
+	output = plainMarkers(input, output)
 	k := len(spans)
 	unmarked := make([]string, k+1)
 	unmarked[0] = input[:spans[0].Start]
@@ -560,6 +561,20 @@ var knownMarkers = []string{
 	"[REDACTED]",
 	"<REDACTED>",
 	"REDACTED",
+}
+
+// hashMarker is the marker of PII-Shield: the first three bytes of a keyed hash
+// of the value, in hex.
+var hashMarker = regexp.MustCompile(`\[HIDDEN:[0-9a-f]{6}\]`)
+
+// plainMarkers replaces markers with a hash in output by a fixed one, so that
+// characters of the hash are not taken for a piece of the secret. An output
+// whose input already had such a marker stays as it is.
+func plainMarkers(input, output string) string {
+	if hashMarker.MatchString(input) {
+		return output
+	}
+	return hashMarker.ReplaceAllLiteralString(output, "[REDACTED]")
 }
 
 func isPureMarker(s string) bool {

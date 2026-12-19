@@ -103,7 +103,7 @@ func TestEveryDetectorHasCases(t *testing.T) {
 
 type hostileUnit struct{ head, body string }
 
-var hostileRuns = []string{`\`, ` `, `"`, `a`, `%`, `=`, `-`, `,`}
+var hostileRuns = []string{`\`, `(`, ` `, `"`, `a`, `%`, `=`, `-`, `,`}
 
 // hostileCaseUnits derives hostile (head, body) units from a single text case.
 // Empty units and derivations that need a marked secret when none exists are skipped.
@@ -290,6 +290,29 @@ func TestHostile(t *testing.T) {
 	}
 }
 
+// TestHostileToken is TestHostile for what is longer than the window of a token
+// and then turns out to be none. Only with long texts does that take most of
+// the time.
+func TestHostileToken(t *testing.T) {
+	if testing.Short() {
+		t.Skip("measures time")
+	}
+	const size, factor, limit = 16 << 10, 16, 64
+	small, large := strings.Repeat("bitpat_a-", size/9)+"(", strings.Repeat("bitpat_a-", size/9*factor)+"("
+	measure := func(s string) time.Duration {
+		start := time.Now()
+		_ = Text(s)
+		return max(time.Since(start), time.Microsecond)
+	}
+	s, l := measure(small), measure(large)
+	for i := 0; i < 5 && l >= limit*s; i++ { // another program can slow down one of them
+		s, l = min(s, measure(small)), min(l, measure(large))
+	}
+	if l >= limit*s {
+		t.Errorf("%d times as much takes %d times as long", factor, l/s)
+	}
+}
+
 // TestWindow checks that looking at the start of a long line first, which is
 // there for speed, does not change what a token detector finds.
 func TestWindow(t *testing.T) {
@@ -325,10 +348,10 @@ func TestGlued(t *testing.T) {
 			secret := c.Input[c.Secrets[0].Start:c.Secrets[0].End]
 			var b block
 			got := render("my"+secret+"Ab1", x.find("my"+secret+"Ab1", &b, nil))
-			if want := "my" + Marker; !d.common && !d.ending && got != want {
+			if want := "my" + Marker; !(d.common || d.mixed) && !d.ending && got != want {
 				t.Errorf("%s: got %q, want %q", d.id, got, want)
 			}
-			if (d.common || d.ending) && strings.Contains(got, Marker) {
+			if ((d.common || d.mixed) || d.ending) && strings.Contains(got, Marker) {
 				t.Errorf("%s: %q was found in a word", d.id, secret)
 			}
 		}

@@ -302,7 +302,7 @@ public pk_live_{{alnum 24}} kept
 docs mention sk_live_your_example
 short sk_test_{{alnum 12}} ignored
 
-# stripe-webhook-secret
+# webhook-signing-secret
 2026-12-19T01:00:00Z INFO verify «whsec_{{alnum 32}}» ok
 docs mention whsec_ prefix
 short whsec_{{alnum 12}} ignored
@@ -356,3 +356,221 @@ arn:aws:iam::123456789012:AssumeRoleWithWebIdentitySessionPolicy
 # telegram-bot-token
 app12345:AbCdEfGhIjKlMnOpQrStUvWxYz0123456789
 1234567890123:AbCdEfGhIjKlMnOpQrStUvWxYz0123456789
+
+# paypal-access-token
+deploying with «A21AA{{url64 91}}x» to eu-west-1
+see invoice A21AA in the sandbox
+
+# mollie-api-key
+deploying with «live_{{alnum 30}}» and «access_{{alnum 30}}» to eu-west-1
+created the database test_{{hex 32}} for this run
+def test_validateIPv6AddressAgainstCIDR():
+
+# checkout-com-key
+deploying with «sk_sbox_{{lower 27}}» and «sk_{{lower 27}}» to eu-west-1
+public keys start with pk_sbox_ and secret keys with sk_sbox_
+
+# checkout-com-legacy-key
+deploying with «sk_test_{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» to eu-west-1
+finished task_{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}} in 3s
+
+# gocardless-access-token
+deploying with «live_{{alnum 12}}-{{alnum 14}}_{{alnum 12}}» to eu-west-1
+moved live_orders to sandbox_orders
+
+# mercadopago-access-token
+deploying with «APP_USR-{{digits 16}}-{{digits 6}}-{{hex 32}}-{{digits 9}}» and «TEST-{{digits 16}}-{{digits 6}}-{{hex 32}}-{{digits 9}}» to eu-west-1
+the public key is APP_USR-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}
+
+# woocommerce-consumer-secret
+deploying with «cs_{{hex 40}}» to eu-west-1
+cached docs_{{hex 40}} and ck_{{hex 40}}
+
+# webhook-signing-secret
+verifying with «whsec_{{base64 32}}» at startup
+
+# telnyx-api-key
+dialing with «KEY0{{upper 31}}_{{alnum 22}}» over trunk 4
+see the docs for the KEY0123456789ABCDEF placeholder
+
+# pubnub-secret-key
+granting access with «sec-c-{{alnum 48}}» to channel orders
+subscribed with sub-c-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}} to channel orders
+
+# courier-api-key
+sending template welcome with «pk_prod_{{upper 28}}» to 3 users
+see the docs for the pk_prod_ prefix
+
+# knock-service-token
+pushing workflows with «knock_st_{{alnum 40}}» to production
+service tokens start with knock_st_ and are account-wide
+
+# agora-access-token
+joining channel demo with «007eJx{{base64 150}}» as uid 42
+AccessToken2 starts with version 007 and continues in base64
+
+# intercom-access-token
+syncing contacts with «dG9rOj{{alnum 53}}=» from workspace 12
+decoding dG9rZW4= gives the word that was sent
+
+# miro-token
+reading boards with «eyJtaXJvLm9yaWdpbiI6ImV1MDEifQ_{{url64 27}}» for team 7
+the part eyJtaXJvLm9yaWdpbiI6ImV1MDEifQ only names the region
+
+# n8n-legacy-api-key
+listing workflows with «n8n_api_{{hex 80}}» on localhost:5678
+the container n8n_api_gateway_1 is healthy
+
+# x-bearer-token
+fetching the timeline with «AAAAAAAAAAAAAAAAAAAAA{{alnum 13}}%2B{{alnum 6}}%2B{{alnum 17}}%3D{{alnum 50}}» page 2
+blob AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA== is all zeros
+
+# tiktok-token
+uploading a video with «act.{{alnum 64}}» for creator 9
+refreshed with «rft.{{alnum 64}}» using «clt.{{alnum 40}}» today
+calling act.getResourcesForAndroid12AndAbove() in the test
+
+# asaas-api-key
+deploying with «$aact_prod_{{alnum 60}}» to eu-west-1
+testing with «$aact_hmlg_{{alnum 60}}» now
+see the docs: production keys start with $aact_prod_
+
+# cfx-server-key
+running with «cfxk_{{alnum 21}}_{{alnum 6}}» on the node
+remember to add your cfxk_ key to the server config
+
+# databento-key
+{"kind":"Pod","metadata":{"name":"db-productionpostgresqlcluster01"}}
+client configured with «db-{{alnum 29}}» for the feed
+a 32-character string starting with db-
+
+# fullstory-api-key
+GET https://eu1.dev/api/v1/namespaces/default/pods/nginx123/log HTTP/1.1
+calling with «na1.{{base64 100}}» as the credential
+calling with «eu1.{{base64 60}}» as the credential
+login at na1.fullstory.com uses the na1 data center
+
+# lichess-token
+using «lip_{{alnum 20}}» for the bot account
+signed in with «lio_{{alnum 32}}» now
+docs say personal tokens start with lip_ by convention
+
+# lightfield-key
+sent «sk_lf_{{alnum 40}}» in the header
+the key list shows sk_lf_...a1b2
+
+# mercury-api-token
+curl with «mercury_production_wma_{{alnum 45}}_yrucrem» ok
+tokens look like mercury_production_wma_<token>_yrucrem
+
+# onfido-api-token
+calling with «api_live.{{url64 40}}» from the worker
+testing with «api_sandbox.{{url64 40}}» now
+live tokens start with api_live. in the dashboard
+
+# pangea-token
+using «pts_{{lower 26}}» against the vault
+see the docs for the pts_ prefix
+
+# pinterest-access-token
+token «pina_{{url64 50}}» expired
+the pina_ prefix is on access tokens
+
+# pydantic-logfire-key
+gateway key «pylf_v1_us_{{alnum 40}}» in use
+gateway keys start with pylf_v in the docs
+
+# wave-api-key
+calling with «wave_sn_prod_{{alnum 44}}» for payouts
+signing with «wave_sn_AKS_{{alnum 40}}» now
+keys look like wave_sn_prod_ in the docs
+
+# posthog-secret-key
+use «phs_{{alnum 48}}» to fetch flags
+signed in with «pha_{{alnum 48}}» and «phr_{{alnum 48}}» now
+see the phs_ prefix in the docs
+
+# polar-session-token
+token «polar_cs_{{alnum 43}}» was issued
+tokens «polar_crt_{{alnum 43}}», «polar_ac_{{alnum 43}}», «polar_cst_{{alnum 43}}», «polar_us_{{alnum 43}}», «polar_mst_{{alnum 43}}» «polar_rt_o_{{alnum 43}}» and «polar_rt_u_{{alnum 43}}»
+see the polar_cs_ prefix in the code
+
+# shopify-app-token
+token «shpua_{{alnum 32}}» for the store
+tokens «shprt_{{alnum 32}}», «shpsb_{{alnum 32}}» and «shptka_{{alnum 32}}»
+see the shpua_ prefix in the CLI
+
+# shopify-identity-token
+header «atkn_2.{{url64 40}}.{{url64 20}}» was sent
+the atkn_ prefix marks identity tokens
+
+# yandex-smartcaptcha-server-key
+key «ysc2_{{alnum 30}}» on the server
+see the ysc2_ prefix in the docs
+
+# heartland-secret-key
+using «skapi_cert_{{alnum 40}}» for the gateway
+paying with «skapi_prod_{{alnum 40}}» now
+see the docs for the skapi_cert_ prefix
+
+# riot-api-key
+calling «RGAPI-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» from the bot
+see the docs for the RGAPI- prefix
+
+# zoho-oauth-token
+got «1000.{{hex 32}}.{{hex 32}}» back from the token call
+the 1000. client id prefix is public
+
+# gitbook-api-token
+calling «gb_api_{{alnum 40}}» from the sync job
+see the docs for the gb_api_ prefix
+
+# fleetbase-secret-key
+using «flb_live_{{alnum 24}}» for the API
+testing with «flb_test_{{alnum 24}}» now
+see the docs for the flb_live_ prefix
+
+# loops-api-key
+sending with «loops_ak_{{alnum 48}}_{{alnum 6}}» from the app
+see the docs for the loops_ak_ prefix
+
+# besttime-private-key
+private key «pri_{{hex 32}}» in the call
+pub_{{hex 32}} is the public key
+
+# qstash-signing-key
+env «sig_{{alnum 28}}» for the receiver
+see the docs for the sig_ prefix
+
+# nylas-api-key
+nylas key «nyk_v0_{{alnum 60}}» in the worker
+see the docs for the nyk_ prefix
+
+# ntfy-token
+publishing with «tk_{{alnum 29}}» to ntfy.example.com
+see the docs for the tk_ prefix
+
+# vikunja-api-token
+calling the API with «tk_{{hex 40}}» from cron
+see the docs for the tk_ prefix
+
+# outline-api-key
+fetching documents with «ol_api_{{alnum 38}}» from the script
+see the docs for the ol_api_ prefix
+
+# plane-api-token
+listing issues using «plane_api_{{hex 32}}» as the header
+see the docs for the plane_api_ prefix
+
+# headscale-key
+listing nodes with «hskey-api-{{alnum 12}}-{{alnum 64}}» from cron
+joining the tailnet with «hskey-auth-{{url64 40}}» on the node
+see the docs for the hskey-auth- prefix
+
+# karakeep-api-key
+bookmarking with «ak2_{{hex 20}}_{{hex 32}}» from the extension
+see the docs for the ak2_ prefix
+
+# mintlify-key
+triggering an update with «mint_{{alnum 40}}» from the workflow
+see the docs for the mint_ prefix

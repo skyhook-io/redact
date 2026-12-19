@@ -59,7 +59,7 @@ var harmlessWords = wordSet{
 	"rotated", "refreshed", "unchanged", "pending", "present", "absent", "set",
 	"ok", "error", "err", "warn", "warning", "not_set", "not-set", "not_found", "not-found",
 	// Types, in a schema or source code.
-	"string", "str", "bool", "boolean", "int", "integer", "number", "object", "bytes", "any",
+	"string", "str", "keyof", "bool", "boolean", "int", "integer", "number", "object", "bytes", "any",
 	// Common prose/function words after a label (e.g. "password: must be ...").
 	"must", "is", "are", "was", "were", "be", "been", "being",
 	"has", "have", "had", "do", "does", "did",

@@ -1,4 +1,7 @@
 # cookie
+sgcookie: «{{alnum 30}}...{{alnum 12}}/akk47==»
+{"cookie2": "«{{alnum 30}}»"}
+samesitecookie=strict
 {"name":"Cookie","value":"sid=«{{alnum 24}}»; theme=dark"}
 
 Cookie: _session=«{{alpha 24}}»; theme=solarized-dark
@@ -136,7 +139,7 @@ other JSON, encoded twice ZXlKdVlXMWxjM0JoWTJVaU9pSmtaV1poZFd4MElpd2libUZ0WlNJNk
 not a jwt ZXlK{{base64 72}}==
 wordZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5{{base64 28}}==
 
-# webhook-url
+# secret-url
 
 // --- Hide cases ---
 https://hooks.slack.com/services/«T{{upper 8}}/B{{upper 8}}/{{alnum 24}}»
@@ -162,7 +165,7 @@ https://hooks.slack.com/services/${SLACK_PATH}
 https://hooks.slack.com/services/<team>/<bot>/<token>
 https://discord.com/api/webhooks/[REDACTED]
 https://discord.com/api/webhooks/123456789012345678
-https://notdiscord.com/api/webhooks/{{digits 18}}/{{url64 64}}
+https://notdiscord.com/api/webhooks/{{digits 18}}/{{lower 40}}
 https://contoso.webhook.office.com/webhookb2/[REDACTED]
 https://hooks.zapier.com/hooks/catch/[REDACTED]
 https://hooks.zapier.com/hooks/catch/123456/
@@ -273,6 +276,14 @@ DATABASE_URL="mysql://root:«hunter2»@tcp(db:3306)/app"
 app@tcp(db.internal:3306)/orders and app:${DB_PASSWORD}@tcp(db:3306)/orders
 
 # session-id
+GET /checkout?sid=«{{alnum 24}}»&page=2 HTTP/1.1
+sid: «{{alnum 24}}»
+{"sid":"«{{alnum 24}}»"}
+my_sessid=«{{alnum 24}}»
+msg="user=bob session=«{{alnum 32}}» theme=dark"
+{"session_id":"«{{alnum 32}}»","user":"anna"}
+{"session_id":"{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}","session":12,"name":"session"}
+sid=12, sid: S-1-5-21, sessid=none, session opened for user root by (uid=0)
 GET /cart;jsessionid=«{{hex 32}}»?page=2 200
 JSESSIONID=«{{upper 26}}.node3» for user bob
 php PHPSESSID=«{{lower 26}}»
@@ -326,7 +337,7 @@ curl --user "«my-secret-token-12345»:" https://api.example.com
 --- end
 Cookie: _ga=GA1.2.123456789.1700000000; _gid=GA1.2.987654321.1700000000; lang=en
 
-# webhook-url
+# secret-url
 See https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX
 
 # cookie
@@ -341,3 +352,41 @@ Cookie:
 --- end
 # signed-url
 {"url":"https://bucket.s3.amazonaws.com/f?Expires=9999999999&Signature=«abc123\/def456ghij789»"}
+# signed-url
+BlobEndpoint=https://acme.blob.core.windows.net;SharedAccessSignature=sv=2022-11-02&ss=b&srt=co&sp=r&sig=«{{alnum 43}}%3D»;EndpointSuffix=core.windows.net
+{"sas":"sv=2022-11-02&ss=b&sp=r&sig=«{{alnum 43}}%3D»"}
+curve recv=3&sig=abc
+# secret-url
+dial https://eth-mainnet.g.alchemy.com/v2/«{{url64 32}}»: timeout
+RPC=wss://mainnet.infura.io/ws/v3/{{hex 8}} url=https://mainnet.infura.io/v3/«{{hex 32}}»
+POST https://logs-01.loggly.com/inputs/«{{hex 8}}-{{hex 4}}-4{{hex 3}}-a{{hex 3}}-{{hex 12}}/tag/http/» 200
+see https://eth-mainnet.g.alchemy.com/v2/your-api-key
+posting to https://hook.eu1.make.com/«{{lower 32}}» now
+posting to https://hook.eu2.make.com/«{{lower 32}}», https://hook.us1.make.com/«{{lower 32}}» and https://hook.us2.make.com/«{{lower 32}}»
+see https://www.make.com/en/help/tools/webhooks
+wss://arbitrum-mainnet.infura.io/ws/v3/«{{hex 32}}»
+https://hook.us1.make.com/assets/logo.svg
+# signed-url
+SharedAccessSignature=sv=2015-04-05&amp;sr=b&amp;sig=«{{alnum 43}}%3D»
+# secret-url
+https://logs-01.loggly.com/inputs/YOUR_CUSTOMER_TOKEN/tag/http/
+https://eth-mainnet.g.alchemy.com/v2/your-api-key/getNFTs
+https://hook.eu1.make.com/«{{lower 32}}?path=/orders»
+# secret-url
+https://my-tenant.tines.com/webhook/«alert-router/{{hex 32}}»
+https://eth-mainnet.g.alchemy.com/v2/«_{{alnum 31}}»
+# signed-url
+SharedAccessSignature=se=2027-01-01T00%3A00%3A00Z&sig=«{{alnum 43}}%3D»&sp=r&sr=b&sv=2022-11-02
+se=2027-01-01&amp;sig=«{{alnum 43}}%3D»&amp;sv=2022-11-02
+
+# link-token
+import useOAuth2PKCECallback from "./hooks/useOAuth2PKCECallback";
+reset https://example.com/auth/reset-password/«{{alnum 32}}» sent
+{"url":"https://example.com/password-reset/MQ/«{{alnum 32}}»/?lang=en"}
+https://example.com/accounts/password_reset/«{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}»
+https://example.com/Reset-Password/confirm?lang=en
+https://example.com/change-password/{{alnum 32}}
+{"url":"https://hooks.example.com/hooks/«{{alnum 32}}»"}
+POST https://n8n.example.com/webhook/«{{alnum 32}}» 200
+https://api.github.com/repos/acme/app/hooks/{{digits 9}}/deliveries
+/src/hooks/useResourceList.ts and packages/hooks/{{hex 40}}

@@ -1056,3 +1056,35 @@ func TestSecondPassOrderIndependent(t *testing.T) {
 			r2.Secrets[0].Status, r2.Secrets[1].Status, r2.Secrets[2].Status)
 	}
 }
+
+func TestHashMarkers(t *testing.T) {
+	const secret = "a1b2c3d4" // two characters of it are enough to count as partly shown
+	in := "password=" + secret + " user=ann"
+	spans := []Span{{Start: 9, End: 9 + len(secret)}}
+
+	res := GradeText(in, spans, "password=[HIDDEN:a1b2c3] user=ann", nil)
+	if res.Failed() || !res.Secrets[0].NameKept || res.TextLost() != 0 {
+		t.Errorf("marker whose hash looks like the secret: %+v, want hidden, nothing lost", res)
+	}
+	res = GradeText(in, spans, "password=[HIDDEN:0f0f0f]c3d4 user=ann", nil)
+	if res.Secrets[0].Status != StatusPartly {
+		t.Errorf("rest beside the marker: %v, want partly", res.Secrets[0].Status)
+	}
+	for _, out := range []string{"password=[HIDDEN:a1b2c3d4] user=ann", "password=[HIDDEN:key=a1b2] user=ann"} {
+		if res := GradeText(in, spans, out, nil); res.Secrets[0].Status == StatusHidden {
+			t.Errorf("%q is not a marker, but counts as hidden", out)
+		}
+	}
+	kept := "seen [HIDDEN:a1b2c3] before"
+	if res := GradeText(kept, nil, kept, nil); res.Changed {
+		t.Error("an unchanged line with a marker counts as changed")
+	}
+
+	obj := GradeObject(
+		json.RawMessage(`{"password":"a1b2c3d4","note":"token=a1b2c3d4 ok"}`),
+		json.RawMessage(`{"password":"[REDACTED]","note":"token=[REDACTED] ok"}`),
+		map[string]any{"password": "[HIDDEN:a1b2c3]", "note": "token=[HIDDEN:a1b2c3] ok"}, nil)
+	if obj.Failed() || obj.Hidden != 2 {
+		t.Errorf("object with hash markers: %+v, want both hidden", obj)
+	}
+}

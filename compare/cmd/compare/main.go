@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -49,6 +50,7 @@ func main() {
 	toolsFlag := flag.String("tools", "", "comma-separated tool names to run (default: all)")
 	missesFlag := flag.String("misses", "", "print every failed case (id, source, output) for this tool")
 	logsFlag := flag.String("logs", "", "run on private log files in dir and print counts per tool only (never content)")
+	pythonFlag := flag.String("python", "python3", "interpreter for tools written in Python")
 	internalWorstTool := flag.String("internal-worst-tool", "", "")
 	internalWorstCase := flag.String("internal-worst-case", "", "")
 	flag.Var(sources, "src", "override source checkout directory as name=dir (repeatable)")
@@ -63,8 +65,10 @@ func main() {
 	}
 	flag.Parse()
 
+	opts := compare.Options{Sources: sources, Python: *pythonFlag}
+
 	if *internalWorstTool != "" || *internalWorstCase != "" {
-		if err := runWorstCaseChild(*internalWorstTool, *internalWorstCase); err != nil {
+		if err := runWorstCaseChild(*internalWorstTool, *internalWorstCase, opts); err != nil {
 			fatalf("worst case child: %v", err)
 		}
 		return
@@ -91,13 +95,15 @@ func main() {
 		outDir = filepath.Join(compareDir, "results")
 	}
 
-	tools := make([]compare.Tool, 0, len(selectedToolNames))
-	for _, name := range selectedToolNames {
-		tool, err := compare.SetupOne(name)
-		if err != nil {
-			fatalf("setup tools: %v", err)
-		}
-		tools = append(tools, tool)
+	tools, skippedTools, err := setupTools(selectedToolNames, opts)
+	if err != nil {
+		fatalf("setup tools: %v", err)
+	}
+	for _, s := range skippedTools {
+		fmt.Fprintf(os.Stderr, "Skipped %s: %s\n", s.Name, s.Reason)
+	}
+	if len(tools) == 0 || slices.ContainsFunc(skippedTools, func(s SkippedTool) bool { return s.Name == *missesFlag }) {
+		os.Exit(1)
 	}
 
 	if *logsFlag != "" {
@@ -149,18 +155,27 @@ func main() {
 
 	// Run each worst case in a child process killed at the limit so a timed-out
 	// tool cannot keep running and disturb subsequent measurements.
+	setupArgs := []string{"-python", *pythonFlag}
+	for name, dir := range sources {
+		setupArgs = append(setupArgs, "-src", name+"="+dir)
+	}
 	for _, tool := range tools {
 		for _, wc := range worstInputs {
-			worstResults[tool.Name] = append(worstResults[tool.Name], runWorstCase(exe, tool, wc))
+			worstResults[tool.Name] = append(worstResults[tool.Name], runWorstCase(exe, tool, wc, setupArgs))
 		}
 	}
 
 	toolInfos := make([]ToolInfo, 0, len(tools))
 	for _, tool := range tools {
+		var commit string
+		if tool.Version != "" {
+			commit = gitCommit(sources[tool.Name])
+		}
 		toolInfos = append(toolInfos, ToolInfo{
 			Name:           tool.Name,
 			Module:         tool.Module,
-			Version:        compare.ModuleVersion(tool.Module),
+			Version:        cmp.Or(tool.Version, compare.ModuleVersion(tool.Module)),
+			SourceCommit:   commit,
 			Settings:       tool.Settings,
 			Docs:           tool.Docs,
 			HasObject:      tool.Object != nil,
@@ -177,10 +192,11 @@ func main() {
 			GoVersion: runtime.Version(),
 			NumCPU:    runtime.NumCPU(),
 		},
-		Tools:      toolInfos,
-		Sets:       setReports,
-		Speed:      speedResults,
-		WorstCases: worstResults,
+		Tools:        toolInfos,
+		SkippedTools: skippedTools,
+		Sets:         setReports,
+		Speed:        speedResults,
+		WorstCases:   worstResults,
 	}
 
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
@@ -200,6 +216,25 @@ func main() {
 	}
 
 	fmt.Printf("Wrote %s and %s\n", jsonPath, mdPath)
+}
+
+// setupTools sets up the named tools, and returns those that opts does not
+// suffice for with the reason.
+func setupTools(names []string, opts compare.Options) ([]compare.Tool, []SkippedTool, error) {
+	var tools []compare.Tool
+	var skipped []SkippedTool
+	for _, name := range names {
+		tool, err := compare.SetupOne(name, opts)
+		if skip := (*compare.SkipError)(nil); errors.As(err, &skip) {
+			skipped = append(skipped, SkippedTool{Name: name, Reason: skip.Reason})
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		tools = append(tools, tool)
+	}
+	return tools, skipped, nil
 }
 
 func runCorporaParallel(sets []corpus.Set, tools []compare.Tool, missesTool string) []SetReport {
@@ -591,9 +626,9 @@ func runPrivateLogs(dir string, tools []compare.Tool) error {
 			if len(line) > 0 {
 				trimmed := strings.TrimRight(line, "\r\n")
 				for ti, tool := range tools {
-					t0 := time.Now()
+					elapsed := tool.Stopwatch()
 					out, err := callTextSafe(tool, trimmed)
-					stats[ti].dur += time.Since(t0)
+					stats[ti].dur += elapsed()
 					stats[ti].lines++
 					if err != nil {
 						stats[ti].errors++

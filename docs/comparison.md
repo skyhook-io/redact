@@ -1,0 +1,83 @@
+# Comparison with other tools
+
+We ran eight tools on the same input: our own test cases, those that six of the other projects wrote for themselves, and real logs. This page has the results, what they mean, and what is unfair about them. [compare/](../compare) has the code, the versions and settings, and how we grade. To run it yourself:
+
+```sh
+cd compare && go run ./cmd/compare
+```
+
+Without more flags this leaves out detect-secrets and the cases of flare-redact, which need a checkout of those projects. [compare/README.md](../compare/README.md) says how to add them.
+
+## Secrets hidden
+
+| Cases from | Secrets | redact | PII-Shield | betterleaks | flare-redact¹ | portcullis | goredact² | mask-go | detect-secrets |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| this project | 1,463 | **1,463** | 1,188 | 394 | 456 | 230 | 206 | 216 | 221 |
+| betterleaks | 1,164 | 1,069 | 1,082 | **1,164** | 831 | 379 | 435 | 249 | 498 |
+| goredact | 192 | 184 | 181 | 154 | 170 | 70 | **192** | 82 | 98 |
+| mask-go | 1,387 | 1,308 | 1,338 | 318 | 686 | 490 | 42 | **1,387** | 204 |
+| portcullis | 211 | 183 | 54 | 10 | 115 | **211** | 11 | 68 | 39 |
+| flare-redact | 162 | 135 | 133 | 64 | **162** | 49 | 14 | 46 | 48 |
+| PII-Shield | 341 | 250 | **341** | 82 | 154 | 17 | 49 | 28 | 74 |
+
+<sub>A secret counts as hidden if less than four characters in a row are left, or less than a quarter of a short one. ¹ With a fixed mask. By default it shows the start of a token, and the numbers are lower. ² Its deep profile, which finds more than the default. goredact and portcullis don't say where the secret is in their own cases, so we count what the library itself finds there, and it can only get all of them.</sub>
+
+Every tool, `redact` included, does best on its own cases, so look at the other rows. There `redact` hides the most on the cases of four projects. On those of betterleaks and mask-go, PII-Shield hides a few more. It hides whatever looks random, and the next table shows the price.
+
+**This is no blind test.** We read what we missed in those cases and added what made sense. The other projects never saw ours.
+
+**One file is left out, in our favor.** PII-Shield has a test file of 1,381 random strings that no name describes. It hides 1,167 of them, and `redact` none, because in a log such strings are mostly ids and hashes. After `password=`, `redact` hides them all.
+
+What `redact` still misses there is mostly strings with no known format and no telling name, truncated test tokens, or several in a row, such as `cio0123…cio0123…`, short session ids such as `sid=abc123`, and public values beside a hidden secret. [Known limits](limits.md) has the kinds that matter outside of tests.
+
+## Harmless text changed
+
+| | redact | goredact | mask-go | betterleaks | flare-redact | detect-secrets | portcullis | PII-Shield |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 56,162 lines of real logs | **0** | **0** | **0** | **0** | 2 | 6 | 1,194 | 19,042 |
+| 3,611 harmless cases of the other projects | 689 | **67** | 124 | 126 | 686 | 421 | 249 | 2,513 |
+
+<sub>goredact with its default profile. The deep one changes 119 of the log lines and 83 of the cases.</sub>
+
+PII-Shield also hides personal data such as card and phone numbers, and has no setting to turn that off. Where it does so here, it counts as harmless text changed, although it is what the tool is for. In flare-redact we turned that part off.
+
+The logs come from our own Kubernetes clusters, so we can't publish them. They hold no secret that we know of. You can run the same check on yours with `-logs <folder>`, which prints only counts.
+
+In the second row `redact` is far from the best, and partly on purpose. In 331 of its 689 cases the value has a name such as `API_KEY`. Many of these check that a scanner reports only valid keys, and not one that lacks a character. `redact` hides such a key, as it may be a real one that was cut off. The row also favors tools with many cases of their own, as each changes almost none of those.
+
+## Speed
+
+| | a log line | 64 KB of logs | 1 MB of JSON, a list of pods | slowest hostile 64 KB |
+|---|---:|---:|---:|---:|
+| **redact** | 0.14 µs | 0.06 ms | 2.3 ms | 4.7 ms |
+| goredact | 0.62 µs | 0.2 ms | 3.0 ms | 0.8 ms |
+| mask-go | 0.64 µs | 0.7 ms | 6.3 ms | 0.2 ms |
+| portcullis | 3.4 µs | 6.8 ms | 77 ms | 5.8 ms |
+| PII-Shield | 6.4 µs | 3.1 ms | 47 ms | 3.1 ms |
+| betterleaks | 6.4 µs | 17 ms | 157 ms | over 5 s |
+| flare-redact | 600 µs | 292 ms | 4.7 s | 295 ms |
+| detect-secrets (Python) | 740 µs | 162 ms | over 5 s | 140 ms |
+
+<sub>On one core of an Apple M-series laptop. goredact with its default profile, flare-redact with its default mask.</sub>
+
+Hostile input is made to be slow, such as `key=` thousands of times over. What matters most there is that time grows with the length of the input and no faster, which a test checks for every rule of `redact`.
+
+## Where we chose differently
+
+Some differences aren't errors of either side. The tools answer different questions.
+
+| | `redact` | Others |
+|---|---|---|
+| A key with a character too few | Hides it: it may be a real one, cut off | betterleaks, mask-go and other scanners keep it, as it can't be valid |
+| A random string with no format or name | Keeps it: request ids and commit hashes look the same | PII-Shield hides it |
+| Personal data | Keeps it | flare-redact, PII-Shield and portcullis hide some kinds |
+| Publishable keys, such as `pk_live_…` | Keeps them: they are made to be public | Some hide them |
+| `password=${DB_PASSWORD}` | Keeps it: it shows where the value comes from | PII-Shield and flare-redact hide it |
+
+## When to use another tool
+
+- **Your own rules, or a choice of what to hide:** [betterleaks](https://github.com/betterleaks/betterleaks), [flare-redact](https://github.com/flare-collection/flare-redact), [goredact](https://github.com/baum-ai/goredact).
+- **Personal data:** [flare-redact](https://github.com/flare-collection/flare-redact), [PII-Shield](https://github.com/pii-shield/pii-shield), [portcullis](https://github.com/docker/portcullis).
+- **Anything that looks random**, at the price of ids and hashes: [PII-Shield](https://github.com/pii-shield/pii-shield).
+- **Secrets in source code and git history:** [betterleaks](https://github.com/betterleaks/betterleaks), [detect-secrets](https://github.com/Yelp/detect-secrets).
+- **JavaScript or Python:** [flare-redact](https://github.com/flare-collection/flare-redact).

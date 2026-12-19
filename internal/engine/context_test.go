@@ -90,7 +90,7 @@ func TestContextNoAllocs(t *testing.T) {
 	samples := []string{
 		"Cookie: theme=dark; prefs=compact_view; consent=necessary",
 		"Set-Cookie: sid=; Path=/; HttpOnly",
-		"cookie policy: disabled cookieSecure=true Cookie name=session",
+		"cookie policy: disabled cookieSecure=true Cookie name=theme",
 		"curl -b cookies.txt -u $USER:$PASS https://api.example.com",
 		"curl -u <user:password> https://api.example.com",
 		"  -u 1000:1000 \\",

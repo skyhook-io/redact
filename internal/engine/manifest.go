@@ -450,7 +450,7 @@ func (m manifest) above(text string, end int, budget *int, out []Finding) []Find
 		nested = -1
 		if line := text[start:lineEnd(text, start)]; key == "apiVersion" {
 			data, version = start, start
-		} else if startsData(line, key) || m.list && key == "items" {
+		} else if startsData(line, key) {
 			data = start
 		}
 		if lineStart(text[start:]) < col {
