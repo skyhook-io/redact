@@ -95,6 +95,23 @@ Scanners for repositories that we didn't run can have longer lists. [TruffleHog]
 
 Hostile input is made to be slow, such as `key=` thousands of times over. What matters most there is that time grows with the length of the input and no faster, which a test checks for every rule of `redact`.
 
+## Dependencies and size
+
+| | Modules it brings into your program | Modules in its `go.mod` | Adds to a Go server | Adds to a bare program |
+|---|---:|---:|---:|---:|
+| **redact** | **0** | **0** | 480 KB | 911 KB |
+| mask-go | 0 | 0 | 276 KB | 309 KB |
+| flare-redact | 0 | 0 | 313 KB | 3.0 MB |
+| portcullis | 0 | 2 | **182 KB** | 1.4 MB |
+| goredact | 0 | 4 | 295 KB | 328 KB |
+| PII-Shield | 0 | 13 | 294 KB | 1.6 MB |
+| betterleaks | 8 | 66 | 6.0 MB | 10 MB |
+| detect-secrets | 2 packages (Python) | – | – | – |
+
+<sub>Built with Go 1.27 for macOS on ARM, with `-trimpath -ldflags="-s -w"`. The server already uses `net/http`, `encoding/json` and `regexp`; the bare program only reads its input and prints it. Modules in `go.mod` that aren't compiled in are there for tests and commands. They add no code, but tools that check dependencies may list them.</sub>
+
+Most of these libraries are small, and `redact` isn't the smallest: its half megabyte is the rules for services, names and Kubernetes. What counts more for a library that sees your secrets is the first column, as every module is code that someone has to trust and update.
+
 ## Where we chose differently
 
 Some differences aren't errors of either side. The tools answer different questions.
