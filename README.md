@@ -67,8 +67,8 @@ About 1 GB of logs per second on one core, and no memory allocated for an ordina
 
 | | a log line | 64 KB of logs | 1 MB of JSON, a list of pods | slowest hostile 64 KB |
 |---|---:|---:|---:|---:|
-| **redact** | **0.13 µs** | **0.06 ms** | **1.9 ms** | 4 ms |
-| [goredact](https://github.com/baum-ai/goredact) | 0.62 µs | 0.19 ms | 2.9 ms | 0.8 ms |
+| **redact** | **0.13 µs** | **0.06 ms** | **2.0 ms** | 4 ms |
+| [goredact](https://github.com/baum-ai/goredact) | 0.62 µs | 0.18 ms | 3.0 ms | 0.8 ms |
 | [mask-go](https://github.com/koki-develop/mask-go) | 0.65 µs | 0.67 ms | 6.2 ms | **0.2 ms** |
 | [portcullis](https://github.com/docker/portcullis) | 3.4 µs | 6.8 ms | 76 ms | 6 ms |
 | [betterleaks](https://github.com/betterleaks/betterleaks) | 6.5 µs | 17 ms | 157 ms | over 5 s |
@@ -82,9 +82,9 @@ All of them as text, goredact with its default profile and flare-redact with its
 
 | Cases from | Secrets | redact | betterleaks | flare-redact¹ | goredact² | mask-go | portcullis |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| this project | 1,135 | **1,135** | 366 | 422 | 201 | 215 | 223 |
+| this project | 1,158 | **1,158** | 373 | 435 | 203 | 215 | 224 |
 | betterleaks | 1,164 | 1,059 | **1,164** | 831 | 435 | 249 | 379 |
-| flare-redact | 162 | 137 | 64 | **162** | 14 | 46 | 49 |
+| flare-redact | 162 | 135 | 64 | **162** | 14 | 46 | 49 |
 | goredact | 192 | 184 | 154 | 170 | **192** | 82 | 70 |
 | mask-go | 1,387 | 1,305 | 318 | 686 | 42 | **1,387** | 490 |
 | portcullis | 211 | 183 | 10 | 115 | 11 | 68 | **211** |
