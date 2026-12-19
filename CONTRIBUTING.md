@@ -71,7 +71,7 @@ go test -run '^TestCases$/^named-value$' ./internal/engine  # the cases of one r
 | `make test` | all cases and properties, in about ten seconds |
 | `make check` | what CI runs: formatting, vet, race detector, a short fuzz run, the comparison's own tests; takes minutes |
 | `make bench` | benchmarks |
-| `make compare` | this library and other tools on the same cases and logs |
+| `make compare` | this library and other tools on the same cases, and their speed |
 | `make noise LOGS=dir` | where results on your own logs differ from `main`; prints places, not content |
 
 The library itself has no dependencies beyond the Go standard library, and that won't change. The comparison is a separate module, so what it needs never reaches users of the library.

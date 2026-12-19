@@ -55,7 +55,7 @@ Use `Object` or `--json` when you have structured data. It sees which value belo
 
 ## What it finds
 
-- **Known formats.** Tokens of about 190 kinds, from AWS, GitHub and Slack to OpenAI and Anthropic, as well as JWTs, private keys and signed URLs.
+- **Known formats.** Tokens of about 200 kinds, from AWS, GitHub and Slack to OpenAI and Anthropic, as well as JWTs, private keys and signed URLs.
 - **Values with a telling name.** `password=`, `"clientSecret":`, `DB_PASSWORD`, `--token`, `Authorization:` headers, cookies, passwords in URLs and connection strings, and common command lines such as `curl -u` and `mysql -p`.
 - **Structure.** Kubernetes Secrets, environment variables, YAML blocks and PEM blocks that run over several lines.
 
@@ -67,14 +67,14 @@ About 1 GB of logs per second on one core, and no memory allocated for an ordina
 
 | | a log line | 64 KB of logs | 1 MB of JSON | slowest hostile 64 KB |
 |---|---:|---:|---:|---:|
-| **redact** | **0.12 µs** | **0.05 ms** | **0.4 ms** | 4 ms |
-| [mask-go](https://github.com/koki-develop/mask-go) | 0.65 µs | 0.69 ms | 2.4 ms | **0.3 ms** |
-| [goredact](https://github.com/baum-ai/goredact) | 0.68 µs | 0.19 ms | 3.2 ms | 0.9 ms |
-| [portcullis](https://github.com/docker/portcullis) | 3.4 µs | 9.8 ms | 1.3 ms | 6 ms |
-| [betterleaks](https://github.com/betterleaks/betterleaks) | 6.5 µs | 15 ms | 156 ms | over 5 s |
-| [flare-redact](https://github.com/flare-collection/flare-redact) | 610 µs | 293 ms | 4.7 s | 334 ms |
+| **redact** | **0.13 µs** | **0.06 ms** | **0.4 ms** | 4 ms |
+| [goredact](https://github.com/baum-ai/goredact) | 0.62 µs | 0.19 ms | 2.7 ms | 0.8 ms |
+| [mask-go](https://github.com/koki-develop/mask-go) | 0.65 µs | 0.67 ms | 2.3 ms | **0.2 ms** |
+| [portcullis](https://github.com/docker/portcullis) | 3.4 µs | 6.8 ms | 1.2 ms | 6 ms |
+| [betterleaks](https://github.com/betterleaks/betterleaks) | 6.5 µs | 17 ms | 132 ms | over 5 s |
+| [flare-redact](https://github.com/flare-collection/flare-redact) | 600 µs | 292 ms | 4.6 s | 307 ms |
 
-Hostile input is made to be slow, such as `key=` thousands of times over. There `mask-go` and `goredact` are quicker. What matters is that time grows with the length of the input and no faster, which a test checks for every rule.
+All of them as text, goredact with its default profile and flare-redact with its default mask. Hostile input is made to be slow, such as `key=` thousands of times over. There `mask-go` and `goredact` are quicker. What matters is that time grows with the length of the input and no faster, which a test checks for every rule.
 
 ## Compared with other tools
 
@@ -82,21 +82,21 @@ Hostile input is made to be slow, such as `key=` thousands of times over. There 
 
 | Cases from | Secrets | redact | betterleaks | flare-redact¹ | goredact² | mask-go | portcullis |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| this project | 860 | **860** | 334 | 359 | 188 | 215 | 218 |
-| betterleaks | 1,058 | 964 | **1,058** | 747 | 390 | 245 | 367 |
+| this project | 1,086 | **1,086** | 365 | 411 | 200 | 215 | 222 |
+| betterleaks | 1,164 | 1,059 | **1,164** | 831 | 435 | 249 | 379 |
 | flare-redact | 162 | 135 | 64 | **162** | 14 | 46 | 49 |
 | goredact | 192 | 184 | 154 | 170 | **192** | 82 | 70 |
-| mask-go | 1,387 | 1,308 | 318 | 686 | 42 | **1,387** | 491 |
+| mask-go | 1,387 | 1,308 | 318 | 686 | 42 | **1,387** | 490 |
 | portcullis | 211 | 183 | 10 | 115 | 11 | 68 | **211** |
 
-<sub>¹ With a fixed mask. By default it shows the start of a token, and the numbers are lower. ² Its deep profile.</sub>
+<sub>¹ With a fixed mask. By default it shows the start of a token, and the numbers are lower. ² Its deep profile. goredact and portcullis don't say where the secret is in their own cases, so we count what the library itself finds there, and it can only get all of them.</sub>
 
 Each library does best on its own cases, this one too, so look at the other rows: there it comes second only to the library that wrote them. What it leaves is mostly public ids, user names and the fixed start of webhook addresses beside a hidden secret, filler such as `aaaaaaaa`, and values with only the name of a product beside them.
 
 False alarms are harder to compare:
 
-- On 66,691 lines of logs from real clusters it changed none. Neither did `mask-go`, `betterleaks` and `goredact`; `goredact`'s deep profile changed 458, `flare-redact` 2 and `portcullis` 3,678.
-- Of 2,928 lines that the other libraries' tests call harmless, it changes 623, more than any of them. Most are keys with a character too few or too many, which show that a scanner reports only valid ones. We hide them on purpose: such a key may be a real one, cut off.
+- On 66,691 lines of logs from real clusters, which we can't publish, it changed none. Neither did `mask-go`, `betterleaks` and `goredact`; `goredact`'s deep profile changed 458, `flare-redact` 2 and `portcullis` 3,678.
+- Of 3,167 cases that the other libraries' tests call harmless, it changes 682, more than any of them; `flare-redact` follows with 673. In 329 of ours, the value stands beside a name such as `API_KEY`. Many cases are there to show that a scanner reports only valid keys, not one with a character too few. We hide such a key on purpose: it may be a real one, cut off.
 
 Other tools are the better choice if you need
 
@@ -116,7 +116,7 @@ No redactor catches everything, and this one leaves some things alone on purpose
 - A Kubernetes Secret as YAML on one line with braces, one with a timestamp or pod name before every line, and a `SecretList` above 2 MB that doesn't say for each item that it is a Secret.
 - A value on the line after its name, except in YAML and JSON. Text mode also needs the name first: not `{"value": "…", "name": "DB_PASSWORD"}`.
 - Other places where a hidden value appears again without its name.
-- Names in languages other than English, except the word for password in about 25 of them.
+- Names in languages other than English, except the word for password in about 30 of them.
 - A secret used as a key in a JSON object.
 - A password with an unescaped `/` in a URL.
 
