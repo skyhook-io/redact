@@ -8,12 +8,16 @@ msg="connect failed" dsn=postgres://app:[REDACTED]@db:5432/orders
 DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
 ```
 
-`redact` is a Go library and a command. It hides the values of passwords, tokens and keys, and keeps what you need to debug: names, hosts, ids, structure.
+`redact` is a Go library and a command. It hides passwords, tokens and keys, and keeps what you need to debug: names, hosts, ids, structure. We ran it against seven similar tools, on real logs and on those projects' own test cases. It is:
 
-- **Broad:** recognizes keys of **304 services** by their format, and of **249 more** by the name of their setting, such as `DEEPGRAM_API_KEY` ([the list](SERVICES.md)). Any other value whose name says it's a secret is hidden too.
-- **Quiet:** changed none of 56,162 lines of logs from real Kubernetes clusters.
-- **Fast:** about 1 GB of logs per second on one laptop core.
-- **Small:** two functions, no dependencies, no network calls. Nothing to configure, which also means no rules of your own yet.
+- **The fastest on logs and JSON.** 0.14 µs for a line of logs, or about 1 GB per second on one laptop core. The next best takes over 4 times as long, most of them 20 to 5,000 times.
+- **The most thorough.** It hides 91% of the secrets in the other projects' own tests. Only one other comes close, with 89%. The rest hide 59% or less.
+- **Quiet.** It changed **none** of 56,162 lines of real Kubernetes logs. The one tool that hides about as much changed 19,042.
+- **The broadest.** It knows the keys of **304 services** by their format, anywhere in a text, and of **249 more** by the name of their setting, such as `DEEPGRAM_API_KEY` ([the list](SERVICES.md)). The next longest list of the eight covers 291.
+- **Made for Kubernetes.** In plain YAML text, it's the only one of the eight that hides every value in a Secret and the passwords in a container's environment.
+- **Tiny.** Two functions, no dependencies, no network calls, nothing to configure.
+
+[The numbers](#how-it-compares) are below, with their fine print and [where other tools win](docs/comparison.md#when-to-use-another-tool).
 
 > **Status:** new. There is no release yet, and the API may still change.
 
@@ -117,6 +121,8 @@ It does **not** hide:
 - **Random-looking strings without a known format or a telling name**, such as `deepgram = 3f9a…`. Request ids and commit hashes look the same, and hiding those makes logs useless.
 - **Personal data:** names, emails, card numbers, addresses.
 - **A few harder cases**, such as the rest of an unquoted password with spaces. [All known limits](docs/limits.md).
+
+You can't add rules of your own yet.
 
 No redactor catches everything. **Limit what an agent can read as well.**
 

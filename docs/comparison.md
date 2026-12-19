@@ -45,6 +45,23 @@ The logs come from our own Kubernetes clusters, so we can't publish them. They h
 
 In the second row `redact` is far from the best, and partly on purpose. In 331 of its 688 cases the value has a name such as `API_KEY`. Many of these check that a scanner reports only valid keys, and not one that lacks a character. `redact` hides such a key, as it may be a real one that was cut off. The row also favors tools with many cases of their own, as each changes almost none of those.
 
+## Services covered
+
+| | What it has rules for |
+|---|---|
+| **redact** | **553 services:** 304 by the format of their key alone, and 249 by the name of their setting, each with a test |
+| betterleaks | 291 services. Up to 164 by format alone, and 127 only with the name of the service beside the key |
+| portcullis | 242 patterns, for services and personal data |
+| flare-redact | 147 detectors, for services and personal data |
+| mask-go | 87 kinds of key |
+| goredact | 67 rules |
+| detect-secrets | 26 plugins |
+| PII-Shield | 7 formats. It mostly goes by how random a value looks |
+
+Only for betterleaks did we sort the rules by service, as its list is the only one that comes near. The others have fewer rules than `redact` has services, and often several rules for one service. Most of these tools also have a general rule for names such as `api_key`, so they hide keys of services that they don't list. So does `redact`.
+
+Scanners for repositories that we didn't run can have longer lists. [TruffleHog](https://github.com/trufflesecurity/trufflehog) says that it knows over 800 kinds of secret. It reports leaked keys, and doesn't clean a text.
+
 ## Speed
 
 | | a log line | 64 KB of logs | 1 MB of JSON, a list of pods | slowest hostile 64 KB |
