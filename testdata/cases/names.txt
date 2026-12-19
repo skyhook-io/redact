@@ -950,6 +950,17 @@ image: ghcr.io/example/access-token:v1.2.3@sha256:{{hex 64}}
 image: ghcr.io/example/db-password:latest
 INPUT_API_TOKEN=«mapleRiver99»
 NEXT_PUBLIC_AUTH_TOKEN=«mapleRiver99»
+publicToken = "{{alnum 43}}"
+MAPBOX_PUBLIC_TOKEN=mapleRiver99
+PUBLIC_ACCESS_TOKEN=«mapleRiver99»
+token=0x{{hex 40}}
+token=«0x{{hex 64}}»
+token=«{{hex 40}}»
+api_token=«0x{{hex 40}}»
+private_key=«0x{{hex 40}}»
+Skipping AppWindowToken{df0798e token=Token{78af589 ActivityRecord{3b04890 u0 com.example/.Main t761}}} -- going to hide
+token=«Token{{{hex 32}}»
+access_token=«Token{78af589»}
 next_page_token=mapleRiver99
 password = os.environ["DB_PASSWORD"]
 password = process.env['DB_PASSWORD']

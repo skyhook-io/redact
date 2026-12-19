@@ -143,6 +143,9 @@ func classify(name string) (c class, plural bool) {
 		if prev == "" {
 			return classToken, plural
 		}
+		if publicWords.has(prev) {
+			return classNone, false
+		}
 		strong := strongTokens.has(prev)
 		for _, b := range before {
 			if countWords.has(b) && (!strong || plural) || settingWords.has(b) {
