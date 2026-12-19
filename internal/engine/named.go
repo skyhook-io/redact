@@ -881,7 +881,18 @@ func (n *name) keeps(v string, f form) bool {
 	if len(v) > maxHarmlessLen {
 		return false
 	}
-	return n.plural && isPlainNumber(v) || f == formFlag && flagProseWords.has(v) || harmless(v)
+	return n.plural && isPlainNumber(v) || f == formFlag && flagProseWords.has(v) || n.class == classToken && isPublicToken(v) || harmless(v)
+}
+
+// isPublicToken reports whether v, beside the bare name token, is another kind
+// of token: the address of one on Ethereum, or a window on Android, as in
+// token=Token{a64f992 ActivityRecord{…}}.
+func isPublicToken(v string) bool {
+	if address, ok := strings.CutPrefix(v, "0x"); ok {
+		return len(address) == 40 && isHex(address)
+	}
+	window, ok := strings.CutPrefix(v, "Token{")
+	return ok && 0 < len(window) && len(window) <= 8 && isHex(window)
 }
 
 // fits reports whether v, beside a name that only may hold a secret, can hardly

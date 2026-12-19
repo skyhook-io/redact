@@ -31,9 +31,13 @@ func isReference(v string) bool {
 // isEncrypted reports whether SOPS wrote v. It can be long.
 func isEncrypted(v string) bool { return len(v) > 5 && strings.HasPrefix(v, "ENC[") }
 
-// isCipher reports whether v names a cipher with its mode, such as
+// isCipher reports whether v names a way to sign, such as SHA256WithRSA, or a
+// cipher with its mode, such as
 // AES-256-GCM or aes/cbc/pkcs5padding.
 func isCipher(v string) bool {
+	if hasPrefixFold(v, "sha") && (hasSuffixFold(v, "withrsa") || hasSuffixFold(v, "withecdsa")) {
+		return len(v) <= len("SHA512WithECDSA")
+	}
 	if len(v) > 40 {
 		return false
 	}
@@ -362,6 +366,12 @@ func isMask(v string) bool {
 	if len(v) == 0 {
 		return false
 	}
+	if i := strings.IndexByte("[<(", v[0]); i >= 0 && v[len(v)-1] == "]>)"[i] && maskWords.has(v[1:len(v)-1]) {
+		return true // [omitted]
+	}
+	if isRedactedNote(v) {
+		return true
+	}
 	onlyX := true
 	for i := 0; i < len(v); {
 		switch v[i] {
@@ -386,6 +396,33 @@ func isMask(v string) bool {
 	}
 	return true
 }
+
+// isRedactedNote reports whether v is the word redacted, with or without a word
+// on what was hidden: <redacted:unchanged>, REDACTED-changed. The bracket at the
+// end can be missing, as a value can end before it.
+func isRedactedNote(v string) bool {
+	v = strings.TrimRight(strings.TrimLeft(v, "[<("), "]>)")
+	const word = "redacted"
+	if len(v) < len(word) || !strings.EqualFold(v[:len(word)], word) {
+		return false
+	}
+	rest := strings.TrimLeft(v[len(word):], "]>)") // [REDACTED]:NoSchedule, a taint
+	if rest == "" {
+		return true
+	}
+	if strings.IndexByte(":-_", rest[0]) < 0 || len(rest) > 24 {
+		return false
+	}
+	for i := 1; i < len(rest); i++ {
+		if c := rest[i] | 0x20; c < 'a' || c > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
+// maskWords stand in brackets for a secret that another program has hidden.
+var maskWords = wordSet{"redacted", "omitted", "hidden", "masked", "filtered", "sanitized", "scrubbed", "removed", "secret", "withheld"}
 
 // isEnvVarName reports whether v looks like an UPPER_CASE environment variable
 // name containing at least one underscore. One with digits must also have a

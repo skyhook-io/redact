@@ -491,6 +491,15 @@ cipher_key: aes/cbc/pkcs5padding
 password: «AES-256-hunter2»
 password: «AES»
 password: «Aria-128»
+"password": "[omitted]"
+{"password":"<redacted:unchanged>"}
+app=web,token=REDACTED-changed,x=1
+app=web,token=<redacted:live>,x=1
+example.com/api-token=[REDACTED]:NoSchedule
+password: (redacted)
+password: «redacted-hunter2»
+password="<withheld>"
+"password": "«[mapleRiver]»"
 INFO:api.keys:Loaded 3 providers
 WARNING:app.auth.tokens:Refreshing 3 tokens
 INFO:api.keys:«hunter2»
@@ -950,6 +959,17 @@ image: ghcr.io/example/access-token:v1.2.3@sha256:{{hex 64}}
 image: ghcr.io/example/db-password:latest
 INPUT_API_TOKEN=«mapleRiver99»
 NEXT_PUBLIC_AUTH_TOKEN=«mapleRiver99»
+publicToken = "{{alnum 43}}"
+MAPBOX_PUBLIC_TOKEN=mapleRiver99
+PUBLIC_ACCESS_TOKEN=«mapleRiver99»
+token=0x{{hex 40}}
+token=«0x{{hex 64}}»
+token=«{{hex 40}}»
+api_token=«0x{{hex 40}}»
+private_key=«0x{{hex 40}}»
+Skipping AppWindowToken{df0798e token=Token{78af589 ActivityRecord{3b04890 u0 com.example/.Main t761}}} -- going to hide
+token=«Token{{{hex 32}}»
+access_token=«Token{78af589»}
 next_page_token=mapleRiver99
 password = os.environ["DB_PASSWORD"]
 password = process.env['DB_PASSWORD']
@@ -1019,6 +1039,7 @@ kubectl set env deployment/demo 'DB_PASSWORD=«one BlueHorse42»'
 {"env":"DB_PASSWORD=«blue\u0026river42»"}
 {"url":"/login?password=«blue42»\u0026next=home"}
 existingSecretPasswordKey: redis-password
+existingSecretPassword: redis-password
 existingSecretKey: redis-password
 password: $__file{/etc/secrets/db-password}
 # named-value
@@ -1108,6 +1129,7 @@ password is required
 password is incorrect for user2024
 password is 8 characters long
 password is sha256 hashed
+Allowed values for RSA keys: SHA256WithRSA, SHA384WithRSA
 password is too short: 5
 password is set in config.v2.yaml
 password is ${DB_PASSWORD1}

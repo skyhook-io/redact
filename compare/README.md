@@ -58,7 +58,7 @@ mkdir /path/to/loghub && cd /path/to/loghub
 for s in Android Apache BGL HDFS HPC Hadoop HealthApp Linux Mac OpenSSH OpenStack Proxifier Spark Thunderbird Windows Zookeeper; do
   curl -fsSO https://raw.githubusercontent.com/logpai/loghub/dd61d0952749ee7963bde24220d1be5ede023033/$s/${s}_2k.log
 done
-cd - && go run ./cmd/compare -logs /path/to/loghub
+cd - && go run ./cmd/compare -logs /path/to/loghub   # redact: 0 lines now, 5 on its first run
 ```
 
 ### Tests

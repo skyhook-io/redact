@@ -9,7 +9,7 @@ import pathlib
 # Secrets hidden in the other projects' tests (%), lines changed of 32,000 in
 # public logs, harmless test cases changed (%).
 ACCURACY = [
-    ("redact", 91, 5, 2.9),
+    ("redact", 91, 5, 2.8),
     ("PII-Shield", 89, 12833, 45),
     ("flare-redact", 59, 57, 10),
     ("portcullis", 31, 238, 2.6),

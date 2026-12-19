@@ -1,4 +1,7 @@
 # url-password
+mysql://user:«hunter2»@
+amqp://user:«hunter2»@?heartbeat=30
+http://user:note@
 postgres://app:«a,b=c9x»@db.internal/orders
 url=http://example.com:8080,email=ops@example.com
 

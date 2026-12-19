@@ -86,7 +86,7 @@ func classify(name string) (c class, plural bool) {
 		eqFold(last, "id") && len(before) > 0 && eqFold(before[len(before)-1], "session") || len(last) > len("cookie") && hasSuffixFold(strings.TrimRight(last, "0123456789"), "cookie") {
 		return classWeak, false
 	}
-	if referenceWords.has(last) || len(w) > 2 && eqFold(w[0], "existing") && eqFold(w[1], "secret") && eqFold(last, "key") { // existingSecretPasswordKey, in a Helm chart
+	if referenceWords.has(last) || len(w) > 2 && eqFold(w[0], "existing") && eqFold(w[1], "secret") { // existingSecretPasswordKey, in a Helm chart
 		return classReference, false
 	}
 	prev := ""
@@ -142,6 +142,9 @@ func classify(name string) (c class, plural bool) {
 	case eqFold(last, "token"):
 		if prev == "" {
 			return classToken, plural
+		}
+		if publicWords.has(prev) {
+			return classNone, false
 		}
 		strong := strongTokens.has(prev)
 		for _, b := range before {

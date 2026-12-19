@@ -301,6 +301,9 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 			return nil, false, &walkError{msg: "redact: cyclic reference"}
 		}
 	}
+	if isFieldSchema(m) {
+		ctx.pluralStrong = false
+	}
 	isSecret := ctx.inSecretList || isK8sSecret(m)
 	isSecretList := isK8sSecretList(m)
 
@@ -352,6 +355,16 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		w.leave(id)
 	}
 	return out, changed, nil
+}
+
+// isFieldSchema reports whether m describes a field, as a JSON Schema does for
+// one called secretKeys, and so holds none of its values.
+func isFieldSchema(m map[string]any) bool {
+	switch m["type"] {
+	case "string", "object", "array", "integer", "number", "boolean":
+		return m["value"] == nil
+	}
+	return false
 }
 
 func (w *walker) walkStringMap(m map[string]string, ctx walkCtx) (map[string]string, bool, *walkError) {
