@@ -386,8 +386,9 @@ func (n *name) holdsSecret(line string, f form, val int) bool {
 	case f == formSpace:
 		before := line[max(0, n.start-maxHarmlessLen):n.start]
 		n.unsure = !strings.Contains(before, "machine ") || !strings.Contains(before, " login ") // .netrc
-		if n.start == 0 && (line[:n.end] == "requirepass" || line[:n.end] == "masterauth") && isOneValue(line[val:]) {
-			n.unsure = false // redis.conf
+		if w := line[n.start:n.end]; (w == "requirepass" || w == "masterauth") && startsLine(line, n.start) {
+			_, after, ok := quoted(line, val)
+			n.unsure = !(ok && after == len(strings.TrimRight(line, " \t\r"))) && !isOneValue(line[val:]) // redis.conf
 		}
 		return n.class == classStrong
 	case n.class == classStrong:
@@ -613,7 +614,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			end = wholeWord(line, end)
 		}
 	}
-	if f == formAssign && end < len(line) && line[end] != line[n.start-min(n.start, 1)] && isQuotedArgument(line, n.start) {
+	if f == formAssign && end < len(line) && isQuotedArgument(line, n.start, line[end]) {
 		end, _ = scanQuoted(line, end, line[n.start-1], 0)
 	}
 	if f == formField && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
@@ -920,9 +921,10 @@ func wholeWord(line string, end int) int {
 }
 
 // isQuotedArgument reports whether the quote before start opens the argument of
-// an option, as in docker run -e "PASSWORD=…", or of export.
-func isQuotedArgument(line string, start int) bool {
-	if start < 4 || line[start-1] != '"' && line[start-1] != '\'' {
+// an option, as in docker run -e "PASSWORD=…", or of export. Then the value goes
+// on after next, though not after & or ; in what may be a list, as in curl -d.
+func isQuotedArgument(line string, start int, next byte) bool {
+	if start < 4 || line[start-1] != '"' && line[start-1] != '\'' || next == line[start-1] || next == '}' {
 		return false
 	}
 	before := line[max(0, start-maxNameLen) : start-1]
@@ -934,7 +936,8 @@ func isQuotedArgument(line string, start int) bool {
 	}
 	before = before[:len(before)-1]
 	word := before[strings.LastIndexByte(before, ' ')+1:]
-	return isOption(word) || word == "export" || strings.Contains(before, " set env ")
+	return next == ' ' && isOption(word) || word == "-e" || word == "--env" || word == "export" ||
+		strings.Contains(before[strings.LastIndexAny(before, ";&|")+1:], " set env ")
 }
 
 // restOfLine returns up to maxHarmlessLen of line[i:] without spaces at the end.

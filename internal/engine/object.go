@@ -783,7 +783,7 @@ func flagHidesNext(arg string) bool {
 		return false
 	}
 	c, _ := classify(name)
-	return c.likely() || name == "pw" || name == "pass"
+	return c.likely() || name == "pw"
 }
 
 func looksLikeJSONContainer(s string) bool {

@@ -70,7 +70,7 @@ func classify(name string) (c class, plural bool) {
 	if name == "SSHPASS" {
 		return classStrong, false
 	}
-	if referenceWords.has(last) || eqFold(w[0], "existing") { // existingSecretPasswordKey, in a Helm chart
+	if referenceWords.has(last) || len(w) > 2 && eqFold(w[0], "existing") && eqFold(w[1], "secret") && eqFold(last, "key") { // existingSecretPasswordKey, in a Helm chart
 		return classReference, false
 	}
 	prev := ""
@@ -141,7 +141,7 @@ func classify(name string) (c class, plural bool) {
 		if prev == "" {
 			return classWeak, plural
 		}
-		if plainKeys.has(prev) || settingWords.has(prev) || slices.ContainsFunc(before, publicWords.has) {
+		if plainKeys.has(prev) || settingWords.has(prev) || slices.ContainsFunc(before, publicWords.has) && !slices.ContainsFunc(before, privateWords.has) {
 			return classNone, false
 		}
 		if strongKeys.has(prev) || hasPrefixFold(name, "x-functions-") { // of Azure
@@ -210,6 +210,9 @@ var (
 	// publicWords are in names of keys that everyone may read, such as
 	// NEXT_PUBLIC_API_KEY.
 	publicWords = wordSet{"public", "publishable"}
+	// privateWords are in names of keys that are secret though what they are
+	// for is public, such as PUBLIC_BUCKET_SIGNING_KEY.
+	privateWords = wordSet{"secret", "private", "signing", "encryption", "master"}
 	// plainKeys are keys of a map, a table or a public key pair.
 	plainKeys = wordSet{"cache", "partition", "sort", "object", "foreign", "row", "routing", "idempotency", "s3",
 		"bucket", "lookup", "dedup", "host", "known", "map", "group", "label", "annotation", "topology", "index", "unique",

@@ -374,15 +374,15 @@ func isValueOverAfter(line string, pos int) bool {
 	return false
 }
 
-// hasNameEqAfter reports whether line[pos:] starts with "name=" within
-// maxSepLookahead bytes. When allowSpace is true (after ';'), spaces inside the
-// name are accepted so ADO.NET keys like "User Id=sa" end the previous value.
 // isEscapedAmpersand reports whether u0026 is at line[j:], as Go writes & in
 // JSON after a backslash.
 func isEscapedAmpersand(line string, j int) bool {
 	return j+5 <= len(line) && line[j:j+5] == "u0026"
 }
 
+// hasNameEqAfter reports whether line[pos:] starts with "name=" within
+// maxSepLookahead bytes. When allowSpace is true (after ';'), spaces inside the
+// name are accepted so ADO.NET keys like "User Id=sa" end the previous value.
 func hasNameEqAfter(line string, pos int, allowSpace bool) bool {
 	n := len(line)
 	if pos >= n || !(isAlpha(line[pos]) || line[pos] == '_') {

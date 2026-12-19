@@ -24,7 +24,7 @@ type block struct {
 	inQuotes, list bool
 
 	// column is that of the name of a pair, if other fields can be between it
-	// and the value.
+	// and the value, or -1.
 	column int
 
 	// rule is whose a block of base64 is, and width how long its lines are if
@@ -52,7 +52,7 @@ type block struct {
 
 // start opens a block at line[at:], where a private key's header is.
 func (b *block) start(line string, kind opens, at int) {
-	*b = block{kind: kind, left: 1, indent: -1, manifest: b.manifest, inManifest: b.inManifest || b.kind == opensManifest, budget: b.budget}
+	*b = block{kind: kind, left: 1, indent: -1, column: -1, manifest: b.manifest, inManifest: b.inManifest || b.kind == opensManifest, budget: b.budget}
 	if kind == opensHeaders {
 		start := at
 		for start > 0 && isNameByte(line[start-1]) {
@@ -73,7 +73,7 @@ func (b *block) start(line string, kind opens, at int) {
 	if kind == opensPair {
 		if strings.HasSuffix(strings.TrimRight(line, " \t\r"), "{") {
 			b.left = 4 // "password": {"sensitive": true, "type": "string", "value": "…"}
-		} else if key, col, _ := manifestField(line); key == "name" || key == "key" {
+		} else if key, col, _ := manifestField(line); eqFold(key, "name") || eqFold(key, "key") {
 			b.left, b.column = 4, col // and other fields before the value
 		}
 	}
@@ -269,12 +269,19 @@ func (b *block) line(line string) (f Finding, skip bool) {
 			b.kind = opensNothing
 			return f, false
 		}
-		if _, col, _ := manifestField(content); b.column > 0 && (col < b.column || lineStart(content) < col) {
-			b.kind = opensNothing // another item
-			return f, false
+		nested := false
+		if key, col, _ := manifestField(content); b.column >= 0 {
+			if start := lineStart(content); start < b.column || start == b.column && (col > start || key == "" || eqFold(key, "name") || eqFold(key, "key")) {
+				b.kind = opensNothing // another item
+				return f, false
+			}
+			nested = col != b.column
 		}
 		if b.left--; b.left == 0 || strings.IndexByte(content, '}') >= 0 {
 			b.kind = opensNothing
+		}
+		if nested {
+			return f, false // example: {value: …}
 		}
 		at, ok := valueField(content, lineStart(content))
 		if at > 0 && (at == len(content) || isComment(content, at)) && !b.name.weak {

@@ -253,7 +253,7 @@ func holdsFields(key string) bool {
 // isSecretField reports whether a Secret or SecretList can have a field called
 // key, or a line that is only a bracket.
 func isSecretField(key string) bool {
-	return holdsFields(key) || key == "items" || key == "apiVersion" || key == "kind" || key == "type" || key == "immutable" || key == "creationTimestamp" || key == "status" || key == "]" || key == "}"
+	return holdsFields(key) || key == "items" || key == "apiVersion" || key == "kind" || key == "type" || key == "immutable" || key == "creationTimestamp" || key == "]" || key == "}"
 }
 
 // manifest reads the lines of a Kubernetes Secret or SecretList one by one.
@@ -476,7 +476,7 @@ func startsData(line, key string) bool {
 		return false
 	}
 	line, _, _ = strings.Cut(line, " #")
-	line = strings.TrimRight(line, " \t\r\n{")
+	line = strings.TrimRight(line, " \t\r\n{[")
 	return line[len(line)-1] == ':'
 }
 

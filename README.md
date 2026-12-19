@@ -65,7 +65,7 @@ Telling a secret from a harmless value matters as much. `secretName: db-creds`, 
 
 About 1 GB of logs per second on one core, and no memory allocated for an ordinary line. On an Apple M-series laptop:
 
-| | a log line | 64 KB of logs | 1 MB of JSON | slowest hostile 64 KB |
+| | a log line | 64 KB of logs | 1 MB of JSON, a list of pods | slowest hostile 64 KB |
 |---|---:|---:|---:|---:|
 | **redact** | **0.13 µs** | **0.06 ms** | **1.9 ms** | 4 ms |
 | [goredact](https://github.com/baum-ai/goredact) | 0.62 µs | 0.19 ms | 2.9 ms | 0.8 ms |
@@ -78,7 +78,7 @@ All of them as text, goredact with its default profile and flare-redact with its
 
 ## Compared with other tools
 
-`compare/` runs the same cases through six Go libraries, including the cases from each one's own tests. Secrets hidden, which means that no more than three characters in a row are left:
+`compare/` runs the same cases through six Go libraries, including the cases from each one's own tests. Secrets in text that are hidden, which means that less than four characters in a row are left, or less than a quarter of a short one:
 
 | Cases from | Secrets | redact | betterleaks | flare-redact¹ | goredact² | mask-go | portcullis |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -113,7 +113,7 @@ No redactor catches everything, and this one leaves some things alone on purpose
 - A secret with no known format and no telling name, such as `deepgram = 3f9a…`. It doesn't guess at random-looking strings.
 - The rest of an unquoted password with spaces in it: `password = correct horse`.
 - A command written as a list, such as `["redis-cli", "-a", "…"]`, and other data whose structure matters, in text mode. Give `Object` or `--json` what is JSON.
-- A Kubernetes Secret as YAML on one line with braces, or with only its `data` so and before its `kind`, one as JSON with several fields on a line and its `data` on another, one with a timestamp or pod name before every line, and a `SecretList` above 2 MB that doesn't say for each item that it is a Secret.
+- A Kubernetes Secret as YAML on one line with braces, or with only its `data` so and before its `kind`, one as JSON with several fields on a line and its `data` on another, one with a timestamp or pod name before every line, and one in a list above 2 MB whose items start with something other than their `apiVersion`, or don't say that they are Secrets.
 - The second line of a password in quotes in an `.env` file, and the `-u` of a `curl` command on a line of its own.
 - A value on the line after its name, except in YAML and JSON. Text mode also needs the name first: not `{"value": "…", "name": "DB_PASSWORD"}`.
 - Other places where a hidden value appears again without its name.

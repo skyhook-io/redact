@@ -17,7 +17,10 @@ func matchURLPassword(line string, from, at int, out []Finding) ([]Finding, int)
 	firstColon := -1
 	lastAt := -1
 	n := len(line)
-	i := authStart
+	i := skipIPv6(line, authStart)
+	if i > authStart {
+		return out, i // a host, so there is no password
+	}
 	for i < n {
 		c := line[i]
 		if c == '\'' && firstColon >= 0 && lastAt < 0 && i+1 < n && (isWord(line[i+1]) || strings.IndexByte("!$%^*+-=.~", line[i+1]) >= 0) {
@@ -47,7 +50,8 @@ func matchURLPassword(line string, from, at int, out []Finding) ([]Finding, int)
 				if j < n && (line[j] == '/' || line[j] == '"' || line[j] == '\'') {
 					goto done
 				}
-				if isEscapedAmpersand(line, j) && firstColon >= 0 && lastAt < 0 && !hasNameEqAfter(line, j+5, false) {
+				if isEscapedAmpersand(line, j) && firstColon >= 0 && lastAt < 0 && !hasNameEqAfter(line, j+5, false) &&
+					!(i-firstColon <= len(":65535") && isServicePort(line[authStart:i])) {
 					i = j + 5 // in a password
 					continue
 				}
@@ -65,11 +69,11 @@ func matchURLPassword(line string, from, at int, out []Finding) ([]Finding, int)
 				goto done
 			}
 		case ')', ']':
-			if lastAt < 0 && firstColon >= 0 && i-firstColon <= len(":65535") && (isHostPort(line[authStart:i]) || isServicePort(line[authStart:i])) {
+			if lastAt < 0 && firstColon >= 0 && i-firstColon <= len(":65535") && (isHostPort(line[authStart:i]) || isServicePort(line[authStart:i]) && (i+1 == n || !isWord(line[i+1]))) {
 				goto done // [http://localhost:8080](mailto:a@example.com)
 			}
 		case ';', '&', ',':
-			if lastAt < 0 && firstColon >= 0 && i-firstColon <= len(":65535") && (isHostPort(line[authStart:i]) || i-firstColon > len(":999") && isServicePort(line[authStart:i])) {
+			if lastAt < 0 && firstColon >= 0 && i-firstColon <= len(":65535") && isHostPort(line[authStart:i]) {
 				goto done
 			}
 			// host:80,name=… goes on after the URL, user:pa,ss=word@ does not.
@@ -121,17 +125,30 @@ done:
 // start of a password.
 func isHostPort(s string) bool {
 	host, port, _ := strings.Cut(s, ":")
-	return port != "" && isNumeric(port) && (host == "localhost" || strings.IndexByte(host, '.') > 0)
+	return isPort(port) && (host == "localhost" || strings.IndexByte(host, '.') > 0)
 }
 
-// isServicePort is isHostPort for a host without a dot, such as redis:6379 or
-// [::1]:80, which looks like a user and a password too.
+// isServicePort is isHostPort for a host without a dot, such as redis:6379,
+// which looks like a user and a password too.
 func isServicePort(s string) bool {
 	host, port, _ := strings.Cut(s, ":")
-	if i := strings.LastIndex(s, "]:"); i > 0 && s[0] == '[' {
-		host, port = s[1:i], s[i+2:]
+	return host != "" && isPort(port)
+}
+
+func isPort(s string) bool {
+	return s != "" && len(s) <= len("65535") && strings.Trim(s, "0123456789") == ""
+}
+
+// skipIPv6 returns the position after an address in brackets at line[i:], or i.
+func skipIPv6(line string, i int) int {
+	end := i + 1
+	for end < len(line) && end-i < len("[0000:0000:0000:0000:0000:ffff:255.255.255.255]") && (isHex(line[end:end+1]) || line[end] == ':' || line[end] == '.') {
+		end++
 	}
-	return host != "" && port != "" && isNumeric(port)
+	if i < len(line) && line[i] == '[' && end < len(line) && line[end] == ']' && end-i > 2 {
+		return end + 1
+	}
+	return i
 }
 
 func isValidHostStart(host string) bool {

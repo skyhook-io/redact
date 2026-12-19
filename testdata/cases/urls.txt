@@ -57,7 +57,14 @@ http://localhost:8080;a@example.com
 http://demo:«80,maple»@example.com/
 # url-password
 [http://api:8080](mailto:admin@example.com)
-endpoints=http://redis:6379,admin@example.com
 [http://[::1]:8080](mailto:admin@example.com)
 # url-password
 {"msg":"postgres://bob:«blue\u0026river42»@pg/db"}
+# url-password
+[http://[2001:db8::1]:8080](mailto:admin@example.com)
+{"msg":"http://api:8080\u0026user@example.com"}
+http://demo:«1234,maple»@example.com/
+http://demo:«12-34,maple»@example.com/
+http://demo:«12]maple»@example.com/
+# url-password
+postgres://app:«1234&river42»@db:5432/orders

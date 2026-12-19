@@ -170,5 +170,10 @@
     "name": "separators_in_one_argument",
     "input": {"command": ["myapp"], "args": ["--password=blue&x=river42"]},
     "want": {"command": ["myapp"], "args": ["--password=[REDACTED]"]}
+  },
+  {
+    "name": "pass_of_other_commands",
+    "input": {"args": ["ffmpeg", "-i", "in.mp4", "-pass", "2", "out.mp4"]},
+    "want": {"args": ["ffmpeg", "-i", "in.mp4", "-pass", "2", "out.mp4"]}
   }
 ]

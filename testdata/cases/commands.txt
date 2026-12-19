@@ -115,3 +115,7 @@ echo '«blue%river42»' | docker login -u demo --password-stdin
 printf '%s' '«blue%river42»' | docker login --password-stdin
 # kubectl-secret
 kubectl create configmap cfg --from-literal=host=abc && kubectl create secret generic db --from-literal=foo=«BlueHorse42»
+# command-password
+redis-cli --pass=«my-redis-pass» PING
+# kubectl-secret
+kubectl create configmap cfg --from-literal=url='http://a?x=1&y=2' --from-literal=host=abc

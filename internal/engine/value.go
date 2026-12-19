@@ -24,7 +24,7 @@ func harmless(v string) bool {
 // isReference reports whether v says where a secret is, as 1Password, AWS and
 // Vault write it.
 func isReference(v string) bool {
-	return strings.HasPrefix(v, "op://") || strings.HasPrefix(v, "arn:aws:") || strings.HasPrefix(v, "ssm://") || strings.HasPrefix(v, "$__file{") || strings.HasPrefix(v, "$__env{") ||
+	return strings.HasPrefix(v, "op://") || strings.HasPrefix(v, "arn:aws:") || strings.HasPrefix(v, "ssm://") || strings.HasPrefix(v, "$__") && strings.IndexByte(v, '{') > 0 && !strings.Contains(v[:len(v)-1], "}") ||
 		strings.HasPrefix(v, "ref+") && strings.Contains(v, "://") || strings.HasPrefix(v, "vault:") && strings.Contains(v, "/")
 }
 
@@ -148,7 +148,7 @@ func shellDefault(v string) (start, end int) {
 func isSpringDefault(name, v string) bool {
 	c, _ := classify(name)
 	return (c != classNone || strings.ContainsAny(name, "._ABCDEFGHIJKLMNOPQRSTUVWXYZ")) &&
-		strings.IndexByte("?+ ", v[0]) < 0 && !isNumeric(strings.ReplaceAll(v, ":", "")) &&
+		strings.IndexByte("?+ ", v[0]) < 0 && !(isNumeric(v) && (len(v) < 6 || strings.IndexByte(v, ':') > 0)) &&
 		!(strings.IndexByte(v, '/') > 0 && isStore(name)) && name != "secret"
 }
 

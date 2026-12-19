@@ -925,8 +925,7 @@ env:
 - name: LOG_LEVEL
   value: info-level-3
 --- end
-# foreign-name
-contraseña: «my-secret-pass»
+
 # named-value
 requirepass «foobared»
 masterauth "«blue-horse»"
@@ -942,3 +941,50 @@ kubectl set env deployment/demo 'DB_PASSWORD=«one BlueHorse42»'
 existingSecretPasswordKey: redis-password
 existingSecretKey: redis-password
 password: $__file{/etc/secrets/db-password}
+# named-value
+existingPassword=«BlueHorse42»
+existingApiKey=«aB3xK9mZ2qP8wL4v»
+curl -d "client_secret=«mysecret42»&client_id=my-app&grant_type=client_credentials" https://auth.example.com/token
+psql --dbname "password=«secret123»;host=db.internal;port=5432"
+    requirepass «foobared»
++masterauth "«blue-horse»"
+requirepass "«my blue horse»"
+password=${DB_PASS:«123456»}
+wachtwoord: niet-geldig
+--- input
+name: DB_PASSWORD
+---
+name: LOG_LEVEL
+value: info-level-3
+--- end
+--- input
+env:
+- name: DB_PASSWORD
+  example:
+    value: not-a-secret-123
+--- end
+--- input
+env:
+- name: DB_PASSWORD
+  tags:
+    - prod
+  value: «my-secret-pass»
+--- end
+--- input
+- Name: DB_PASSWORD
+  Type: secret
+  Value: «my-secret-pass»
+--- end
+# named-value
+PUBLIC_S3_SECRET_ACCESS_KEY=«MapleLake42»
+PUBLIC_BUCKET_SIGNING_KEY=«MapleLake42»
+export "DB_PASSWORD=${DB_PASSWORD:-«LakeWood42»}"
+helm upgrade demo ./chart --set 'db.password=«LakeWood42»,replicaCount=3'
+sh -c 'DB_PASSWORD=«LakeWood42»; echo ready'
+password: "«$__env{MY_USERNAME}:LakeWood42»"
+--- input
+- name: DB_PASSWORD
+  metadata:
+    value: harmless
+  value: «LakeWood42»
+--- end

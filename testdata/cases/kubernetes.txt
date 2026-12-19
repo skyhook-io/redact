@@ -798,3 +798,27 @@ items:
     foo: «YWJj»
 kind: SecretList
 --- end
+--- input
+{
+  "items": [
+    {
+      "metadata": {"name": "db"},
+      "data": {
+        "foo": "«YWJj»"
+      }
+    }
+  ],
+  "apiVersion": "v1",
+  "kind": "SecretList"
+}
+--- end
+--- input
+apiVersion: demo.example/v1
+status:
+  snapshot:
+    data:
+      foo: «YWJj»
+    apiVersion: v1
+    kind: Secret
+kind: Backup
+--- end

@@ -130,6 +130,8 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 				return out, i
 			}
 			return hideArgument(line, i, out)
+		case c.long != "" && strings.HasPrefix(arg, c.long+"="):
+			return hideArgument(line, v.start+len(c.long)+1, out)
 		case c.flag != "" && strings.HasPrefix(arg, c.flag):
 			return hideArgument(line, v.start+len(c.flag), out)
 		case c.runs && !strings.HasPrefix(arg, "-"):
@@ -192,11 +194,13 @@ func argumentsOf(args []string, first int) map[int][]Finding {
 				return nil
 			}
 			return hide(i, 0)
-		case c.flag != "" && arg == c.flag:
+		case c.flag != "" && arg == c.flag || c.long != "" && arg == c.long:
 			if c.glued || i+1 < len(args) && isOption(args[i+1]) {
 				return nil
 			}
 			return hide(i+1, 0)
+		case c.long != "" && strings.HasPrefix(arg, c.long+"="):
+			return hide(i, len(c.long)+1)
 		case c.flag != "" && strings.HasPrefix(arg, c.flag):
 			return hide(i, len(c.flag))
 		case c.runs && !strings.HasPrefix(arg, "-"):
@@ -359,7 +363,7 @@ func hideArgument(line string, i int, out []Finding) ([]Finding, int) {
 // isConfigMap reports whether the command before --from-literal, if it is on the
 // same line, makes a ConfigMap.
 func isConfigMap(before string) bool {
-	before = before[strings.LastIndexAny(before, ";&|")+1:]
+	before = before[max(0, strings.LastIndex(before, "kubectl ")):]
 	return strings.Contains(before, " configmap ") || strings.Contains(before, " cm ")
 }
 
