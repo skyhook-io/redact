@@ -26,9 +26,14 @@ type token struct {
 	// of the word: two tokens in a row, or a token with something stuck to it,
 	// are still secret.
 	common bool
+	// mixed is common for tokens that are a mix of small letters, capitals and
+	// digits, unlike the names of hosts and pods, which have no capitals.
+	mixed bool
 	// ending says that words end like the anchor, as in task-… and MYAPI-…, so
 	// that the token must start a word.
 	ending bool
+	// exact says that nothing else has this shape, not even words joined by -.
+	exact bool
 
 	anchors []string
 	min     int // the shortest match
@@ -56,7 +61,8 @@ const tokenWindow = 512
 
 func (t *token) match(line string, from, at int, out []Finding) ([]Finding, int) {
 	start := at - t.before
-	if start < from || len(line)-start < t.min || (t.common || t.ending && line[max(0, start-1)] != '_') && !startsAt(line, start) {
+	common := t.common || t.mixed
+	if start < from || len(line)-start < t.min || (common || t.ending && line[max(0, start-1)] != '_') && !startsAt(line, start) {
 		return out, at + 1
 	}
 	// Most look-alikes are too short, which is quicker to see without the pattern.
@@ -66,8 +72,9 @@ func (t *token) match(line string, from, at int, out []Finding) ([]Finding, int)
 		}
 	}
 	end := start + t.length(line[start:], tokenWindow)
-	if end == start || t.common && end < len(line) && isWord(line[end]) {
-		return out, at + 1
+	if end == start || common && end < len(line) && (isWord(line[end]) || line[end] == '(') ||
+		(common || t.ending || !startsAt(line, start)) && isFileExt(line[end:]) || common && strings.HasSuffix(line[:start], "://") {
+		return out, max(at+1, end-tokenWindow)
 	}
 	body := line[start:end]
 	for _, a := range t.anchors {
@@ -78,13 +85,14 @@ func (t *token) match(line string, from, at int, out []Finding) ([]Finding, int)
 		}
 	}
 	last := body[strings.LastIndexAny(body, "-_.")+1:] // of proj-xxxxxxxx
-	if isMask(body) || isName(body) || len(last) >= 16 && isMask(last) {
+	if isMask(body) || !t.exact && isName(body) || len(last) >= 16 && isMask(last) {
 		return out, end
 	}
 	if t.before > 0 {
 		body = line[start:end]
 	}
-	if c := contentOf(body); t.common && !(c.digit && (c.lower || c.upper)) && !(len(body) >= 30 && isMixedCase(body)) {
+	c := contentOf(body)
+	if common && !(c.digit && (c.lower || c.upper)) && !(len(body) >= 30 && isMixedCase(body)) || t.mixed && !(c.lower && c.upper) {
 		return out, end
 	}
 	if end < len(line) && isAlnum(line[end]) {
@@ -95,6 +103,21 @@ func (t *token) match(line string, from, at int, out []Finding) ([]Finding, int)
 	// The last bytes may be the first of another token, as in hf_…hf_….
 	return append(out, Finding{Start: start, End: end}), max(at+1, end-maxPrefix)
 }
+
+// isFileExt reports whether s starts with the end of the name of a file, as in
+// app_e3b0c442….js. Such a name often has a hash in it.
+func isFileExt(s string) bool {
+	if len(s) < 3 || s[0] != '.' {
+		return false
+	}
+	i := 1
+	for i < len(s) && isWord(s[i]) {
+		i++
+	}
+	return slices.Contains(fileExts, s[1:i])
+}
+
+var fileExts = []string{"js", "mjs", "css", "map", "png", "jpg", "jpeg", "gif", "svg", "ico", "webp", "woff", "woff2", "json", "html", "log", "gz"}
 
 // length returns the length of the token that s starts with, or 0.
 func (t *token) length(s string, window int) int {

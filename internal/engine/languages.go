@@ -18,10 +18,13 @@ var foreignPasswords = []string{
 	"كلمة المرور", "كلمة السر", "رمز عبور", "گذرواژه", "סיסמה", "סיסמא", // Arabic, Urdu, Persian, Hebrew
 }
 
-// foreignNames are those words as they are written: şifre, Şifre and ŞİFRE.
+// foreignKeys are words for a key or a token, whose value must look generated.
+var foreignKeys = []string{"密钥", "密鑰", "令牌", "秘密鍵", "トークン", "토큰", "токен", "ключ доступа", "ключ доступу", "clé secrète", "clave secreta", "chave secreta", "parola chiave", "cheie secretă"}
+
+// foreignNames are all those words as they are written: şifre, Şifre and ŞİFRE.
 var foreignNames = func() []string {
 	var all []string
-	for _, w := range foreignPasswords {
+	for _, w := range slices.Concat(foreignPasswords, foreignKeys) {
 		upper := strings.ToUpper(w)
 		first := len(string([]rune(w)[:1]))
 		all = append(all, w, strings.ToUpper(w[:first])+w[first:], upper)
@@ -36,6 +39,12 @@ var foreignNames = func() []string {
 // isForeignPassword reports whether name ends in one of foreignNames.
 func isForeignPassword(name string) bool {
 	return slices.ContainsFunc(foreignNames, func(w string) bool { return strings.HasSuffix(name, w) && startsForeign(name, len(name)-len(w)) })
+}
+
+// isForeignKey is isForeignPassword for foreignKeys.
+func isForeignKey(name string) bool {
+	name = strings.ToLower(name)
+	return slices.ContainsFunc(foreignKeys, func(w string) bool { return strings.HasSuffix(name, w) })
 }
 
 // startsForeign reports whether a word starts at line[at:]. Chinese and others
@@ -60,10 +69,15 @@ func matchForeignName(line string, from, at int, out []Finding) ([]Finding, int)
 	}
 	n.readQuote(line)
 	f, val := n.separator(line)
-	if val >= len(line) || f == formNone || f == formSpace {
+	if val >= len(line) || f == formNone {
 		return out, n.end
 	}
-	if f == formColon { // "wachtwoord: verlopen" is a message
+	if slices.Contains(foreignKeys, strings.ToLower(line[at:n.end])) {
+		n.class, n.weak = classToken, true
+	}
+	if f == formSpace {
+		n.unsure = true
+	} else if f == formColon { // "wachtwoord: verlopen" is a message
 		outer, _ := n.outer()
 		v := restOfLine(line, val)
 		n.unsure = !startsLine(line, outer) || strings.Contains(v, " ") || !strings.ContainsAny(v, "0123456789")

@@ -111,6 +111,7 @@ docs mention figd_ and figo_ prefixes
 short figd_{{alnum 10}} ignored
 
 # github-token
+a key with its end cut off: «ghp_{{alnum 33}}»
 seen «ghp_{{github 36}}» here
 seen «gho_{{github 36}}» here
 seen «ghu_{{github 36}}» here
@@ -130,7 +131,7 @@ seen «ghs_{{jwt}}» here
 seen «ghu_{{digits 8}}_{{jwt}}» here
 {"v":"line1\n«ghs_{{digits 10}}_{{jwt}}»"}
 docs mention ghs_12345_jwt format
-invalid ghs_abc_{{jwt}} ignored
+invalid ghs_abc_eyJ{{lower 30}} ignored
 
 # github-fine-grained-token
 seen «github_pat_{{alnum 22}}_{{alnum 59}}» here
@@ -337,3 +338,107 @@ short unkey_{{alnum 10}} ignored
 2026-12-19T01:00:00Z INFO heartbeat «waka_{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» sent
 docs mention waka_ prefix
 short waka_{{hex 12}} ignored
+
+# gitea-oauth-secret
+oauth app registered with «gto_{{lower 52}}» and code «gta_{{lower 52}}» for grafana
+see the docs for the gto_ and gta_ prefixes
+
+# azure-devops-token
+git push as «{{alnum 76}}AZDO{{alnum 4}}» to dev.azure.com
+set AZDO_ORG_SERVICE_URL and look for the AZDO signature
+
+# packagist-token
+composer used «packagist_ort_{{hex 68}}» then «packagist_out_{{hex 68}}» then «packagist_uut_{{hex 68}}» then «packagist_cut_{{hex 68}}» ok
+read-only ones start with packagist_ort_, see the docs
+
+# hexpm-api-key
+mix hex.publish with «hex_{{hex 40}}» done
+compared sha1_hex_{{hex 40}} with the manifest
+
+# teamcity-token
+build agent called with «eyJ0eXAiOiAiVENWMiJ9.{{url64 36}}.{{alnum 48}}» today
+the header eyJ0eXAiOiAiVENWMiJ9 says the type is TCV2
+
+# bitrise-token
+triggered build with «bitwat_{{alnum 60}}» after «bitpat_{{alnum 60}}» on main
+workspace tokens start with bitwat_ and personal ones with bitpat_
+
+# infisical-service-token
+fetching secrets with «st.{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}.{{hex 32}}.{{hex 32}}» for prod
+finished request.{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}.{{hex 32}} in 3s
+
+# unleash-token
+client registered with default:production.«v2_{{url64 22}}_{{alnum 43}}» as web
+created index api_tokens_v2_application_idx on api_tokens_v2
+
+# flagsmith-server-key
+ser.writeInt32LittleEndian(value)
+local evaluation started with «ser.{{alnum 22}}» in prod
+at com.fasterxml.jackson.databind.ser.BeanSerializerFactory.createSerializer
+
+# depot-token
+image built with «depot_org_{{alnum 40}}» and job «depot_cijob_{{alnum 40}}» in 12s
+column depot_organization_id and the prefix depot_org_ stay
+
+# retool-workflow-key
+workflow started with «retool_wk_{{hex 32}}» from cron
+workflow keys start with retool_wk_ and are per workflow
+
+# datadog-access-token
+deploying with «ddpat_{{alnum 22}}_{{alnum 49}}» and «ddsat_{{alnum 22}}_{{alnum 49}}» to eu-west-1
+tokens start with ddpat_ or ddsat_ and can be revoked
+
+# datadog-app-key
+deploying with «ddapp_{{alnum 34}}» to eu-west-1
+new application keys have the ddapp_ prefix
+
+# coralogix-api-key
+deploying with «cxtp_{{alnum 30}}» and «cxup_{{alnum 30}}» to eu-west-1
+team keys have the prefix cxtp_ and personal keys cxup_
+
+# mezmo-access-key
+deploying with «sta_{{hex 40}}» and «sts_{{hex 40}}» and «ste_{{hex 40}}» to eu-west-1
+restored tests_{{hex 40}} from the build cache
+
+# pagerduty-oauth-token
+deploying with «pdus+_{{upper 8}}_{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» to eu-west-1
+OAuth tokens of the US region start with pdus+
+
+# incident-io-api-key
+deploying with «inc_{{hex 64}}» to eu-west-1
+set the key inc_... in the stack config
+
+# firehydrant-bot-token
+deploying with «fhb-{{hex 32}}» to eu-west-1
+fhcli reads bot tokens such as fhb-123example
+
+# checkly-api-key
+deploying with «cu_{{hex 32}}» and «sv_{{hex 32}}» to eu-west-1
+user API keys start with cu_ and service API keys with sv_
+
+# guardsquare-appsweep-key
+uploading with «gs_appsweep_{{alnum 40}}» from CI
+docs use the gs_appsweep_SOME_API_KEY placeholder
+
+# stackhawk-api-key
+GET https://nighthawk.production-services.example-internal.com/status
+scanning with «hawk.{{alnum 20}}.{{alnum 20}}» in CI
+see the docs for the hawk. prefix
+
+# percy-project-token
+GET /static/app_{{hex 64}}.js HTTP/1.1
+exporting «web_{{hex 64}}» before the run
+also «app_{{hex 64}}» and «auto_{{hex 64}}»
+the page has app_{{hex 40}} as its id
+
+# trigger-dev-secret-key
+deploying with «tr_dev_{{alnum 24}}» to dev
+deploying with «tr_stg_{{alnum 24}}» to staging
+deploying with «tr_preview_{{alnum 24}}» to a branch
+deploying with «tr_prod_{{alnum 30}}» to the cloud
+see the docs for the tr_prod_ prefix
+
+# trigger-dev-access-token
+signing in with «tr_oat_{{lower 40}}» for CI
+logging in with «tr_pat_{{alnum 42}}» from CI
+see the docs for the tr_pat_ prefix

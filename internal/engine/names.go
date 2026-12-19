@@ -14,6 +14,7 @@ type class uint8
 const (
 	classNone      class = iota // says nothing: MAX_TOKENS, publicKey, replicas
 	classReference              // says where a secret is: secretName, tokenSecretRef, PASSWORD_FILE
+	classCode                   // a one-time code: otp, verification_code
 	classWeak                   // may hold a secret: a bare key, pass, auth or credentials
 	classPass                   // a bare pass or pwd: a password, a test that passed, a directory
 	classSecret                 // a bare secret, which is often the name of a Kubernetes Secret
@@ -23,7 +24,7 @@ const (
 
 // maybe reports whether the value may be a secret: enough for an environment
 // variable or a name/value pair.
-func (c class) maybe() bool { return c >= classWeak }
+func (c class) maybe() bool { return c >= classCode }
 
 // likely reports whether the value is a secret unless it plainly says
 // otherwise: enough for a field, an assignment or a flag.
@@ -31,7 +32,12 @@ func (c class) likely() bool { return c >= classToken }
 
 // nameAnchors are the literals, in lower case, one of which every name that
 // classify calls weak or strong contains. TestNameAnchors checks that.
-var nameAnchors = []string{"pass", "pwd", "secret", "token", "key", "auth", "cred", "phrase", "_pw", "-pw", "psw", "rootpw", "bindpw"}
+var nameAnchors = []string{"pass", "pwd", "pw=", "pw:", "pw ", `pw"`, "secret", "token", "key", "auth", "cred", "phrase", "_pw", "-pw", "psw", "psk", "rootpw", "bindpw", "_pat", "-pat", "bw_session", "otp", "sonar.login", "sonar_login"}
+
+// codeAnchors are the same for names of one-time codes. They are a detector of
+// their own because all anchors of one are looked up at the same place in them,
+// and these are found faster at another.
+var codeAnchors = []string{"tion_code", "tion-code", "tion.code", "tioncode", "fa_code", "fa-code", "fa.code", "facode", "sms_code", "sms-code", "smscode", "time_code", "time-code", "timecode", "reset_code", "reset-code", "resetcode"}
 
 // maxNameLen is the longest name classify looks at.
 const maxNameLen = 256
@@ -63,12 +69,22 @@ func classify(name string) (c class, plural bool) {
 		}
 		break
 	}
-	if len(w) == 0 {
+	if len(w) == 0 || eqFold(w[len(w)-1], "key") && hasSuffixFold(name, "keyhash") { // of a certificate's public key
 		return classNone, false
 	}
 	last, before := w[len(w)-1], w[:len(w)-1]
-	if name == "SSHPASS" {
+	if name == "SSHPASS" || eqFold(name, "bw_session") { // of Bitwarden
 		return classStrong, false
+	}
+	if hasSuffixFold(name, "sonar.login") || hasSuffixFold(name, "sonar_login") { // a token, or the name of a user
+		return classSecret, false
+	}
+	if name == "Sid" { // the name of a statement in an AWS policy
+		return classNone, false
+	}
+	if eqFold(last, "session") || eqFold(last, "sessionid") || eqFold(last, "sessid") || eqFold(last, "sid") && len(before) == 0 ||
+		eqFold(last, "id") && len(before) > 0 && eqFold(before[len(before)-1], "session") || len(last) > len("cookie") && hasSuffixFold(strings.TrimRight(last, "0123456789"), "cookie") {
+		return classWeak, false
 	}
 	if referenceWords.has(last) || len(w) > 2 && eqFold(w[0], "existing") && eqFold(w[1], "secret") && eqFold(last, "key") { // existingSecretPasswordKey, in a Helm chart
 		return classReference, false
@@ -144,10 +160,17 @@ func classify(name string) (c class, plural bool) {
 		if plainKeys.has(prev) || settingWords.has(prev) || slices.ContainsFunc(before, publicWords.has) && !slices.ContainsFunc(before, privateWords.has) {
 			return classNone, false
 		}
+		if plural && eqFold(prev, "shared") { // the columns that two tables have
+			return classNone, false
+		}
 		if strongKeys.has(prev) || hasPrefixFold(name, "x-functions-") { // of Azure
 			return classStrong, plural
 		}
 		return classWeak, plural
+	case eqFold(last, "pat") && prev != "", eqFold(last, "skey"): // GITHUB_PAT; Duo's secret key
+		return classWeak, plural
+	case eqFold(last, "otp"), eqFold(last, "totp"), eqFold(last, "code") && (codeWords.has(prev) || len(before) > 1 && eqFold(prev, "time") && eqFold(before[len(before)-2], "one")):
+		return classCode, plural
 	case eqFold(last, "auth"), eqFold(last, "credential"), eqFold(last, "cred"):
 		if settingWords.has(prev) {
 			return classNone, false
@@ -187,12 +210,14 @@ var (
 	// trailingWords say which or in what form, after the word that matters.
 	trailingWords = wordSet{"base", "base64", "b64", "encoded", "hash", "hashed", "plain", "plaintext", "raw", "value", "values",
 		"data", "string", "text", "prod", "production", "bedrock", "dev", "staging", "stage", "test", "live", "sandbox",
-		"old", "new", "current", "previous", "primary", "secondary", "default"}
+		"old", "new", "current", "previous", "primary", "secondary", "default", "private"}
 	// settingWords make a name a setting about a secret.
 	settingWords = wordSet{"allow", "allowed", "has", "is", "no", "with", "without", "require", "requires", "required",
 		"enable", "enabled", "disable", "disabled", "use", "uses", "skip", "show", "empty", "validate", "nopassword", "nopasswd", "automount", "missing", "invalid"}
 	// phraseWords make a phrase the key of a wallet.
 	phraseWords = wordSet{"seed", "recovery", "secret", "mnemonic"}
+	// codeWords make a code one that is sent to a person to log in with.
+	codeWords = wordSet{"otp", "totp", "mfa", "2fa", "fa", "sms", "verification", "confirmation", "onetime", "reset"}
 	// passWords make a pass a step of a program, or a pwd a directory.
 	passWords = wordSet{"render", "shader", "compiler", "optimizer", "analysis", "forward", "backward", "cur", "work"}
 	// countWords make tokens and passes things that are counted or walked.
@@ -205,8 +230,8 @@ var (
 		"bot", "app", "user", "admin", "personal", "deploy", "registry", "github", "gitlab", "slack", "vault", "npm", "oauth",
 		"oauth2", "service", "webhook", "registration", "join", "bootstrap", "login", "identity", "private"}
 	strongKeys = wordSet{"api", "private", "secret", "access", "encryption", "signing", "license", "master", "account",
-		"subscription", "auth", "hmac", "jwt", "aes", "rsa", "ssh", "session", "admin", "app", "application", "decryption", "unseal", "write", "ingest", "integration",
-		"sdk", "service", "server", "role", "storage"}
+		"subscription", "auth", "hmac", "jwt", "aes", "rsa", "ssh", "session", "admin", "app", "application", "decryption", "unseal", "write", "ingest", "ingestion", "integration",
+		"sdk", "service", "server", "shared", "preshared", "role", "storage", "setup"}
 	// publicWords are in names of keys that everyone may read, such as
 	// NEXT_PUBLIC_API_KEY.
 	publicWords = wordSet{"public", "publishable"}
@@ -218,11 +243,11 @@ var (
 		"bucket", "lookup", "dedup", "host", "known", "map", "group", "label", "annotation", "topology", "index", "unique",
 		"message", "config", "data", "metric", "tag", "lock", "queue", "file", "hot", "json", "registry", "node", "resource"}
 	// compoundSecrets are names written as one word.
-	compoundSecrets = wordSet{"apikey", "apitoken", "apisecret", "authtoken", "authkey", "accesstoken", "accesskey",
+	compoundSecrets = wordSet{"jwtsecret", "apikey", "apitoken", "apisecret", "authtoken", "authkey", "accesstoken", "accesskey",
 		"secretkey", "secretaccesskey", "sharedaccesskey", "accountkey", "privatekey", "clientsecret", "appsecret",
 		"sessiontoken", "bearertoken", "refreshtoken", "idtoken", "signingkey", "signingsecret", "encryptionkey", "masterkey",
-		"webhooksecret", "secrettoken", "usertoken", "bottoken", "csrftoken", "xsrftoken",
-		"requirepass", "masterauth", "psw", "rootpw", "bindpw"}
+		"webhooksecret", "secrettoken", "usertoken", "bottoken", "csrftoken", "xsrftoken", "zapikey",
+		"requirepass", "masterauth", "psw", "psk", "rootpw", "bindpw"}
 )
 
 const maxWords = 12

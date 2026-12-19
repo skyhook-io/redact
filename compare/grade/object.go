@@ -470,6 +470,9 @@ func (g *objectGrader) countMissingLeaves(path string, inVal, wantVal any) {
 }
 
 func (g *objectGrader) gradeLeaf(path string, inVal, wantVal, gotVal any) {
+	if got, ok := gotVal.(string); ok {
+		gotVal = plainMarkers(scalarString(inVal), got)
+	}
 	_, gotIsMap := toStringMap(gotVal)
 	_, gotIsSlice := toAnySlice(gotVal)
 	if gotIsMap || gotIsSlice {

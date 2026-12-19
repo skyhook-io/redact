@@ -186,6 +186,10 @@ func (w *walker) walkNumber(v any, ctx walkCtx) (any, bool, *walkError) {
 		w.record(cmp.Or(ctx.directRule, "named-value"))
 		return Marker, true, nil
 	}
+	if ctx.weak == classCode && isCode(fmt.Sprint(v)) {
+		w.record("named-value")
+		return Marker, true, nil
+	}
 	return v, false, nil
 }
 
@@ -225,7 +229,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		}
 		return render(s, append(fs, ctx.hide...)), true
 	}
-	if ctx.weak.maybe() && (ctx.weak.fits(s) || ctx.env && isRandom(s, false)) {
+	if ctx.weak.maybe() && (ctx.weak.fits(s) || ctx.env && isGenerated(s)) {
 		w.record("named-value")
 		return Marker, true
 	}
@@ -742,7 +746,9 @@ func pairNames(valKey string) []string {
 // classifyAny is classify for a name in any language.
 func classifyAny(name string) (c class, plural bool) {
 	if c, plural = classify(name); c == classNone && isForeignPassword(name) {
-		c = classStrong
+		if c = classStrong; isForeignKey(name) {
+			c = classWeak
+		}
 	} else if c == classSecret && isAllUpperName(name) {
 		c = classToken // DB_SECRET, as in an environment
 	}
@@ -783,7 +789,7 @@ func flagHidesNext(arg string) bool {
 		return false
 	}
 	c, _ := classify(name)
-	return c.likely() || name == "pw"
+	return c.likely() || c == classCode || name == "pw"
 }
 
 func looksLikeJSONContainer(s string) bool {

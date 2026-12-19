@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/crc32"
+	"log"
 	"math/rand/v2"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/skyhook-io/redact/compare"
@@ -249,16 +251,21 @@ func runSpeedBench(tool compare.Tool, lines, chunks []string) SpeedResult {
 	runtime.GC()
 	var mBefore, mAfter runtime.MemStats
 	runtime.ReadMemStats(&mBefore)
-	start := time.Now()
+	elapsedTime := tool.Stopwatch()
 	passes := 0
 	for {
+		failed := 0
 		for _, l := range lines {
 			if _, err := tool.Text(l); err != nil {
-				res.Errors++
+				failed++
 			}
 		}
+		res.Errors += failed
 		passes++
-		elapsed := time.Since(start)
+		if failed == len(lines) {
+			log.Fatalf("%s fails on every line of the speed test", tool.Name)
+		}
+		elapsed := elapsedTime()
 		if elapsed >= 200*time.Millisecond {
 			runtime.ReadMemStats(&mAfter)
 			totalCalls := float64(passes * len(lines))
@@ -286,16 +293,21 @@ func runSpeedBench(tool compare.Tool, lines, chunks []string) SpeedResult {
 	_, _ = tool.Text(chunks[0])
 	runtime.GC()
 	runtime.ReadMemStats(&mBefore)
-	start = time.Now()
+	elapsedTime = tool.Stopwatch()
 	chunkPasses := 0
 	for {
+		failed := 0
 		for _, c := range chunks {
 			if _, err := tool.Text(c); err != nil {
-				res.Errors++
+				failed++
 			}
 		}
+		res.Errors += failed
 		chunkPasses++
-		elapsed := time.Since(start)
+		if failed == len(chunks) {
+			log.Fatalf("%s fails on every piece of the speed test", tool.Name)
+		}
+		elapsed := elapsedTime()
 		if elapsed >= 200*time.Millisecond {
 			runtime.ReadMemStats(&mAfter)
 			totalBytes := float64(chunkPasses * totalChunkBytes)
@@ -315,21 +327,29 @@ func runSpeedBench(tool compare.Tool, lines, chunks []string) SpeedResult {
 		}
 	}
 
+	if tool.Busy != nil {
+		// What was counted is the traffic with the other process.
+		res.AllocsLine, res.BytesLine, res.AllocsChunk, res.BytesChunk = -1, -1, -1, -1
+	}
 	return res
 }
 
 // runWorstCase executes tool.Text on one adversarial input in a child process
 // and kills the child at worstCaseLimit so a timed-out tool never disturbs
 // subsequent measurements.
-func runWorstCase(exe string, tool compare.Tool, wc WorstCaseInput) WorstCaseResult {
-	args := []string{"-internal-worst-tool", tool.Name, "-internal-worst-case", wc.Name}
-	return runWorstCaseSubprocess(exe, args, wc, worstCaseLimit)
+func runWorstCase(exe string, tool compare.Tool, wc WorstCaseInput, setupArgs []string) WorstCaseResult {
+	args := append([]string{"-internal-worst-tool", tool.Name, "-internal-worst-case", wc.Name}, setupArgs...)
+	limit := worstCaseLimit
+	if tool.Kill != nil {
+		limit += 2 * time.Second // the child first has to stop the tool's own process
+	}
+	return runWorstCaseSubprocess(exe, args, wc, limit)
 }
 
 // runWorstCaseChild runs inside the child process: it initializes the tool
 // first, signals readiness so startup is not timed, measures tool.Text itself,
 // and writes the JSON result to the protocol stream.
-func runWorstCaseChild(toolName, caseName string) error {
+func runWorstCaseChild(toolName, caseName string, opts compare.Options) error {
 	proto := os.Stdout
 	os.Stdout = os.Stderr
 
@@ -337,7 +357,7 @@ func runWorstCaseChild(toolName, caseName string) error {
 	if !ok {
 		return fmt.Errorf("unknown worst case %q", caseName)
 	}
-	tool, err := compare.SetupOne(toolName)
+	tool, err := compare.SetupOne(toolName, opts)
 	if err != nil {
 		return err
 	}
@@ -351,20 +371,34 @@ func runWorstCaseChild(toolName, caseName string) error {
 		return err
 	}
 
-	t0 := time.Now()
+	var killed atomic.Bool
+	if tool.Kill != nil {
+		timer := time.AfterFunc(worstCaseLimit, func() {
+			killed.Store(true)
+			tool.Kill()
+		})
+		defer timer.Stop()
+	}
+
+	start := time.Now()
+	elapsed := tool.Stopwatch()
 	_, callErr := callTextSafe(tool, wc.Text)
-	dur := time.Since(t0)
+	dur := elapsed()
 	// The best of five, or of as many as fit into a second.
-	for start, i := t0, 1; i < 5 && callErr == nil && time.Since(start) < time.Second; i++ {
-		t0 = time.Now()
+	for i := 1; i < 5 && callErr == nil && time.Since(start) < time.Second; i++ {
+		elapsed = tool.Stopwatch()
 		_, callErr = callTextSafe(tool, wc.Text)
-		dur = min(dur, time.Since(t0))
+		dur = min(dur, elapsed())
+	}
+	if killed.Load() {
+		dur, callErr = worstCaseLimit, nil
 	}
 
 	res := WorstCaseResult{
 		Name:       wc.Name,
 		Bytes:      len(wc.Text),
 		DurationMs: float64(dur.Microseconds()) / 1000.0,
+		TimedOut:   killed.Load(),
 	}
 	if callErr != nil {
 		res.Err = callErr.Error()

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/base64"
+	"slices"
 	"strings"
 )
 
@@ -38,6 +39,10 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		return out, next
 	}
 	c, plural := classify(line[start:end])
+	pw := c == classNone && endsInPw(line[start:end])
+	if pw {
+		c = classStrong
+	}
 	if c == classNone || c == classReference {
 		return out, next
 	}
@@ -46,6 +51,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if n.quote == 0 && n.readPhrase(line, from) {
 		c = n.class
 	}
+	n.unsure = pw
 
 	if after, ok := n.pairValue(line); ok {
 		if !c.maybe() {
@@ -56,7 +62,16 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			// The value is on the next line.
 			return append(out, Finding{Start: end, End: end, opens: opensPair}), next
 		}
-		return hideValue(line, after, formPair, n, out, next)
+		if out, after = hideValue(line, after, formPair, n, out, next); after > next && after < len(line) && line[after] == ',' {
+			// {"name": "…", "oldValue": "…", "newValue": "…"}
+			if i, ok := valueField(line, skipHSpace(line, after+1)); ok {
+				return hideValue(line, i, formPair, n, out, after)
+			}
+		}
+		return out, after
+	}
+	if v, ok := n.said(line, from); ok {
+		return append(out, Finding{Start: v.start, End: v.end}), v.end
 	}
 	f, val := n.separator(line)
 	if c == classPass && f == formAssign && val == end+1 && start > 0 && line[start-1] == ';' && val < len(line) && strings.IndexByte("/$", line[val]) < 0 {
@@ -124,7 +139,9 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		// "API key: …": the words before it complete the name.
 		if n.quote == 0 && f != formFlag && (f != formSpace || isAlpha(line[n.start])) && n.joined(line, from) {
 			n.unsure = true
-			n.weak = f == formSpace
+			if n.weak = f == formSpace; n.weak {
+				n.class = classToken
+			}
 		} else if f != formSpace {
 			n.unsure = true
 			n.weak = true
@@ -163,7 +180,9 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 		bare = plural && startsLine(line, outer)
 	}
 	for i := at + 1; ; {
-		i = skipHSpace(line, i)
+		if i = skipHSpace(line, i); i < len(line) && line[i] == '{' {
+			return out, next // "passwords": [{"id": 1}]
+		}
 		v, after, ok := quoted(line, i)
 		if !ok && strings.HasPrefix(line[i:], Marker) {
 			v = span{i, i}
@@ -315,11 +334,14 @@ func (n *name) separator(line string) (form, int) {
 	if i >= len(line) {
 		return formNone, 0
 	}
-	if line[i] == '[' && i > end && n.quote == 0 {
+	if line[i] == '[' && i > end && n.quote == 0 && !strings.HasPrefix(line[i:], Marker) {
 		// aws configure asks: AWS Secret Access Key [None]: …
 		if j := strings.Index(line[i:min(len(line), i+64)], "]:"); j >= 0 {
 			return formColon, skipHSpace(line, i+j+2)
 		}
+	}
+	if strings.HasPrefix(line[i:], "：") { // as Chinese and Japanese text has it
+		return formColon, skipHSpace(line, i+len("："))
 	}
 	flag := isLongFlag(line[n.start:n.end]) || line[n.start] == '-' && n.class == classStrong
 	if n.quote != 0 {
@@ -338,6 +360,10 @@ func (n *name) separator(line string) (form, int) {
 			if i = skipHSpace(line, i+1); assignOpLen(line, i) > 0 {
 				return formAssign, skipHSpace(line, i+assignOpLen(line, i))
 			}
+		case line[i] == ',' && givesDefault(line[max(0, start-maxPrefix):start]):
+			if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'') {
+				return formField, val
+			}
 		case flag && line[i] == ',' && isListElemBefore(line, start):
 			return formFlag, skipHSpace(line, i+1)
 		}
@@ -347,7 +373,7 @@ func (n *name) separator(line string) (form, int) {
 	case op == 1 && i == end:
 		// name= value has no value, name= "value" has, as has a whole line.
 		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'' ||
-			val > i+1 && startsLine(line, start) && isOneValue(restOfLine(line, val))) {
+			val > i+1 && startsMessage(line, start) && isOneValue(restOfLine(line, val))) {
 			return formAssign, val
 		}
 		return formAssign, i + 1
@@ -365,6 +391,24 @@ func (n *name) separator(line string) (form, int) {
 		return formSpace, i
 	}
 	return formNone, 0
+}
+
+// endsInPw reports whether name is pw or ends in it as smtpPw does. It can also
+// be a PrintWriter or a pulse width, so the value must look like a password.
+func endsInPw(name string) bool {
+	i := len(name) - len("pw")
+	return i >= 0 && eqFold(name[i:], "pw") && (i == 0 || !isAlnum(name[i-1]) || isUpper(name[i]) && !isUpper(name[i-1]))
+}
+
+// isPasswordName reports whether name ends in a word for password.
+func isPasswordName(name string) bool {
+	return slices.ContainsFunc([]string{"password", "passwd", "pwd", "pass", "passphrase", "pw"}, func(w string) bool { return hasSuffixFold(name, w) })
+}
+
+// startsMessage reports whether only indentation, or the level and the name of a
+// logger as in INFO:app.auth:, is before i.
+func startsMessage(line string, i int) bool {
+	return startsLine(line, i) || i <= maxHarmlessLen && line[i-1] == ':' && strings.IndexAny(line[:i], " \t=") < 0
 }
 
 // isOneValue reports whether s, after name= and a space, is a value with maybe a
@@ -390,6 +434,10 @@ func (n *name) holdsSecret(line string, f form, val int) bool {
 			_, after, ok := quoted(line, val)
 			n.unsure = !(ok && after == len(strings.TrimRight(line, " \t\r"))) && !isOneValue(line[val:]) // redis.conf
 		}
+		if n.class == classToken { // token 4283fefc…
+			n.unsure, n.weak = true, true
+			return true
+		}
 		return n.class == classStrong
 	case n.class == classStrong:
 		return true
@@ -411,6 +459,94 @@ func (n *name) holdsSecret(line string, f form, val int) bool {
 	}
 }
 
+// said reports whether the name is in a sentence such as "my password is
+// hunter2", and returns the value. Most such sentences say something else about
+// it, so the value must have digits, and not be a measure or an algorithm.
+func (n *name) said(line string, from int) (v span, ok bool) {
+	if n.quote != 0 || !n.class.maybe() || len(line)-n.end < len(" is 1234") || line[n.end] != ' ' {
+		return v, false
+	}
+	verb := line[n.end+1:]
+	if !hasPrefixFold(verb, "is ") && !hasPrefixFold(verb, "is: ") && !hasPrefixFold(verb, "was ") {
+		return v, false
+	}
+	v.start = n.end + 1 + strings.IndexByte(verb, ' ') + 1
+	if n.class == classPass && !hasSuffixFold(line[:n.start], "my ") {
+		return v, false // the first pass was 100000 rows
+	}
+	line = line[:min(len(line), v.start+maxHarmlessLen)]
+	k := countBackslashesForward(line, v.start)
+	q := v.start + k
+	inQuotes := q < len(line) && (line[q] == '"' || line[q] == '\'' || line[q] == '`')
+	if inQuotes {
+		v.start = q + 1
+	}
+	for v.end = v.start; v.end < len(line) && !isSpace(line[v.end]) && strings.IndexByte("\"'`\\<>", line[v.end]) < 0; v.end++ {
+	}
+	word := line[v.start:v.end]
+	if inQuotes {
+		if line[q] == '`' {
+			if v.end = v.start + strings.IndexAny(line[v.start:], "`\""); v.end < v.start || line[v.end] != '`' {
+				return v, false // the end of a JSON string comes first
+			}
+		} else {
+			v.end, _ = scanQuoted(line, v.start, line[q], k)
+		}
+		if v.end <= v.start || v.end >= len(line) {
+			return v, false // an apostrophe, or a text of its own
+		}
+	} else {
+		if word = strings.TrimRight(word, ".,;:!?)"); n.class == classCode {
+			word = line[v.start:codeEnd(line, v.start)]
+		}
+		v.end = v.start + len(word)
+	}
+	if len(word) > maxHarmlessLen || harmless(word) {
+		return v, false
+	}
+	switch has := contentOf(word); {
+	case n.class == classCode:
+		return v, isCode(word)
+	case n.class != classStrong && n.class != classPass:
+		return v, (n.class == classToken || n.joined(line, from)) && isRandom(word, false)
+	case len(word) < 6 || strings.IndexAny(word, "./:=") >= 0 || !inQuotes && strings.IndexByte(word, '-') >= 0:
+		return v, false
+	default:
+		return v, isDigits(word) || has.digit && (has.lower || has.upper) && !isMeasure(word) && !isAlgorithm(word)
+	}
+}
+
+// isMeasure reports whether v is a number with its unit, such as 1400ms.
+func isMeasure(v string) bool {
+	unit := strings.TrimLeft(v, "0123456789")
+	return len(unit) < len(v) && (len(unit) <= 5 && isLowerWords(unit) || slices.ContainsFunc(units, func(u string) bool { return eqFold(unit, u) }))
+}
+
+var units = []string{"bit", "bits", "byte", "bytes", "char", "chars", "KB", "MB", "GB", "KiB", "MiB", "GiB"}
+
+// isAlgorithm reports whether v is what is said of passwords and keys: "the
+// password is sha256 hashed".
+func isAlgorithm(v string) bool {
+	return slices.ContainsFunc(algorithms, func(a string) bool { return hasPrefixFold(v, a) })
+}
+
+var algorithms = []string{"base64", "base32", "base58", "sha256", "sha512", "sha384", "argon2", "pbkdf2", "aes128", "aes256", "rsa2048", "rsa4096", "ed25519", "oauth2", "ntlmv2", "pkcs12", "utf16", "utf32"}
+
+// givesDefault reports whether before ends in a call that takes a name and its
+// value or default, as define('DB_PASSWORD', '…') in PHP or os.getenv("KEY", "…").
+func givesDefault(before string) bool {
+	f, ok := strings.CutSuffix(strings.TrimRight(before, " "), "(")
+	if !ok {
+		return false
+	}
+	for _, name := range []string{"define", "getenv", "setenv", "environ.get", "env.get", "envordefault", "envwithdefault"} {
+		if hasSuffixFold(f, name) {
+			return true
+		}
+	}
+	return strings.HasSuffix(f, "env") && (f == "env" || !isAlnum(f[len(f)-4]))
+}
+
 // joined reports whether the name is the end of one written as separate words,
 // such as Client Secret or API key.
 func (n *name) joined(line string, from int) bool {
@@ -430,7 +566,16 @@ func (n *name) joined(line string, from int) bool {
 // the value field's value starts: len(line) if it is on the next line.
 func (n *name) pairValue(line string) (int, bool) {
 	start, end := n.outer()
-	i := start
+	i, quote := start, n.quote
+	if i > 0 && line[i-1] == '/' && n.quote == 0 { // "/app/prod/DB_PASSWORD", of AWS Systems Manager
+		for i > 0 && n.start-i < maxNameLen && (line[i-1] == '/' || isNameByte(line[i-1])) {
+			i--
+		}
+		if i > 0 && end < len(line) && line[i-1] == line[end] && (line[end] == '"' || line[end] == '\'') {
+			quote = line[end]
+			i, end = i-1, end+1
+		}
+	}
 	for i > 0 && (line[i-1] == ' ' || line[i-1] == '\t') {
 		i--
 	}
@@ -449,14 +594,41 @@ func (n *name) pairValue(line string) (int, bool) {
 	if f := line[field:i]; !eqFold(f, "name") && !eqFold(f, "key") {
 		return 0, false
 	}
+	n.quote = quote
 	i = skipHSpace(line, end)
+	nested := i+1 < len(line) && line[i] == '}' && line[i+1] == ','
+	if nested {
+		i++ // {"variable": {"name": "DB_PASSWORD"}, "value": "…"}
+	}
 	if i < len(line) && line[i] == ',' {
 		i = skipHSpace(line, i+1)
 	}
 	if i == len(line) || line[i:] == "\r" || i > end && line[i] == '#' {
 		return len(line), true
 	}
-	return valueField(line, i)
+	if j := skipTypeField(line, i); j > i { // {"Name": "…", "Type": "SecureString", "Value": "…"}
+		i = j
+	}
+	val, ok := valueField(line, i)
+	if nested && ok && line[val] != '"' && line[val] != '\\' { // {"metric": {"name": "password"}, "value": 42}
+		return 0, false
+	}
+	return val, ok
+}
+
+// skipTypeField returns where the field after "type": "…", begins, if that is
+// what is at i in JSON, or i.
+func skipTypeField(line string, i int) int {
+	j := i + countBackslashesForward(line, i)
+	if j+6 >= len(line) || line[j] != '"' || !hasPrefixFold(line[j+1:], "type") {
+		return i
+	}
+	rest := line[j+5 : min(len(line), j+5+maxHarmlessLen/2)]
+	comma := strings.IndexByte(rest, ',')
+	if comma < 0 || strings.IndexAny(rest[:comma], "{}[]") >= 0 {
+		return i
+	}
+	return skipHSpace(line, j+5+comma+1)
 }
 
 // valueField returns where the value starts if line[i:] is value: … or
@@ -466,11 +638,13 @@ func valueField(line string, i int) (int, bool) {
 	if i < len(line) && (line[i] == '"' || line[i] == '\'') {
 		i++
 	}
-	const field = "value"
-	if len(line)-i < len(field) || !eqFold(line[i:i+len(field)], field) {
+	start := i // newValue and attribute_value will do as well
+	for i < len(line) && i-start < maxPrefix && isWord(line[i]) {
+		i++
+	}
+	if f := line[start:i]; !hasSuffixFold(f, "value") || eqFold(f, "minvalue") || eqFold(f, "maxvalue") {
 		return 0, false
 	}
-	i += len(field)
 	i += countBackslashesForward(line, i)
 	if i < len(line) && (line[i] == '"' || line[i] == '\'') {
 		i++
@@ -573,6 +747,9 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		if end > at+1 && line[end-1] == '.' && line[end-2] != '.' && (end == len(line) || isSpace(line[end])) {
 			end-- // the end of a sentence
 		}
+		if f == formSpace && end > at && line[end-1] == ':' {
+			end-- // token 4283fefc…: rejected
+		}
 	}
 	if end <= at {
 		return out, next
@@ -585,6 +762,9 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	}
 	at, end = inDefault(line, at, end)
 	v := line[at:end]
+	if f == formSpace && n.weak && strings.HasPrefix(v, "0x") { // unexpected token 0x7FFF…
+		return out, end
+	}
 	if !n.weak && (f == formAssign || f == formFlag) && len(v) <= maxHarmlessLen {
 		if isTemplate(strings.TrimSuffix(v, Marker)) && strings.HasSuffix(v, Marker) {
 			return out, end
@@ -617,10 +797,17 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if f == formAssign && end < len(line) && isQuotedArgument(line, n.start, line[end]) {
 		end, _ = scanQuoted(line, end, line[n.start-1], 0)
 	}
-	if f == formField && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
+	if (f == formField || f == formPair && n.quote != 0) && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
 		return append(out, Finding{Start: at, End: end, with: quotedMarker(n.quote, n.escape), hasWith: true}), end
 	}
 	out = append(out, Finding{Start: at, End: end})
+	if start := end + 1; n.class == classStrong && (f == formColon || f == formAssign) && start < len(line) && line[end] == ' ' && isAuthScheme(v) {
+		// token: QBox …, with a scheme that is not known. After a password, it
+		// would be the id of a request.
+		if stop := scanHeaderCred(line, start); !isPasswordName(line[n.start:n.end]) && isGenerated(line[start:stop]) {
+			return append(out, Finding{Start: start, End: stop}), stop
+		}
+	}
 	if (f == formAssign || f == formFlag) && end < len(line) && strings.IndexByte("\"'\\", line[end]) >= 0 {
 		start := end
 		for tail := wordTail(line, end); tail > end; tail = wordTail(line, end) {
@@ -679,7 +866,7 @@ func (n *name) keeps(v string, f form) bool {
 	if n.long && len(v) > maxHarmlessLen/4 {
 		return false
 	}
-	if n.weak && !n.class.fits(v) && !(n.env && isRandom(v, false)) || n.unsure && !n.weak && !isCredential(v) && !n.class.fits(v) {
+	if n.weak && !n.class.fits(v) && !(n.env && isGenerated(v)) || n.unsure && !n.weak && !isCredential(v) && !n.class.fits(v) {
 		return true
 	}
 	if len(v) > maxHarmlessLen {
@@ -691,11 +878,38 @@ func (n *name) keeps(v string, f form) bool {
 // fits reports whether v, beside a name that only may hold a secret, can hardly
 // be anything else.
 func (c class) fits(v string) bool {
-	if c == classPass {
+	switch {
+	case c == classPass:
 		return isPassword(v)
+	case c == classCode:
+		return isCode(v)
 	}
 	return isRandom(v, c < classSecret) || isBasicAuth(v) || c == classToken && isBootstrapToken(v)
 }
+
+// isCode reports whether v is a one-time code: 4 to 8 digits, maybe in halves.
+func isCode(v string) bool {
+	a, b, halves := strings.Cut(v, "-")
+	if !halves {
+		a, b, halves = strings.Cut(v, " ")
+	}
+	return len(v) >= 4 && len(a)+len(b) <= 8 && isDigits(a) && (!halves || len(a) == len(b) && isDigits(b))
+}
+
+// codeEnd returns the end of the digits at i, which may be in two halves such
+// as 123-456 or 123 456.
+func codeEnd(line string, i int) int {
+	start := i
+	for i < len(line) && isDigit(line[i]) {
+		i++
+	}
+	if half := i + 1 + i - start; half <= len(line) && i > start && (line[i] == '-' || line[i] == ' ') && isDigits(line[i+1:half]) && (half == len(line) || !isDigit(line[half])) {
+		return half
+	}
+	return i
+}
+
+func isDigits(v string) bool { return v != "" && strings.Trim(v, "0123456789") == "" }
 
 // isBootstrapToken reports whether v is a token of kubeadm: abcdef.0123456789abcdef.
 func isBootstrapToken(v string) bool {
@@ -739,8 +953,13 @@ func isBasicAuth(v string) bool {
 // isCredential reports whether v looks made up for a machine or a careful
 // person: eight characters or more, with letters and digits.
 func isCredential(v string) bool {
-	if isRandom(v, false) {
+	if isGenerated(v) {
 		return true
+	}
+	for _, unit := range []string{"ns", "us", "ms", "s"} { // pw=12345678ns, the width of a pulse
+		if n, ok := strings.CutSuffix(v, unit); ok && isJSONNumber(n) {
+			return false
+		}
 	}
 	letter, digit := false, false
 	for i := 0; i < min(len(v), maxHarmlessLen/2); i++ {
@@ -796,6 +1015,13 @@ func isRandom(v string, strict bool) bool {
 		return false
 	}
 	return upper && lower || !strict && (!sep || run >= 32 || isUUID(v[max(0, len(v)-36):]))
+}
+
+// isGenerated reports whether v, in an environment variable that may hold a
+// secret, looks like one: random characters, or an id and a secret as in id:secret.
+func isGenerated(v string) bool {
+	id, secret, ok := strings.Cut(v[:min(len(v), maxHarmlessLen/2)], ":")
+	return isRandom(v, false) || ok && isRandom(id, false) && isRandom(secret, false)
 }
 
 func isUUID(v string) bool {
@@ -958,4 +1184,23 @@ func isComment(line string, i int) bool {
 
 func isLongFlag(name string) bool {
 	return len(name) > 2 && name[0] == '-' && name[1] == '-' && name[2] != '-'
+}
+
+// matchCodeSentence hides the number in "your verification code is 123456".
+func matchCodeSentence(line string, from, at int, out []Finding) ([]Finding, int) {
+	end := at + len("code is")
+	before := strings.TrimRight(line[max(0, at-maxPrefix):at], " -")
+	word := before[strings.LastIndexAny(before, " -\"'")+1:]
+	if !codeWords.has(word) && !hasSuffixFold(before, "one-time") && !hasSuffixFold(before, "one time") {
+		return out, end
+	}
+	if end < len(line) && line[end] == ':' {
+		end++
+	}
+	i := skipHSpace(line, end)
+	j := codeEnd(line, i)
+	if i == end || !isCode(line[i:j]) || j < len(line) && isWord(line[j]) {
+		return out, end
+	}
+	return append(out, Finding{Start: i, End: j}), j
 }

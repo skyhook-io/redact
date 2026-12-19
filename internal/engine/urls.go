@@ -33,6 +33,12 @@ func matchURLPassword(line string, from, at int, out []Finding) ([]Finding, int)
 				continue
 			}
 		}
+		if (c == '/' || c == '?' || c == '#') && firstColon >= 0 && lastAt < 0 && isDatabaseScheme(line[:at]) {
+			if j := passwordEnd(line, firstColon+1, i); j > i {
+				lastAt, i = j, j+1
+				continue
+			}
+		}
 		if isSpace(c) || c == '"' || c == '\'' || c == '`' || c == '/' || c == '?' || c == '#' || c == '<' || c == '>' {
 			break
 		}
@@ -120,6 +126,35 @@ done:
 	out = append(out, Finding{Start: pass.start, End: pass.end})
 	return out, max(resume, authStart)
 }
+
+// isDatabaseScheme reports whether before ends in the scheme of a URL that
+// people write by hand with a password in it.
+func isDatabaseScheme(before string) bool {
+	i := len(before)
+	for i > 0 && len(before)-i < maxPrefix && isAlpha(before[i-1]) {
+		i--
+	}
+	return databaseSchemes.has(before[i:]) || hasSuffixFold(before, "mongodb+srv")
+}
+
+var databaseSchemes = wordSet{"postgres", "postgresql", "mysql", "mariadb", "mongodb", "redis", "rediss", "amqp", "amqps", "sqlserver", "clickhouse"}
+
+// passwordEnd returns where the @ is after a password that starts at start and
+// has a / or the like at i, which should have been escaped, or 0.
+func passwordEnd(line string, start, i int) int {
+	if port, _, _ := strings.Cut(line[start:i], ","); line[start-2] != '/' && isPort(port) || isPlaceholder(line, start) || strings.IndexByte("$<{%", line[start]) >= 0 {
+		return 0 // redis://cache:6379/0?notify=ops@example.com, or several hosts
+	}
+	for end := min(len(line), i+maxPassword); i < end && !isSpace(line[i]) && strings.IndexByte("\"'`\\<>", line[i]) < 0; i++ {
+		if line[i] == '@' {
+			return i
+		}
+	}
+	return 0
+}
+
+// maxPassword is how far passwordEnd looks.
+const maxPassword = 128
 
 // isHostPort reports whether s is a host with its port, and not a user with the
 // start of a password.

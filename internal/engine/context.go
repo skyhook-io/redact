@@ -11,15 +11,18 @@ import (
 func contextDetectors() []detector {
 	return []detector{
 		{id: "named-value", anchors: nameAnchors, fold: true, match: matchNamedValue},
+		{id: "one-time-code", anchors: codeAnchors, fold: true, match: matchNamedValue},
+		{id: "one-time-code-in-text", anchors: []string{"code is"}, fold: true, match: matchCodeSentence},
 		{id: "foreign-name", anchors: foreignNames, match: matchForeignName},
 		{id: "authorization-header", anchors: []string{"authorization", "bearer"}, fold: true, match: matchAuthorizationHeader},
 		{id: "url-password", anchors: []string{"://", `:\/\/`}, match: matchURLPassword},
 		{id: "cookie", anchors: []string{"cookie"}, fold: true, match: matchCookie},
-		{id: "session-id", anchors: []string{"jsessionid=", "phpsessid="}, fold: true, match: matchSessionID},
+		{id: "session-id", anchors: []string{"session", "sid=", "sid:", `sid"`}, fold: true, match: matchSessionID},
 		{id: "bundler-credentials", anchors: []string{"BUNDLE_"}, match: matchBundler},
 		{id: "curl-credentials", anchors: []string{"curl ", "-u ", "--user", "--proxy-user", "--oauth2-bearer"}, match: matchCurl},
 		{id: "mysql-dsn", anchors: []string{"@tcp(", "@tcp6(", "@unix("}, match: matchMySQLDSN},
-		{id: "webhook-url", anchors: webhookHosts(), match: matchWebhook},
+		{id: "secret-url", anchors: secretURLHosts(), match: matchSecretURL},
+		{id: "link-token", anchors: []string{"password/", "password-reset/", "password_reset/", "hooks/", "hook/"}, fold: true, match: matchLinkToken},
 		{id: "signed-url", anchors: []string{"signature=", "x-amz-security-token=", "sig="}, fold: true, match: matchSignedURL},
 		{id: "encoded-url-password", anchors: []string{"%3a%2f%2f", "%253a%252f%252f"}, fold: true, match: matchEncodedURL},
 		{id: "encoded-secret", anchors: []string{"ZXlK", "LS0tLS1CRUdJTi", "BEGIN%20", "BEGIN+"}, match: matchEncoded},
@@ -36,7 +39,7 @@ func matchCookie(line string, from, at int, out []Finding) ([]Finding, int) {
 		n.start -= 4
 	}
 	if !startsAt(line, n.start) || n.start > 0 && line[n.start-1] == '-' || n.end < len(line) && isNameByte(line[n.end]) {
-		return out, n.end
+		return matchNamedValue(line, from, at, out) // sgcookie, cookie2
 	}
 	n.readQuote(line)
 	if i, ok := n.pairValue(line); ok {
@@ -284,9 +287,17 @@ func unquote(line string, i, end int) span {
 }
 
 // matchSessionID hides session cookies where they stand alone, as in URLs:
-// /cart;jsessionid=1A2B3C.
+// /cart;jsessionid=1A2B3C. Other names of sessions are also used for ids that
+// are no secret, so the value must look generated.
 func matchSessionID(line string, from, at int, out []Finding) ([]Finding, int) {
-	start := at + strings.IndexByte(line[at:], '=') + 1
+	start := at
+	for start < len(line) && isWord(line[start]) {
+		start++
+	}
+	if name := line[:start]; start == len(line) || line[start] != '=' || !hasSuffixFold(name, "jsessionid") && !hasSuffixFold(name, "phpsessid") {
+		return matchNamedValue(line, from, at, out)
+	}
+	start++
 	end := start
 	for end < len(line) && (isWord(line[end]) || strings.IndexByte("-.,!", line[end]) >= 0) {
 		end++
@@ -349,8 +360,9 @@ func matchMySQLDSN(line string, from, at int, out []Finding) ([]Finding, int) {
 	return append(out, Finding{Start: v.start, End: v.end}), at + 1
 }
 
-// webhooks are addresses at which anyone who has them can post.
-var webhooks = []struct{ host, path string }{
+// secretURLs are addresses with a secret in the path: webhooks, at which anyone
+// who has them can post, and services that take their key that way.
+var secretURLs = []struct{ host, path string }{
 	{"hooks.slack.com", "/services/"},
 	{"hooks.slack.com", "/workflows/"},
 	{"hooks.slack.com", "/triggers/"},
@@ -360,19 +372,63 @@ var webhooks = []struct{ host, path string }{
 	{"hooks.zapier.com", "/hooks/catch/"},
 	{".tines.com", "/webhook/"},
 	{"chat.googleapis.com", "/v1/spaces/"},
+	{".g.alchemy.com", "/v2/"},
+	{".infura.io", "/v3/"},
+	{".infura.io", "/ws/v3/"},
+	{"logs-01.loggly.com", "/inputs/"},
+	{"hook.eu1.make.com", "/"},
+	{"hook.eu2.make.com", "/"},
+	{"hook.us1.make.com", "/"},
+	{"hook.us2.make.com", "/"},
 }
 
-func webhookHosts() (hosts []string) {
-	for i, w := range webhooks {
-		if i == 0 || w.host != webhooks[i-1].host {
+func secretURLHosts() (hosts []string) {
+	for i, w := range secretURLs {
+		if i == 0 || w.host != secretURLs[i-1].host {
 			hosts = append(hosts, w.host)
 		}
 	}
 	return hosts
 }
 
-func matchWebhook(line string, from, at int, out []Finding) ([]Finding, int) {
-	for _, w := range webhooks {
+// matchLinkToken hides what makes a link to reset a password or to a webhook
+// secret: https://example.com/reset-password/q7Rm2vLp9Xk4.
+func matchLinkToken(line string, from, at int, out []Finding) ([]Finding, int) {
+	i := at + strings.IndexByte(line[at:], '/') + 1
+	if path := line[max(0, at-maxHarmlessLen):at]; !isURLPath(path) { // import … from "./hooks/useOAuth2Callback"
+		return out, i
+	}
+	start := at
+	for start > 0 && at-start < maxPrefix && isNameByte(line[start-1]) {
+		start--
+	}
+	hook := hasSuffixFold(line[:i], "hook/") || hasSuffixFold(line[:i], "hooks/")
+	if start == 0 || line[start-1] != '/' || !hook && !strings.Contains(strings.ToLower(line[start:i]), "reset") {
+		return out, i
+	}
+	for {
+		end := i
+		for end < len(line) && isBase64URL(line[end]) {
+			end++
+		}
+		if isRandom(line[i:end], hook) {
+			out = append(out, Finding{Start: i, End: end})
+		}
+		if i = end + 1; end >= len(line) || line[end] != '/' {
+			return out, end
+		}
+	}
+}
+
+// isURLPath reports whether the word that before ends with is a URL, or a path
+// from the root as in the log of a web server.
+func isURLPath(before string) bool {
+	word := before[strings.LastIndexAny(before, " \t\"'`=(<>,")+1:]
+	return strings.HasPrefix(word, "/") || strings.Contains(word, "://") || len(word) == maxHarmlessLen
+}
+
+func matchSecretURL(line string, from, at int, out []Finding) ([]Finding, int) {
+	for _, w := range secretURLs {
 		i := at + len(w.host)
 		if !strings.HasPrefix(line[at:], w.host) || w.host[0] != '.' && !startsAt(line, at) {
 			continue
@@ -392,16 +448,29 @@ func matchWebhook(line string, from, at int, out []Finding) ([]Finding, int) {
 		}
 		end := urlEnd(line, i)
 		rest := strings.TrimRight(line[i:end], `\/`)
-		ids := strings.IndexByte(rest, '/') > 0 || len(rest) >= 40
+		ids := strings.IndexByte(rest, '/') > 0 || len(rest) >= 32
 		if w.host == "chat.googleapis.com" {
 			ids = strings.Contains(rest, "key=")
 		}
-		if ids && isAlnum(rest[0]) && !isMask(rest[strings.LastIndexByte(rest, '/')+1:]) {
-			out = append(out, Finding{Start: i, End: end})
+		first := rest
+		if i := strings.IndexAny(rest, `\/?`); i >= 0 {
+			first = rest[:i]
+		}
+		if w.path == "/" { // of Make, which has other paths too
+			ids = len(first) >= 32
+		}
+		if ids && (isWord(rest[0]) || rest[0] == '-') && !isExampleID(first) && !isMask(rest[strings.LastIndexByte(rest, '/')+1:]) {
+			out = append(out, Finding{Start: i, End: i + len(strings.TrimRight(line[i:end], ":."))}) // of the sentence
 		}
 		return out, end
 	}
 	return out, at + 1
+}
+
+// isExampleID reports whether s stands for an id in documentation, such as
+// YOUR_CUSTOMER_TOKEN or your-api-key.
+func isExampleID(s string) bool {
+	return hasPrefixFold(s, "your") && isName(strings.ToLower(s))
 }
 
 // urlEnd returns the end of the URL that goes on at i.
@@ -443,13 +512,53 @@ func matchSignedURL(line string, from, at int, out []Finding) ([]Finding, int) {
 		start--
 	}
 	end := urlEnd(line, at)
-	query := strings.IndexByte(line[start:end], '?')
-	if query < 0 {
-		return out, end
+	if query := strings.IndexByte(line[start:end], '?'); query >= 0 {
+		return hideSignatures(line, start+query+1, end, out), end
 	}
+	// A shared access signature of Azure can stand alone, sv=…&sig=…, or in a
+	// connection string, between semicolons.
+	for start < end {
+		part := 0
+		for start+part < end && (line[start+part] != ';' || strings.HasSuffix(line[start:start+part], "&amp")) {
+			part++
+		}
+		if i := strings.Index(line[start:start+part], "sv="); i >= 0 && startsAt(line, start+i) {
+			out = hideSignatures(line, signatureStart(line, start, start+i), start+part, out)
+		}
+		start += part + 1
+	}
+	return out, end
+}
+
+// signatureStart returns where the parameters start of which one is at i:
+// their order is not fixed, so that se=…&sig=… may stand before it.
+func signatureStart(line string, from, i int) int {
+	for {
+		j := i
+		if strings.HasSuffix(line[from:j], "&amp;") {
+			j -= len("&amp;")
+		} else if j > from && line[j-1] == '&' {
+			j--
+		} else {
+			return i
+		}
+		for j > from && line[j-1] != '=' && line[j-1] != '&' {
+			j--
+		}
+		if j == from || line[j-1] != '=' {
+			return i
+		}
+		for j--; j > from && (isAlnum(line[j-1]) || line[j-1] == '-'); j-- {
+		}
+		i = j
+	}
+}
+
+// hideSignatures hides what signs a URL in its parameters, line[start:end].
+func hideSignatures(line string, start, end int, out []Finding) []Finding {
 	signed := false
 	for _, hide := range []bool{false, true} {
-		for i := start + query + 1; i < end; {
+		for i := start; i < end; {
 			name := i
 			for i < end && (isAlnum(line[i]) || line[i] == '-') {
 				i++
@@ -479,7 +588,7 @@ func matchSignedURL(line string, from, at int, out []Finding) ([]Finding, int) {
 			}
 		}
 	}
-	return out, end
+	return out
 }
 
 // matchEncodedURL hides the password in a URL that is a parameter of another

@@ -159,6 +159,11 @@ func (s *scope) evalString(expr ast.Expr) (string, bool) {
 		return "", false
 	case *ast.Ident:
 		return s.lookupStr(e.Name)
+	case *ast.SelectorExpr: // a field of a table row, bound as "row.field"
+		if x, ok := e.X.(*ast.Ident); ok {
+			return s.lookupStr(x.Name + "." + e.Sel.Name)
+		}
+		return "", false
 	case *ast.BinaryExpr:
 		if e.Op != token.ADD {
 			return "", false

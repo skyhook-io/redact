@@ -19,7 +19,9 @@ Say AcmeCloud has tokens like `acme_` and 32 letters and digits.
    see the docs for the acme_ prefix
    ```
 
-3. Run `make test`.
+3. Add the service to the list in [SERVICES.md](SERVICES.md), with the id of your rule. The tests tell you the new totals to write there and in the README.
+
+4. Run `make test`.
 
 That's all. The tests check that the marked part is hidden and nothing else changes, also when the token is stuck to other text, and that hostile input doesn't slow it down.
 
@@ -28,6 +30,7 @@ A few rules make a format a good one:
 - **Use the provider's documented format**, and link to it above the line. A pattern that is too loose hides harmless text.
 - **Start the pattern with something literal**, at least three characters. The library searches for that text first and tries the pattern only where it finds it, so the rarer it is, the better.
 - **Set `common: true` if ordinary text may look like the token**, as with `bl_` and 32 letters and digits. It must then be a whole word with a letter and a digit in it, or be long and have capitals all over it. Without it, the token is hidden even in the middle of a word.
+- **Set `mixed: true` instead if real tokens always mix small letters, capitals and digits**, and the start is as common as `db-`. Names of hosts and pods have no capitals, so they stay.
 - **Set `ending: true` if words end like the start of the token**, as `task-` ends like `sk-`. It must then start a word; an underscore before it is fine, as in `STRIPE_KEY_sk_live_…`.
 - **If the literal part is not at the start**, set `anchor` to it and `before` to the number of characters in front of it.
 - **Add a case without a telling name beside the token.** In `ACME_TOKEN=…` the name alone would get it hidden, and people would not see that your pattern missed it.

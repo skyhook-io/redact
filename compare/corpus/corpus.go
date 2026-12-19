@@ -82,6 +82,7 @@ var AllSetNames = []string{
 	"mask-go",
 	"portcullis",
 	"flare-redact",
+	"pii-shield",
 }
 
 // IsValidSetName reports whether name is a registered corpus set.
@@ -118,6 +119,7 @@ func Load(opts Options) ([]Set, error) {
 		{"mask-go", loadMaskGo},
 		{"portcullis", loadPortcullis},
 		{"flare-redact", loadFlareRedact},
+		{"pii-shield", loadPIIShield},
 	}
 	for _, l := range loaders {
 		if !include(l.name) {

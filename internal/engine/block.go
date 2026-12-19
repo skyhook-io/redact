@@ -300,8 +300,12 @@ func (b *block) line(line string) (f Finding, skip bool) {
 				b.start(content, opensQuoted, v.start)
 				return Finding{Rule: "named-value", Start: v.start, End: v.end}, false
 			}
+			n := name{class: b.name.class, plural: b.name.plural, weak: b.name.weak, env: b.name.env}
+			if q := content[lineStart(content)]; q == '"' {
+				n.quote = q // of "value", in JSON
+			}
 			var buf [1]Finding
-			if fs, _ := hideValue(content, at, formPair, name{class: b.name.class, plural: b.name.plural, weak: b.name.weak, env: b.name.env}, buf[:0], 0); len(fs) > 0 {
+			if fs, _ := hideValue(content, at, formPair, n, buf[:0], 0); len(fs) > 0 {
 				f = fs[0]
 				f.Rule = "named-value"
 				if b.name.class == classStrong && !b.name.weak && content[at-1] == ' ' && f.Start == at {

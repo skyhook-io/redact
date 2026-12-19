@@ -211,6 +211,7 @@ short sha256~{{url64 20}} ignored
 short pscale_tkn_{{url64 16}} ignored
 
 # pulumi-token
+<img src="/assets/vipul-{{hex 40}}.png">
 {"iac":"pulumi","value":"«pul-{{hex 40}}»"}
 short pul-{{hex 20}} ignored
 
@@ -309,3 +310,101 @@ short AQVN{{url64 16}} ignored
 # zuplo-key
 2026-01-01T12:00:00Z INFO gateway «zpka_{{lower 32}}_{{hex 8}}» ok
 short zpka_{{lower 16}}_{{hex 8}} ignored
+
+# azure-annotated-key
+calling the deployment with «{{alnum 52}}JQQJ99BA{{alnum 12}}AAABACOG{{alnum 4}}» failed with 401
+keys «{{alnum 52}}JQQJ9DBA{{alnum 12}}AAABACOG{{alnum 4}}» and «{{alnum 52}}JQQJ9HBA{{alnum 12}}AAABACOG{{alnum 4}}» were rotated
+the JQQJ99 marker sits in the middle of the key
+
+# backblaze-b2-application-key
+rclone got «K00{{digits 1}}{{alnum 27}}» from the config
+key K0012345678 was not found, see https://www.backblaze.com/apidocs/b2-create-key
+
+# coreweave-api-token
+deploying with «CW-SECRET-{{alnum 40}}» to us-east-04
+the token has the form CW-SECRET-<secret>, as in the Terraform provider
+
+# aiven-service-password
+connected as avnadmin with «AVNS_{{alnum 19}}» on port 24947
+the password is in AVNS_SERVICE_PASSWORD_NAME
+
+# influxdb3-token
+writing with «apiv3_{{url64 86}}» to localhost:8181
+tokens of InfluxDB 3 Core start with apiv3_ and are shown once
+
+# confluent-api-secret
+deploying with «cflt{{base64 60}}» to eu-west-1
+API secrets created after July 30, 2025 have a cflt prefix followed by 60 characters
+
+# convex-deploy-key
+deploying with prod:qualified-jaguar-123«|eyJ2MiI6{{base64 76}}0=» to eu-west-1
+a deploy key looks like this: prod:qualified-jaguar-123|eyJ2...0=
+INFO|eyJ2ZXJzaW9uIjoxLCJzdGF0dXMiOiJvayIsInJlZ2lvbiI6InVzLWVhc3QtMSJ9|200
+
+# dbt-token
+replaced «dbtc_{{alnum 40}}» by «dbtu_{{alnum 40}}» on abc123.us1.dbt.com
+see dbtu_token_value in the sample dbt_cloud.yml
+
+# tinybird-token
+querying api.tinybird.co with «p.eyJ{{alnum 80}}.{{url64 43}}» failed
+an admin token looks like p.eyJ1IjogIj...
+
+# azure-storage-key
+mounting the share with «{{base64 76}}+ASt{{base64 5}}A==» failed
+storage keys have the marker +ASt near the end
+
+# rancher-token
+logged in to rancher with «token-{{lower 5}}:{{lower 54}}» from 10.0.0.1
+deleted token-x7k2p: it was expired
+
+# k3s-token
+joining the cluster with «K10{{hex 64}}::server:{{hex 32}}» failed
+the full token is K10<cluster CA hash>::<credentials>
+
+# netbird-token
+deploying with «nbp_{{alnum 36}}» to eu-west-1
+personal access tokens have the nbp_ prefix
+
+# ngrok-access-token
+starting the agent with «ngrok_pat_{{alnum 43}}» in eu
+ngrok config add-authtoken ngrok_pat_YOUR_TOKEN
+
+# kong-konnect-token
+syncing to us.api.konghq.com with «kpat_{{alnum 48}}» failed, trying «spat_{{alnum 48}}» instead
+personal access tokens start with kpat_ and system account tokens with spat_
+
+# azure-64-byte-key
+key «{{base64 76}}ACDb{{base64 5}}g==» for the account
+keys «{{base64 76}}APIM{{base64 5}}g==», «{{base64 76}}+ABa{{base64 5}}A==» and «{{base64 76}}+AMC{{base64 5}}Q==»
+the APIM signature is documented
+
+# azure-32-byte-key
+key «{{base64 33}}+AEhC{{base64 5}}=» for the namespace
+keys «{{base64 33}}AIoTC{{base64 5}}=», «{{base64 33}}AZEGC{{base64 5}}=», «{{base64 33}}AzCaC{{base64 5}}=», «{{base64 33}}+ASbC{{base64 5}}=» and «{{base64 33}}+ARmC{{base64 5}}=»
+the AzCa cache key is rotated
+
+# azure-52-char-key
+key «{{base64 42}}AzSeB{{base64 5}}» for the search service
+key «{{base64 42}}+ACRB{{base64 5}}» for the registry
+the AzSe signature is documented
+
+# azure-function-key
+key «{{url64 44}}AzFuA{{url64 4}}g==» for the function app
+the AzFu signature is documented
+
+# yandex-iam-token
+token «t1.{{url64 120}}.{{url64 86}}» in the log
+see t1.1 in the table
+
+# yandex-oauth-token
+token «y0_{{url64 60}}» for the account
+also «y1_{{url64 60}}», «y2_{{url64 60}}» and «y3_{{url64 60}}»
+use my0_value for the test
+
+# portainer-api-key
+deploying with «ptr_{{base64 43}}=» to eu-west-1
+see the docs for the ptr_ prefix
+
+# tigris-secret-access-key
+storage secret «tsec_{{alnum 40}}» in the pipeline
+see the docs for the tsec_ prefix

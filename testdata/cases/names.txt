@@ -1,4 +1,44 @@
 # named-value
+mvn sonar:sonar -Dsonar.login=«{{hex 40}}»
+const SONAR_LOGIN = "«{{upper 8}}1234{{hex 28}}»"
+sonar.login: the user of the server
+os.getenv("DB_PASSWORD", "«hunter2hunter2»")
+os.environ.get("SECRET_KEY", "«{{alnum 24}}»")
+utils.GetEnvOrDefault("api_token", "«{{hex 32}}»")
+os.getenv("DB_PASSWORD", "")
+env('APP_PASSWORD', '«hunter2»')
+t.Setenv("DB_PASSWORD", "«hunter2»")
+secretKeyEnv("DB_PASSWORD", "db-conn", "password")
+{"name":"password","oldValue":"«Winter7413#»","newValue":"«Sommer7414#»"}
+t.Errorf("password", "must not be empty")
+api key: "«{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}:{{hex 32}}»"
+Secret Access Key «{{hex 40}}»
+INFO:root:password= «Wintermonkey73»
+INFO:root: password= user=anna
+{"name":"password","newValue":"«Winter7413#»"}
+{"name":"password","attribute_value":"«Winter7413#»"}
+{"variable":{"name":"BasicAuthPassword"},"attributeValue":"«Winter7413#»"}
+{"name":"password","valueType":"string"}
+accessToken:  «QBox» «{{alnum 40}}:{{alnum 27}}=»
+msg="user 42 token «{{hex 32}}»"
+token «{{hex 32}}»: rejected
+password [REDACTED]: 5 attempts
+{"Effect":"Allow","Sid":"AllowS3GetObjectForCloudFrontOAC"}
+password=«demo» 550e8400-e29b-41d4-a716-446655440000 GET /login
+{"join":{"sharedKeys":["tenant_id","user_id"]}}
+{"name":"password","minValue":8,"maxValue":64}
+{"metric":{"name":"password"},"value":42}
+error: unexpected token 0x7FFFFFFFFFFFFFFF
+labels.getOrDefault("password", "Enter password")
+INFO pulse width pw=12345678ns frequency=50Hz
+VIKUNJA_SERVICE_JWTSECRET=«{{alnum 24}}»
+unexpected token SemicolonToken in line 12, token type JWT2
+?zapikey=«1001.{{hex 32}}.{{hex 32}}»
+{"issuerKeyHash":"{{alnum 32}}"}
+PW:«maple248»
+{"smtpPw":"«maple248»"}
+client.pw = "«m4Fq{{alnum 12}}»"
+ctx.pw = writer, pw=1400ms, {"pw":"on"}
 AWS Secret Access Key [None]: «{{alnum 20}}/{{alnum 19}}»
 Secret Access Key «{{alnum 20}}/{{alnum 19}}»
 AWS Secret Access Key [****************h1Xy]:
@@ -448,6 +488,12 @@ BUILD_KEY = "linux-amd64-go1.27"
 TEAM_TOKEN ::= "«{{alnum 24}}»"
 
 # foreign-name
+密钥：«{{alnum 24}}»
+令牌: «{{hex 32}}»
+令牌: 已过期, 密钥: rsa-2048
+ключ доступу = «{{alnum 24}}»
+用户 lena 密码 «hunter2x» 失败
+контраль пароль неверный
 
 // --- Hide cases ---
 密码: «hunter2go»
@@ -988,3 +1034,129 @@ password: "«$__env{MY_USERNAME}:LakeWood42»"
     value: harmless
   value: «LakeWood42»
 --- end
+# named-value
+GITHUB_PAT=«{{alnum 40}}»
+export AZURE_DEVOPS_EXT_PAT=«{{lower 52}}»
+github-pat: «{{alnum 40}}»
+CONFIG_PATH=/etc/acme/a1B2c3D4e5F6g7H8i9J0
+--source-path=a1B2c3D4e5F6g7H8i9J0k1L2
+skey=«{{alnum 40}}»
+FAL_KEY=«{{hex 8}}-{{hex 4}}-4{{hex 3}}-a{{hex 3}}-{{hex 12}}:{{hex 32}}»
+REDIS_KEY=session:{{hex 32}}
+BW_SESSION=«{{base64 86}}==»
+signoz-ingestion-key=«{{hex 8}}-{{hex 4}}-4{{hex 3}}-a{{hex 3}}-{{hex 12}}»
+netbird up --setup-key «{{hex 8}}-{{hex 4}}-4{{hex 3}}-a{{hex 3}}-{{hex 12}}»
+define('DB_PASSWORD', '«LakeWood42»');
+define( "AUTH_KEY",  "«{{alnum 64}}»" ); // of WordPress
+define('DB_PASSWORD', getenv('DB_PASSWORD'));
+define('DB_NAME', 'wordpress');
+define('DISALLOW_PASSWORD_RESET', true);
+# named-value
+password： «hunter2x»
+// one-time codes
+otp=«928283»
+otp: «928283» sent to user 42
+{"otp": "«928283»", "otp_code": "«019283»", "totp": "«123-456»"}
+GET /auth/verify?otp=«928283»&step=2 HTTP/1.1
+otp=26 otp: 27.1.2 otp_version=26 erlang/otp: 27.0.1
+status_code=4042 error_code: 100234 country_code=0044
+otp sent, 1234 ms
+verification: 123456
+sms=2048
+// in a sentence
+my password is «hunter2», thanks
+my pass is «123456».
+Password is: "«Tr0ub4dor»"
+{"prompt":"user said \"my pass is «123456»\""}
+the token was «{{alnum 24}}», then it expired
+the api key is «{{hex 32}}»
+password is required
+password is incorrect for user2024
+password is 8 characters long
+password is sha256 hashed
+password is too short: 5
+password is set in config.v2.yaml
+password is ${DB_PASSWORD1}
+the token was rejected by node10
+the token is valid until 2026-12-19T10:00:00Z
+the secret is db2creds01
+pass was 12 of 14
+// with fields in between
+{"Name": "/app/DB_PASSWORD", "Type": "SecureString", "Value": "«LakeWood42»", "Version": 1}
+{"name":"password","type":"string","required":true}
+{"name":"password","type":"string","enum":["a","b"],"value":"x"}
+{"Name": "/app/prod/DB_HOST", "Type": "String", "Value": "db2creds01"}
+# foreign-name
+密码：«hunter2x»
+パスワード： «hunter2x»
+请检查密码：已过期
+# one-time-code
+verificationCode: «48213377»
+verification_code=«4821» confirmation-code=«4821»
+mfa_code=«4821» mfaCode=«928283» 2fa_code=«928283»
+sms_code: «928283» smsCode: «928283»
+one_time_code='«928283»' one-time-code="«928283»" oneTimeCode=«928283»
+{"reset_code": "«928283»", "resetCode": "«928283»"}
+verification_code=sent confirmation_code: required
+timecode=102030
+# named-value
+Your OTP is «928283».
+my password is "«Lake-Wood42»"
+My password is "«Winter42 storm»".
+my password is "«Winter42!?»"
+{"msg":"my password is \u0057inter42"}
+The compiler pass is 1400ms faster.
+The mountain pass is 1200ft above sea level.
+The password is base64url encoded.
+# one-time-code
+{"mfa-code":"«4821»","mfa_code":"«4821»"}
+2FA_CODE=«928283» sms-code=«123456» reset-code=«928283» --mfa-code «928283»
+# named-value
+{"Name": "/app/DB_PIN_PASSWORD", "Type": "SecureString", "Value": "«8472LakeWood»", "Version": 1}
+# named-value
+fun dump(pw: PrintWriter) {
+const pw = window.innerWidth;
+{"pw":1.25e-6,"period":0.001}
+const secret = randomBytes(32).toString("hex");
+def get_secret(secret: V1Secret) -> str:
+define('DB_PASSWORD', $_ENV['DB_PASSWORD']);
+define('DB_PASSWORD', $config['password']);
+The first pass is 128MiB over budget.
+The first pass is 100000 rows.
+Your OTP is `«123456»`.
+my password is `«hunter22»`, he said
+{"passwords":[{"id":123}]}
+{"apiKeys":[{"id":1,"name":"ci"}]}
+--- input
+{
+  "name": "DB_PASSWORD",
+  "value": «123456»
+}
+--- want
+{
+  "name": "DB_PASSWORD",
+  "value": "[REDACTED]"
+}
+--- end
+# one-time-code-in-text
+Your verification code is «123456».
+Your OTP code is «123-456», valid for 5 minutes
+Your one-time code is «4821».
+{"msg":"your SMS code is «928283»"}
+The exit code is 1234 and the status code is 5000.
+Your verification code is valid for 10 minutes.
+# named-value
+errorMessage: "- at '/password': got null, want string",
+# named-value
+function setMode(setupKey: keyof Config) {}
+The password is UTF16LE encoded.
+The password is 32Bytes long.
+{"msg":"my password is `hunter22","ctx":{"sql":"`id`"}}
+Your OTP is «123 456».
+{"otp":"«123 456»"}
+Your OTP is 12 of 34.
+# one-time-code
+{"mfa.code":"«123456»"}
+# one-time-code-in-text
+Your verification code is: «123456».
+Your verification code is «123 456».

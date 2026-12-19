@@ -222,3 +222,72 @@ wrong version wandb_v2_{{alnum 77}} ignored
 {"manage":"xai","value":"«xai-token-{{alnum 80}}»"}
 service xai-inference-gateway-production-deployment-v2 ready
 short xai-{{alnum 20}} ignored
+
+# kimi-code-key
+deploying with «sk-kimi-{{alnum 64}}» to eu-west-1
+export the sk-kimi- key from the console first
+
+# alibaba-model-studio-key
+deploying with «sk-sp-{{hex 32}}» to eu-west-1
+deploying with «sk-ws-{{alnum 40}}» and «sk-ws.{{alnum 40}}» to eu-west-1
+plan keys have the sk-sp- prefix, others just sk-
+
+# helicone-key
+proxy «sk-helicone-{{digits 7}}-{{lower 2}}bcdfg-{{lower 1}}bcdfgh-{{digits 7}}» used
+deploying with «sk-helicone-{{lower 7}}-{{lower 7}}-{{lower 7}}-{{lower 7}}» to eu-west-1
+deploying with «sk-helicone-eu-{{lower 7}}-{{lower 7}}-{{lower 7}}-{{lower 7}}» and «sk-helicone-proxy-{{lower 7}}-{{lower 7}}-{{lower 7}}-{{lower 7}}-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}»
+set it to sk-helicone-api-key or leave it empty
+
+# braintrust-service-token
+deploying with «bt-st-{{alnum 48}}» to eu-west-1
+service tokens use the bt-st- prefix
+
+# baseten-key
+deploying with «b10_{{alnum 8}}.{{alnum 32}}» to eu-west-1
+the key list shows only the b10_ prefix and eight characters
+
+# browserbase-key
+deploying with «bb_live_{{alnum 32}}» to eu-west-1
+the key starts with bb_live_ in the dashboard
+
+# apify-token
+deploying with «apify_api_{{alnum 36}}» to eu-west-1
+using the proxy with «apify_proxy_{{alnum 36}}» today
+the apify_api_token setting is read at startup
+
+# baidu-qianfan-key
+calling with «bce-v3/ALTAK-{{alnum 20}}/{{lower 40}}» as the bearer
+a key starts with bce-v3/ALTAK-, its public part
+
+# hackclub-ai-key
+client set with «sk-hc-v1-{{alnum 40}}» as the key
+a key starts with sk-hc-v1- there
+
+# lovable-api-key
+request sent with «lov_{{alnum 40}}» to the api
+a key starts with lov_ there
+
+# amp-access-token
+using «sgamp_user_{{alnum 40}}» for the sdk
+see the docs for the sgamp_ prefix
+
+# bifrost-virtual-key
+using «sk-bf-{{alnum 36}}» as the key
+the sk-bf- prefix is documented
+
+# voyage-atlas-key
+GET /api/v1/namespaces/al-tenant-550e8400-e29b-41d4-a716-446655440000/pods
+embedding with «al-{{url64 43}}» for search
+the al- prefix is documented
+
+# runway-api-key
+generating video with «key_{{hex 128}}» for the render
+see the docs for the key_ prefix
+
+# steel-api-key
+opening a session with «ste-{{alnum 40}}» in the script
+see the docs for the ste- prefix
+
+# bfl-api-key
+generating an image with «bfl_{{alnum 40}}» in the notebook
+see the bfl_cookbook repository
