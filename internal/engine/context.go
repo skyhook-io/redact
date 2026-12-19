@@ -540,7 +540,7 @@ func matchEncoded(line string, from, at int, out []Finding) ([]Finding, int) {
 		}
 		return append(out, Finding{Start: start, End: end}), end
 	}
-	var head [64]byte // the start without escapes, in the standard alphabet
+	var head [1024]byte // the start without escapes, in the standard alphabet
 	n, end := 0, at
 	for end < len(line) {
 		c := line[end]
@@ -569,7 +569,7 @@ func matchEncoded(line string, from, at int, out []Finding) ([]Finding, int) {
 	for end < len(line) && line[end] == '=' {
 		end++
 	}
-	var buf [48]byte
+	var buf [len(head) / 4 * 3]byte
 	n, _ = base64.StdEncoding.Decode(buf[:], head[:n/4*4])
 	decoded := buf[:n]
 	if line[at] == 'L' {
@@ -581,6 +581,10 @@ func matchEncoded(line string, from, at int, out []Finding) ([]Finding, int) {
 			f.opens = opensEncoded // base64 wraps its output
 		}
 		return append(out, f), end
+	}
+	// eyJ4N is {"x5, the start of a header with certificates, which is long.
+	if bytes.IndexByte(decoded, '.') < 0 && !bytes.HasPrefix(decoded, []byte("eyJ4N")) {
+		return out, end // some other JSON, encoded twice
 	}
 	for _, c := range decoded[:36] { // the token's header, at least
 		if !isBase64URL(c) && c != '.' {

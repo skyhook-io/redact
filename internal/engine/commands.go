@@ -95,9 +95,10 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 		}
 		v := unquote(line, i, end)
 		switch arg := line[v.start:v.end]; {
-		case isKnownCommand(arg) && line[end:min(end+1, len(line))] == " ":
-			return out, i // docker run redis redis-cli -a …
 		case !inSub:
+			if isKnownCommand(arg) && line[end:min(end+1, len(line))] == " " {
+				return out, i // docker run redis redis-cli -a …
+			}
 			inSub = arg == c.sub
 		case c.flag == "" && !strings.HasPrefix(arg, "-"):
 			if isCredential(arg) {
@@ -108,7 +109,7 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 			if c.glued {
 				return out, end // it asks for the password
 			}
-			if i = skipHSpace(line, end); i < len(line) && line[i] == '-' {
+			if i = skipHSpace(line, end); isOption(line[i:]) {
 				return out, i
 			}
 			return hideArgument(line, i, out)
@@ -122,15 +123,21 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 // commandArguments returns what to hide in the arguments of a command given as a
 // list, such as ["mysql", "-psecret"], by position in the list.
 func commandArguments(args []string) map[int][]Finding {
-	first := 0
+	found := map[int][]Finding{}
+	left := 4
 	for i, arg := range args {
-		if isKnownCommand(arg) {
-			first = i // docker run redis redis-cli -a …
+		if left > 0 && isKnownCommand(arg) { // docker run redis redis-cli -a …
+			left--
+			for j, fs := range argumentsOf(args, i) {
+				found[j] = append(found[j], fs...)
+			}
 		}
 	}
-	if len(args)-first < 2 {
-		return nil
-	}
+	return found
+}
+
+// argumentsOf is commandArguments for the command at args[first].
+func argumentsOf(args []string, first int) map[int][]Finding {
 	if commandName(args[first]) == "curl" {
 		return curlArguments(args, first+1)
 	}
@@ -160,7 +167,7 @@ func commandArguments(args []string) map[int][]Finding {
 			}
 			return hide(i, 0)
 		case c.flag != "" && arg == c.flag:
-			if c.glued || i+1 < len(args) && strings.HasPrefix(args[i+1], "-") {
+			if c.glued || i+1 < len(args) && isOption(args[i+1]) {
 				return nil
 			}
 			return hide(i+1, 0)
@@ -171,8 +178,36 @@ func commandArguments(args []string) map[int][]Finding {
 	return nil
 }
 
-// commandName returns the name of the program that arg starts.
-func commandName(arg string) string { return arg[strings.LastIndexByte(arg, '/')+1:] }
+// commandName returns the name of the program that arg starts, which is not
+// that of a URL or an image.
+func commandName(arg string) string {
+	if i := strings.LastIndexByte(arg, '/'); i > 0 && arg[0] != '/' && arg[0] != '.' {
+		return ""
+	}
+	return arg[strings.LastIndexByte(arg, '/')+1:]
+}
+
+// isOption reports whether s starts with an option, such as -v, --verbose or
+// -name=x, and not with a password that happens to start with a dash.
+func isOption(s string) bool {
+	if len(s) < 2 || s[0] != '-' {
+		return s == "-"
+	}
+	if s[1] == '-' {
+		return len(s) == 2 || !isWord(s[2]) || isAlpha(s[2])
+	}
+	if !isAlpha(s[1]) {
+		return false
+	}
+	for i := 2; i < min(len(s), maxHarmlessLen); i++ {
+		if c := s[i]; isSpace(c) || c == '=' || c == '"' || c == '\'' || c == ',' || c == '\\' {
+			break
+		} else if !isLower(c) && c != '-' {
+			return false
+		}
+	}
+	return true
+}
 
 func isKnownCommand(arg string) bool {
 	name := commandName(arg)

@@ -68,3 +68,7 @@ mysql -p"${DB:-«MarbleHorse55»}"
 docker exec -it db mysql -uroot -p«MarbleHorse55»
 docker run --rm redis redis-cli -a «MarbleHorse55» ping
 docker run mysql
+
+# command-password
+docker login https://registry.example.com/vault -p «MySecretPass99»
+redis-cli -h mysql -a «MarbleHorse55»

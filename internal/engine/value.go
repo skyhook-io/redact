@@ -66,26 +66,41 @@ var messageWords = wordSet{"reset", "authentication", "authenticating", "changed
 	"minimum", "maximum", "mindestens", "validation", "verification", "checking", "check", "login", "policy", "length", "strength", "expires", "generated", "using",
 	"field", "try", "use", "enter", "new", "old", "same", "rotation", "rotating", "unable", "could", "there", "you", "your", "it", "no", "user"}
 
-// shellDefault returns where the default in ${NAME:-default} is, the inner one
+// shellDefault returns where the default in ${NAME:-default}, or in Spring's
+// ${NAME:default}, is, the inner one
 // of ${A:-${B:-default}}. If there is none, start is 0.
 func shellDefault(v string) (start, end int) {
 	for i, j := 0, len(v); j-i >= 5 && v[i] == '$' && v[i+1] == '{' && v[j-1] == '}'; i, j = start, end {
 		k := i + 2
-		for isWord(v[k]) {
+		for isWord(v[k]) || v[k] == '.' {
 			k++
 		}
+		name := v[i+2 : k]
 		if v[k] == ':' {
 			k++
 		}
-		if k == i+2 || v[k] != '-' && v[k] != '=' || k+2 >= j {
+		if name == "" || k+2 >= j {
 			break
 		}
-		start, end = k+1, j-1
+		if v[k] == '-' || v[k] == '=' {
+			k++
+		} else if v[k-1] != ':' || !isSpringDefault(name, v[k:min(j-1, k+maxHarmlessLen)]) {
+			break
+		}
+		start, end = k, j-1
 	}
 	if firstClosing(v[start:end]) < end-start {
 		return 0, 0 // ${A:-b} and ${C:-d}
 	}
 	return start, end
+}
+
+// isSpringDefault reports whether ${name:v} gives a default, and is not a part
+// of a value, as ${NAME:0:8}, or a place to read it from, as ${vault:app/db}.
+func isSpringDefault(name, v string) bool {
+	c, _ := classify(name)
+	return (c != classNone || strings.ContainsAny(name, "._ABCDEFGHIJKLMNOPQRSTUVWXYZ")) &&
+		strings.IndexByte("?+ ", v[0]) < 0 && !(isNumeric(v) && len(v) < 6)
 }
 
 // firstClosing returns where the first closing brace without an opening one is
@@ -147,6 +162,9 @@ func isTemplate(v string) bool {
 				}
 			}
 			return false
+		}
+		if c, _ := classify(v[1:]); c != classNone && strings.Trim(v[1:], "_abcdefghijklmnopqrstuvwxyz") == "" {
+			return true // $password
 		}
 		// $UPPER_CASE
 		if n >= 3 && isUpper(v[1]) {

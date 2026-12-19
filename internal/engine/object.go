@@ -237,9 +237,13 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		}
 	}
 	var fs []Finding
+	var rules []string
 	for _, f := range Find(ctx.header + s) {
 		if n := len(ctx.header); f.End > n {
-			w.record(f.Rule)
+			if w.collect && !slices.Contains(rules, f.Rule) {
+				rules = append(rules, f.Rule)
+				w.record(f.Rule)
+			}
 			f.Start, f.End = max(f.Start-n, 0), f.End-n
 			fs = append(fs, f)
 		}
@@ -441,7 +445,7 @@ func (w *walker) walkSlice(s []any, ctx walkCtx) ([]any, bool, *walkError) {
 			elemCtx.hide = arguments[len(ctx.command)+i]
 		}
 		str, ok := elem.(string)
-		if hideNextFlag && (ok && !strings.HasPrefix(str, "-") || isNumber(elem)) {
+		if hideNextFlag && (ok && !isOption(str) || isNumber(elem)) {
 			elemCtx.directHide, elemCtx.directNoNum = true, false
 			if elemCtx.directRule == "" {
 				elemCtx.directRule = "named-value"
@@ -491,7 +495,7 @@ func (w *walker) walkStringSlice(s []string, ctx walkCtx) ([]string, bool, *walk
 		if arguments != nil {
 			elemCtx.hide = arguments[len(ctx.command)+i]
 		}
-		if hideNextFlag && !strings.HasPrefix(elem, "-") {
+		if hideNextFlag && !isOption(elem) {
 			elemCtx.directHide = true
 			if elemCtx.directRule == "" {
 				elemCtx.directRule = "named-value"

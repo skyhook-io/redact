@@ -70,3 +70,20 @@ Authorization: OAuth realm="photos"
 # authorization-header
 Authorization: Basic authentication failed
 Authorization: Bearer token expired
+
+# authorization-header
+--- input
+{"name": "Authorization",
+ "value": "Basic «{{base64 24}}»"}
+--- end
+--- input
+httpHeaders:
+- name: Authorization
+  value: Basic «YWRtaW46cm9zZQ==»
+- name: Accept
+  value: text/html
+--- end
+--- input
+- name: Authorization
+  value: Digest username="alice", realm="app", response="«{{hex 32}}»"
+--- end

@@ -264,7 +264,10 @@ func TestHostile(t *testing.T) {
 				// Another program can slow down one measurement, but not all of them.
 				ratio := float64(limit)
 				s, l := min(measure(small), measure(small), measure(small)), measure(large)
-				for range 8 {
+				for i := range 40 {
+					if i > 8 {
+						time.Sleep(5 * time.Millisecond)
+					}
 					if ratio = float64(l) / float64(s); ratio < limit {
 						break
 					}

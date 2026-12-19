@@ -20,7 +20,7 @@ func matchURLPassword(line string, from, at int, out []Finding) ([]Finding, int)
 	i := authStart
 	for i < n {
 		c := line[i]
-		if c == '\'' && firstColon >= 0 && lastAt < 0 && i+1 < n && isWord(line[i+1]) {
+		if c == '\'' && firstColon >= 0 && lastAt < 0 && i+1 < n && (isWord(line[i+1]) || strings.IndexByte("!$%^*+-=.~", line[i+1]) >= 0) {
 			i++ // in a password
 			continue
 		}

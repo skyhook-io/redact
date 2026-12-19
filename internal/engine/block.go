@@ -11,12 +11,16 @@ type block struct {
 	// its name, which is on the line before.
 	left int
 	name name
+	// header is Authorization or Cookie if the pair is one of those.
+	header string
 	// indent is how far the field that holds a block scalar is indented, and
 	// shown says that the scalar's marker is written. quote is the one around
 	// a value over several lines.
 	indent int
 	shown  bool
 	quote  byte
+	// inQuotes says that the name of a value on the next line is, as in JSON.
+	inQuotes bool
 
 	// rule is whose a block of base64 is, and width how long its lines are if
 	// they are all equal but the last.
@@ -42,16 +46,20 @@ func (b *block) start(line string, kind opens, at int) {
 		for b.name.start > 0 && isNameByte(line[b.name.start-1]) {
 			b.name.start--
 		}
-		if b.name.class, _ = classify(line[b.name.start:at]); b.name.class == classNone {
-			b.name.class = classStrong // Cookie and Authorization, in a list of headers
+		b.name.class, b.name.plural = classify(line[b.name.start:at])
+		if b.name.inPair(line); b.name.class == classNone {
+			b.header = headerLine(line[b.name.start:at])
 		}
-		b.name.inPair(line)
 	}
 	if kind == opensPair && strings.HasSuffix(strings.TrimRight(line, " \t\r"), "{") {
 		b.left = 4 // "password": {"sensitive": true, "type": "string", "value": "…"}
 	}
 	if kind == opensManifest {
-		b.manifest = manifest{indent: at, list: strings.Contains(line[at:], "SecretList"), key: -1}
+		m := manifest{indent: at, list: strings.Contains(line[at:], "SecretList"), key: -1}
+		if at < b.manifest.indent {
+			m.inner = b.manifest.inner + 1
+		}
+		b.manifest = m
 	}
 	if kind == opensPuTTY {
 		b.rule = "putty-key"
@@ -62,6 +70,16 @@ func (b *block) start(line string, kind opens, at int) {
 	}
 	if kind == opensText || kind == opensValue || kind == opensQuoted {
 		b.indent = len(line) - len(strings.TrimLeft(line, " -"))
+	}
+	if kind == opensText || kind == opensValue {
+		for b.name.start = at; b.name.start > 0 && isNameByte(line[b.name.start-1]); {
+			b.name.start--
+		}
+		b.name.class, _ = classify(line[b.name.start:at])
+		b.inQuotes = at < len(line) && (line[at] == '"' || line[at] == '\'')
+	}
+	if kind == opensItem {
+		b.indent = skipHSpace(line, 0)
 	}
 	if kind == opensQuoted {
 		b.quote = line[at-1]
@@ -77,6 +95,13 @@ func (b *block) start(line string, kind opens, at int) {
 // offset in the text. It appends what to hide in it to out, and returns whether
 // that is all there is to do with the line.
 func (b *block) next(line string, offset int, out []Finding) ([]Finding, bool) {
+	if b.kind == opensPair && b.header != "" {
+		out = b.headerValue(line[:trimEOL(line)], offset, out)
+		if b.kind == opensNothing && b.inManifest {
+			b.kind = opensManifest
+		}
+		return out, false
+	}
 	if b.kind != opensManifest {
 		f, skip := b.line(line)
 		if f.Start < f.End {
@@ -97,6 +122,32 @@ func (b *block) next(line string, offset int, out []Finding) ([]Finding, bool) {
 	return out, skip
 }
 
+// headerValue hides what is in the value of a header that is named in the line
+// before.
+func (b *block) headerValue(content string, offset int, out []Finding) []Finding {
+	b.kind = opensNothing
+	at, ok := valueField(content, skipHSpace(content, 0))
+	if !ok {
+		return out
+	}
+	n, rule := len(out), "cookie"
+	switch v, _, ok := quoted(content, at); {
+	case b.header == "Authorization: ":
+		rule = "authorization-header"
+		out, _ = parseAuthValue(content, at, out)
+	case ok:
+		out, _ = cookies(content[:v.end], v.start, b.header == "Set-Cookie: ", false, out)
+	default:
+		out, _ = cookies(content, at, b.header == "Set-Cookie: ", false, out)
+	}
+	for i := n; i < len(out); i++ {
+		out[i].Rule = rule
+		out[i].Start += offset
+		out[i].End += offset
+	}
+	return out
+}
+
 // line is next for all but a Kubernetes Secret.
 func (b *block) line(line string) (f Finding, skip bool) {
 	bodyEnd := trimEOL(line)
@@ -106,7 +157,7 @@ func (b *block) line(line string) (f Finding, skip bool) {
 		if start == len(content) {
 			return f, true
 		}
-		if start > b.indent {
+		if start > b.indent && (b.shown || b.name.class == classStrong || b.name.class.fits(content[start:])) {
 			if b.shown {
 				return Finding{Rule: "named-value", Start: 0, End: len(line), hasWith: true}, true
 			}
@@ -118,6 +169,17 @@ func (b *block) line(line string) (f Finding, skip bool) {
 	}
 	if b.kind == opensValue {
 		return b.value(content), false
+	}
+	if b.kind == opensItem {
+		b.kind = opensNothing
+		if !strings.HasPrefix(content, strings.Repeat(" ", b.indent)+"- ") {
+			return f, false
+		}
+		v, _ := fieldValue(content, skipHSpace(content, b.indent+1))
+		if s := content[v.start:v.end]; isOption(s) || len(s) <= maxHarmlessLen && harmless(s) {
+			return f, false
+		}
+		return Finding{Rule: "named-value", Start: v.start, End: v.end}, false
 	}
 	if b.kind == opensQuoted {
 		start := skipHSpace(content, 0)
@@ -144,12 +206,14 @@ func (b *block) line(line string) (f Finding, skip bool) {
 		at, ok := valueField(content, skipHSpace(content, 0))
 		if at > 0 && (at == len(content) || isComment(content, at)) && !b.name.weak {
 			b.start(content, opensValue, at)
+			b.name.class = classStrong
 			return f, false
 		}
 		if ok {
 			b.kind = opensNothing
 			if isBlockScalar(content[skipYAMLProperty(content, at):]) && !b.name.weak {
 				b.start(content, opensText, at)
+				b.name.class = classStrong
 				return f, false
 			}
 			if v, after, ok := quoted(content, at); ok && v.end == after && !b.name.weak {
@@ -157,7 +221,7 @@ func (b *block) line(line string) (f Finding, skip bool) {
 				return Finding{Rule: "named-value", Start: v.start, End: v.end}, false
 			}
 			var buf [1]Finding
-			if fs, _ := hideValue(content, at, formPair, name{unsure: b.name.unsure, weak: b.name.weak, env: b.name.env}, buf[:0], 0); len(fs) > 0 {
+			if fs, _ := hideValue(content, at, formPair, name{class: b.name.class, plural: b.name.plural, weak: b.name.weak, env: b.name.env}, buf[:0], 0); len(fs) > 0 {
 				f = fs[0]
 				f.Rule = "named-value"
 			}
@@ -196,10 +260,10 @@ func (b *block) value(content string) (f Finding) {
 	if item {
 		start = skipHSpace(content, start+1)
 	}
-	if start <= b.indent || start == len(content) {
+	v, after, ok := quoted(content, start)
+	if start <= b.indent && !(ok && b.inQuotes && start == b.indent) || start == len(content) {
 		return f
 	}
-	v, after, ok := quoted(content, start)
 	if !ok {
 		after = start
 		for after < len(content) && !isSpace(content[after]) {
@@ -219,7 +283,7 @@ func (b *block) value(content string) (f Finding) {
 	if item {
 		b.kind = opensValue // until something else follows
 	}
-	if len(s) <= maxHarmlessLen && harmless(s) {
+	if len(s) <= maxHarmlessLen && harmless(s) || b.name.class != classStrong && !b.name.class.fits(s) {
 		return f
 	}
 	return Finding{Rule: "named-value", Start: v.start, End: v.end}

@@ -439,5 +439,80 @@
     "want": {
       "password": "[REDACTED]"
     }
+  },
+  {
+    "name": "command_name_as_argument",
+    "input": {
+      "a": [
+        "mysql",
+        "-pOrchard42",
+        "mysql"
+      ],
+      "b": [
+        "curl",
+        "-u",
+        "alice:Rose42!",
+        "https://test/curl"
+      ],
+      "command": [
+        "docker",
+        "login"
+      ],
+      "args": [
+        "-p",
+        "MySecretPass99",
+        "my.reg/mysql"
+      ]
+    },
+    "want": {
+      "a": [
+        "mysql",
+        "-p[REDACTED]",
+        "mysql"
+      ],
+      "b": [
+        "curl",
+        "-u",
+        "alice:[REDACTED]",
+        "https://test/curl"
+      ],
+      "command": [
+        "docker",
+        "login"
+      ],
+      "args": [
+        "-p",
+        "[REDACTED]",
+        "my.reg/mysql"
+      ]
+    }
+  },
+  {
+    "name": "password_starts_with_a_dash",
+    "input": {
+      "args": [
+        "--password",
+        "-pineTree9",
+        "--password",
+        "--verbose"
+      ]
+    },
+    "want": {
+      "args": [
+        "--password",
+        "[REDACTED]",
+        "--password",
+        "--verbose"
+      ]
+    }
+  },
+  {
+    "name": "spring_default",
+    "input": {
+      "password": "${DB_PASSWORD:demoRose42}"
+    },
+    "want": {
+      "password": "${DB_PASSWORD:[REDACTED]}"
+    }
   }
 ]

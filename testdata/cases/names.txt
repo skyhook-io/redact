@@ -1,16 +1,4 @@
 # named-value
---- input
-{"name": "Authorization",
- "value": "«Basic {{base64 24}}»"}
---- end
-
---- input
-{
-  "name": "Set-Cookie",
-  "value": "«sid={{alnum 24}}; Path=/»"
-},
---- end
-
 AWS Secret Access Key [None]: «{{alnum 20}}/{{alnum 19}}»
 Secret Access Key «{{alnum 20}}/{{alnum 19}}»
 AWS Secret Access Key [****************h1Xy]:
@@ -685,3 +673,77 @@ DB_PASSWORD='[REDACTED]'
 senha: «hunter2»
 contraseña: «mi-clave-123»
 wachtwoord: verlopen
+
+# named-value
+spring.datasource.password=${DB_PASSWORD:«demoRose42»}
+password: ${vault:app/db}
+password: ${env:DB_PASSWORD}
+password: ${DB_PASSWORD:}
+password=${DB_PASSWORD:0:8}
+password: «garden.frost.cabin»
+password = random_password.db.result
+app --password "«-pineTree9»" --password -v --token --verbose --password "-x"
+docker login --password "$password" registry.example
+kubectl --token "$token" get ns
+  secretKey: db-password
+  secretKey: «minioadmin»
+--- input
+args:
+- --username
+- bob
+- --password
+- «demoRose42»
+- --token
+- "«demoRose43»"
+- --token
+- --verbose
+- --max-tokens
+- 5
+--- end
+--- input
+{
+    "password":
+    "«demoRose42»"
+}
+--- end
+--- input
+- name: PASSWORDS
+  value: 3
+- name: PASS
+  value: «my-bare-pass-99»
+--- end
+--- input
+token: |
+  «{{alnum 40}}»
+token:
+  «{{alnum 40}}»
+token: |
+  some words here
+--- end
+--- input
+kind: Secret
+metadata:
+  annotations:
+    password: |
+      my annotation
+data:
+  k: {{base64 8}}
+--- want
+kind: Secret
+metadata:
+  annotations:
+    password: |
+      [REDACTED]
+data:
+  k: [REDACTED]
+--- end
+--- input
+DB_PASSWORD="abc"'defg'"hijk"
+--- want
+DB_PASSWORD="[REDACTED]"
+--- end
+--- input
+PASSWORD=rose\"petal99
+--- want
+PASSWORD=[REDACTED]
+--- end

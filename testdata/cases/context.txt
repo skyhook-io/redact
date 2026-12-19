@@ -120,9 +120,9 @@ client-key-data: «LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0t{{base64 60}}==»
 {"tls.key":"«LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQpN{{base64 56}}»"}
 {"key":"«LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0t{{base64 24}}\/{{base64 24}}==»"}
 KEY_B64=«LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0t{{url64 48}}»
-{"token":"«ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5{{base64 28}}==»"}
-jwt_b64=«ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5{{url64 28}}»
-{"jwt":"«ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5\/{{base64 24}}==»"}
+{"token":"«ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5{{base64 28}}==»"}
+jwt_b64=«ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5{{url64 28}}»
+{"jwt":"«ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5\/{{base64 24}}==»"}
 
 // --- Keep cases ---
 -----BEGIN%20CERTIFICATE-----%0A{{alnum 60}}
@@ -131,6 +131,8 @@ certificate-authority-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t{{base64 60}}==
 public-key-data: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0K{{base64 60}}==
 prefix LS0tLS1CRUdJTi alone is not a key
 short ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5 is under 60
+jwt «ZXlKNE5XTWlPbHNpVFVsSlJGRnFRME5CYVhGblFYZEpRa0ZuU1Vj{{base64 1400}}» with a certificate
+other JSON, encoded twice ZXlKdVlXMWxjM0JoWTJVaU9pSmtaV1poZFd4MElpd2libUZ0WlNJNkltMTVMV0Z3Y0MweE1qTTBOVFkzT0Rrd0luMD0=
 not a jwt ZXlK{{base64 72}}==
 wordZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5{{base64 28}}==
 
@@ -308,3 +310,17 @@ curl -u user:'«$MarbleHorse55»' https://example.test
 curl -u alice:«Marble\ Horse55» https://example.test
 curl -u «my-secret-token-12345»: https://api.example.com
 curl --user "«my-secret-token-12345»:" https://api.example.com
+
+# cookie
+--- input
+{
+  "name": "Set-Cookie",
+  "value": "sid=«{{alnum 24}}»; Path=/"
+},
+--- end
+--- input
+- name: Cookie
+  value: theme=dark; session=«blueRose42»
+- name: Cookie
+  value: theme=dark
+--- end

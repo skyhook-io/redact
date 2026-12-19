@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestManifestValidJSON(t *testing.T) {
@@ -91,5 +92,33 @@ func TestObjectSecretInName(t *testing.T) {
 				t.Errorf("%q: got %q, want %q", value, v, want)
 			}
 		}
+	}
+}
+
+// Objects around objects must not each read all lines again.
+func TestManifestTime(t *testing.T) {
+	if testing.Short() {
+		t.Skip("measures time")
+	}
+	text := func(n int) string {
+		var b strings.Builder
+		b.WriteString(strings.Repeat(" \n", n*n/4))
+		for i := n; i > 0; i-- {
+			b.WriteString(strings.Repeat(" ", i) + "kind: Secret\n")
+		}
+		return b.String()
+	}
+	measure := func(s string) time.Duration {
+		best := time.Hour
+		for range 5 {
+			start := time.Now()
+			Text(s)
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	small, large := text(100), text(400)
+	if s, l := measure(small), measure(large); l > 64*s {
+		t.Errorf("%d bytes take %v, %d take %v", len(small), s, len(large), l)
 	}
 }

@@ -63,7 +63,10 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		c, n.class = classStrong, classStrong // Server=db;Uid=app;Pwd=…
 	}
 	if f == formNone || val >= len(line) || (f == formColon || f == formField) && isComment(line, val) {
-		outer, _ := n.outer()
+		outer, after := n.outer()
+		if f == formNone && strings.HasSuffix(line[:outer], "- ") && startsLine(line, outer) && isBlank(line[after:]) && flagHidesNext(line[start:end]) {
+			return append(out, Finding{Start: end, End: end, opens: opensItem}), next // - --password
+		}
 		if i := outer; f == formField { // {"password":
 			for i > 0 && isSpace(line[i-1]) {
 				i--
@@ -72,7 +75,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 				outer = 0
 			}
 		}
-		if c == classStrong && (f == formColon || f == formField) && startsLine(line, outer) {
+		if c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) {
 			return append(out, Finding{Start: end, End: end, opens: opensValue}), next
 		}
 		return out, next
@@ -93,7 +96,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			}
 		}
 	}
-	if outer, _ := n.outer(); c == classStrong && (f == formColon || f == formField) && startsLine(line, outer) && isBlockScalar(line[skipYAMLProperty(line, val):]) {
+	if outer, _ := n.outer(); c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) && isBlockScalar(line[skipYAMLProperty(line, val):]) {
 		return append(out, Finding{Start: end, End: end, opens: opensText}), next
 	}
 	if before := strings.TrimRight(line[max(from, n.start-2):n.start], `"'`); f == formColon && (n.quote == 0 && strings.HasSuffix(before, "$") || isUserFlag(line[:n.start])) {
@@ -478,7 +481,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		if v == "" || v == Marker {
 			return out, after
 		}
-		if f == formFlag && v[0] == '-' || n.keeps(v, f) && !(isTemplate(v) && n.opensQuoted(line, f, end, after, k)) {
+		if f == formFlag && isOption(v) || n.keeps(v, f) && !(isTemplate(v) && n.opensQuoted(line, f, end, after, k)) {
 			return out, next
 		}
 		if n.opensQuoted(line, f, end, after, k) {
@@ -489,13 +492,13 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			out, after = hideTail(line, after, out)
 		}
 		// Terraform shows a change as "old" -> "new".
-		if i := skipHSpace(line, after); f == formAssign && strings.HasPrefix(line[i:], `-> "`) {
+		if i := skipHSpace(line, after); f == formAssign && strings.HasPrefix(line[i:], `-> "`) && !strings.HasSuffix(line[:start-1-k], "-> ") {
 			return hideValue(line, i+3, f, n, out, after)
 		}
 		return out, after
 	}
 
-	if n.quote != 0 && f == formFlag || f == formFlag && line[at] == '-' || isNonScalarStart(line, at, f) || isPlaceholder(line, at) {
+	if n.quote != 0 && f == formFlag || f == formFlag && isOption(line[at:]) || isNonScalarStart(line, at, f) || isPlaceholder(line, at) {
 		return out, next
 	}
 	if isCall(line, at) {
@@ -526,7 +529,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	}
 	at, end = inDefault(line, at, end)
 	v := line[at:end]
-	if n.keeps(v, f) || isExpression(line, at, end) {
+	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && strings.ContainsAny(v, "-_") {
 		return out, next
 	}
 	if f == formColon && messageWords.has(v) && end+1 < len(line) && line[end] == ' ' && (isLower(line[end+1]) || isDigit(line[end+1])) {
@@ -539,7 +542,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		return append(out, Finding{Start: at, End: end, with: quotedMarker(n.quote, n.escape), hasWith: true}), end
 	}
 	out = append(out, Finding{Start: at, End: end})
-	if (f == formAssign || f == formFlag) && end < len(line) && (line[end] == '"' || line[end] == '\'') {
+	if (f == formAssign || f == formFlag) && end < len(line) && strings.IndexByte("\"'\\", line[end]) >= 0 {
 		return hideTail(line, end, out)
 	}
 	return out, end
@@ -567,17 +570,21 @@ func hideTail(line string, i int, out []Finding) ([]Finding, int) {
 // wordTail returns the end of what follows the quote at or before i without a
 // space, which to a shell is the same word, or i if that is something else.
 func wordTail(line string, i int) int {
-	if i+1 < len(line) && strings.IndexByte("!@#%^*~+-", line[i]) >= 0 && isWord(line[i+1]) {
-		i++
-	} else if i == len(line) || !isWord(line[i]) {
-		v, after, ok := quoted(line, i)
-		if !ok || v.end == after || v.start == v.end || isSpace(line[v.start]) || strings.IndexByte(",;:)}]>/", line[v.start]) >= 0 {
-			return i
+	for i < len(line) {
+		if i+1 < len(line) && strings.IndexByte("!@#%^*~+-", line[i]) >= 0 && isWord(line[i+1]) {
+			i++
+		} else if i+2 < len(line) && line[i] == '\\' && (line[i+1] == '"' || line[i+1] == '\'') && isWord(line[i+2]) && strings.IndexByte(line[max(0, i-maxHarmlessLen):i], '"') < 0 {
+			i += 2 // PASSWORD=pass\"word, and not in a string
+		} else if !isWord(line[i]) {
+			v, after, ok := quoted(line, i)
+			if !ok || v.end == after || v.start == v.end || isSpace(line[v.start]) || strings.IndexByte(",;:)}]>/", line[v.start]) >= 0 {
+				break
+			}
+			i = after
 		}
-		i = after
-	}
-	for i < len(line) && isWord(line[i]) {
-		i++
+		for i < len(line) && isWord(line[i]) {
+			i++
+		}
 	}
 	return i
 }
@@ -731,7 +738,7 @@ func isCall(line string, at int) bool {
 
 // isExpression reports whether the unquoted value is a field or a variable in
 // source code, such as cfg.Password.
-func isExpression(line string, at, end int) bool {
+func isExpression(line string, at, end int, f form) bool {
 	i := at
 	for i < end && (isWord(line[i]) || line[i] == '.') {
 		i++
@@ -739,7 +746,7 @@ func isExpression(line string, at, end int) bool {
 	if i != end || isDigit(line[at]) || strings.IndexByte(line[at:end], '.') <= 0 {
 		return false
 	}
-	if line[at-1] == ' ' && strings.Count(line[at:end], ".") > 1 && strings.Trim(line[at:end], "._abcdefghijklmnopqrstuvwxyz") == "" {
+	if f == formAssign && line[at-1] == ' ' && strings.Count(line[at:end], ".") > 1 && strings.Trim(line[at:end], "._abcdefghijklmnopqrstuvwxyz") == "" {
 		return true // password = random_password.db.result
 	}
 	c, _ := classify(line[at:end])

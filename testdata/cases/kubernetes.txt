@@ -216,6 +216,7 @@ apiVersion: v1
 kind: Secret
 stringData:
   text: "[REDACTED]
+    [REDACTED]"
   other: [REDACTED]
 --- end
 
@@ -563,4 +564,41 @@ stringData:
 kind: Secret
 stringData: { admin: "«MarbleHorse55»",
   editor: "«PonyHeel91»", guest: "«Leaf8291»" }
+--- end
+
+# kubernetes-secret
+{"kind":"Secret","data":{"foo":"«Ymx1ZQ==»"},"metadata":{"annotations":{"last-applied":"{\"kind\":\"Secret\",\"data\":{\"foo\":\"«b2xk»\"}}"}}}
+{"metadata":{"annotations":{"last-applied":"{\"kind\":\"Secret\",\"data\":{\"foo\":\"«b2xk»\"}}"}},"kind":"Secret","data":{"foo":"«Ymx1ZQ==»"}}
+--- input
+apiVersion: v1
+items:
+- data:
+    login: «Ymx1ZQ==»
+  metadata:
+    ownerReferences:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: demo
+kind: SecretList
+--- end
+--- input
+apiVersion: v1
+items:
+- apiVersion: v1
+  data:
+    mode: fast
+  kind: ConfigMap
+- apiVersion: v1
+  data:
+    login: «Ymx1ZQ==»
+  kind: Secret
+kind: List
+--- end
+--- input
+apiVersion: v1
+kind: Secret
+stringData:
+  "first": «Rose}42»
+  second: «Pine42»
+  "code": «12345678»
 --- end

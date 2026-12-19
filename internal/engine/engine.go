@@ -41,6 +41,7 @@ const (
 	opensManifest       // a Kubernetes Secret
 	opensPuTTY          // the private part of a PuTTY key
 	opensEncoded        // base64 that goes on
+	opensItem           // the value of a flag, as the next item of a list
 )
 
 // detector finds one kind of secret near its anchors.
@@ -96,11 +97,9 @@ type Stream struct {
 	held   []byte
 	indent int
 	field  string
-	// nested is where the last object in a list starts in held, or 0, and
-	// nestedIndent and nestedField are the other two for it.
-	nested       int
-	nestedIndent int
-	nestedField  string
+	// item is the column of the fields of a list's items, or -1. An apiVersion
+	// there starts an object of its own, one further to the right does not.
+	item int
 }
 
 // Next takes the next line, with its line break if it has one, and returns the
@@ -109,44 +108,32 @@ type Stream struct {
 func (s *Stream) Next(line string) string {
 	key, col, blank := manifestField(line)
 	holding := len(s.held) > 0
-	if key == "apiVersion" && !(holding && col > s.indent && holdsFields(s.field)) {
+	if holding && !blank && s.item < 0 && s.field == "items" && col >= s.indent && key != "kind" {
+		s.item = col
+	}
+	if key == "apiVersion" && !(holding && col > s.indent && (holdsFields(s.field) || s.field == "items" && col > s.item)) {
 		before := s.Rest()
 		s.held = append(s.held, line...)
-		s.indent, s.field = col, key
+		s.indent, s.field, s.item = col, key, -1
 		return before
 	}
 	if !holding {
 		return line
 	}
-	if key == "apiVersion" && (s.nested == 0 || col <= s.nestedIndent) {
-		s.nested, s.nestedIndent, s.nestedField = len(s.held), col, key
-	} else if !blank && s.nested > 0 && col == s.nestedIndent {
-		s.nestedField = strings.Clone(key)
-	}
 	s.held = append(s.held, line...)
 	if !blank && col == s.indent {
 		s.field = strings.Clone(key)
 	}
-	if !blank && col <= s.indent && (col < s.indent || key == "kind" || !isSecretField(key)) {
-		return s.Rest()
-	}
-	if len(s.held) <= maxManifest {
+	if len(s.held) <= maxManifest && (blank || col > s.indent || col == s.indent && key != "kind" && isSecretField(key)) {
 		return ""
 	}
-	// Too long to wait for the end of a list: go on with its last object.
-	before := string(s.held[:s.nested])
-	if s.nested == 0 || len(s.held)-s.nested > maxManifest/2 {
-		return s.Rest()
-	}
-	s.held = append(s.held[:0], s.held[s.nested:]...)
-	s.indent, s.field, s.nested = s.nestedIndent, s.nestedField, 0
-	return before
+	return s.Rest()
 }
 
 // Rest returns the lines still held back.
 func (s *Stream) Rest() string {
 	lines := string(s.held)
-	s.held, s.nested = s.held[:0], 0
+	s.held = s.held[:0]
 	return lines
 }
 

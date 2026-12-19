@@ -67,7 +67,7 @@ func TestRunLongLineAndPEMStream(t *testing.T) {
 		t.Fatalf("exit %d, stderr=%q", code, errOut.String())
 	}
 	want := strings.Repeat("a", 200*1024) + " [REDACTED]\n[REDACTED]\ntail without newline"
-	if got := strings.ReplaceAll(out.String(), "\n\n", "\n"); got != want {
+	if got := out.String(); got != want {
 		t.Fatalf("got %d bytes ending in %q, want %d", len(got), got[max(0, len(got)-80):], len(want))
 	}
 }

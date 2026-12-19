@@ -36,7 +36,16 @@ func matchManifest(line string, from, at int, out []Finding) ([]Finding, int) {
 	if startsLine(line, start) && (tail == "" || tail[0] == '#') {
 		return append(out, Finding{Start: start, End: start, opens: opensManifest}), len(line)
 	}
-	return hideSecrets(line, n.escape, out), len(line)
+	out, _ = hideSecrets(line, n.escape, out)
+	// One can be written into a string of another, such as an annotation.
+	for k := 0; k < 8; k = 2*k + 1 {
+		if k != n.escape {
+			if fs, seen := hideSecrets(line, k, nil); seen {
+				out = append(out, fs...)
+			}
+		}
+	}
+	return out, len(line)
 }
 
 // isSecret reports whether the value at i is Secret or SecretList, and returns
@@ -65,8 +74,9 @@ func isSecret(line string, i int) (after int, list, ok bool) {
 }
 
 // hideSecrets hides the data of the Secrets in a line of JSON, with k
-// backslashes before each quote.
-func hideSecrets(line string, k int, out []Finding) []Finding {
+// backslashes before each quote. It reports whether it found one; if not, it
+// hides all data.
+func hideSecrets(line string, k int, out []Finding) (_ []Finding, seen bool) {
 	type object struct {
 		secret bool
 		data   [2]int
@@ -79,7 +89,7 @@ func hideSecrets(line string, k int, out []Finding) []Finding {
 		}
 	}
 	var buf [16]object
-	objects, n, seen := buf[:0], len(out), false
+	objects, n := buf[:0], len(out)
 	for i := strings.IndexByte(line, '{'); i >= 0 && i < len(line); i++ {
 		switch c := line[i]; {
 		case c == '{':
@@ -102,7 +112,7 @@ func hideSecrets(line string, k int, out []Finding) []Finding {
 			case "kind":
 				_, list, ok := isSecret(line, skipHSpace(line, colon+1))
 				if list && ok { // its items need not say that they are Secrets
-					return hideAllData(line, k, 0, out[:n])
+					return hideAllData(line, k, 0, out[:n]), true
 				}
 				o.secret = ok
 				seen = seen || ok
@@ -117,9 +127,9 @@ func hideSecrets(line string, k int, out []Finding) []Finding {
 		hide(o)
 	}
 	if !seen { // a quote before the object misleads
-		return hideAllData(line, k, 0, out)
+		return hideAllData(line, k, 0, out), false
 	}
-	return out
+	return out, true
 }
 
 // hideAllData hides what is under any data or stringData in a line of JSON.
@@ -260,21 +270,22 @@ type manifest struct {
 	// flow says that the data is between braces.
 	flow bool
 	// key is the column of the last key under data, or -1. Lines further to the
-	// right belong to its value. shown says that the value's marker is written.
+	// right belong to its value. shown says that the value's marker is written,
+	// and quote is the one it is in if that did not end yet.
 	key   int
 	shown bool
+	quote byte
+	// inner counts how often an object around the one before was found.
+	inner int
 }
 
 // endsAt reports whether a block of the kind, found at a column while the
 // object is read, takes its place.
 func (m *manifest) endsAt(kind opens, col int) bool {
-	switch kind {
-	case opensKey:
-		return true
-	case opensManifest:
+	if kind == opensManifest {
 		return col <= m.indent // and not one of ownerReferences
 	}
-	return false // metadata: {name: db-password}
+	return kind == opensKey || !m.inData
 }
 
 // next looks at one line, given with its line break, which starts at offset in
@@ -290,7 +301,9 @@ func (m *manifest) next(line string, offset int, out []Finding) (_ []Finding, in
 	case content[col] == '#' && !(m.inData && m.key >= 0 && col > m.key):
 		return out, true, false
 	case m.inData && col > m.field:
-		return m.datum(line, content, col, offset, out), true, true
+		n := len(out)
+		out = m.datum(line, content, col, offset, out)
+		return out, true, len(out) > n || !m.flow // a number, in JSON
 	case col < m.indent || col == m.indent && name == "" && !blank:
 		return out, false, false // ---, or something after the object
 	}
@@ -299,7 +312,7 @@ func (m *manifest) next(line string, offset int, out []Finding) (_ []Finding, in
 		m.inItems = m.list && name == "items"
 	}
 	if (name == "data" || name == "stringData") && (m.inItems || !m.list && col == m.indent) {
-		m.inData, m.field, m.flow, m.key = true, field, false, -1
+		m.inData, m.field, m.flow, m.key, m.quote = true, field, false, -1, 0
 		out, data = m.dataField(content, offset, out)
 		return out, true, data
 	}
@@ -331,6 +344,13 @@ func (m *manifest) dataField(content string, offset int, out []Finding) ([]Findi
 
 // datum hides what is in a line under data or stringData.
 func (m *manifest) datum(line, content string, col, offset int, out []Finding) []Finding {
+	if m.quote != 0 {
+		end, after := scanQuoted(content, col, m.quote, 0)
+		if after > end {
+			m.quote = 0
+		}
+		return append(out, Finding{Rule: "kubernetes-secret", Start: offset + col, End: offset + end})
+	}
 	if m.key >= 0 && col > m.key {
 		if m.shown {
 			return append(out, Finding{Rule: "kubernetes-secret", Start: offset, End: offset + len(line), hasWith: true})
@@ -344,7 +364,7 @@ func (m *manifest) datum(line, content string, col, offset int, out []Finding) [
 	}
 	m.key, m.shown = col, true
 	n := len(out)
-	if content[col] == '"' || m.flow {
+	if m.flow {
 		// There can be several on a line.
 		var i int
 		if out, i = hideMembers(content, col, 0, offset, out); i == len(content) || content[i] == '#' || content[i] == '}' {
@@ -361,9 +381,11 @@ func (m *manifest) datum(line, content string, col, offset int, out []Finding) [
 		m.shown = false
 		return out[:n]
 	}
-	v, _ := fieldValue(content, i)
+	v, after := fieldValue(content, i)
 	out = hideDatum(content, v, v.start > i, offset, out[:n])
-	m.shown = len(out) > n
+	if m.shown = len(out) > n; v.start > i && v.end == after {
+		m.quote = content[i]
+	}
 	return out
 }
 
@@ -383,8 +405,13 @@ func fieldName(line string, i int) (string, int) {
 // above hides the data between the line with apiVersion and the one with
 // kind: Secret or kind: SecretList, which starts at end.
 func (m manifest) above(text string, end int, out []Finding) []Finding {
+	if m.inner > 8 {
+		return out // objects in objects, each of which would be read again
+	}
 	start := end
-	nested := false // an apiVersion further to the right was seen
+	// nested is the column of an apiVersion further to the right, or -1, and item
+	// that of the line below.
+	nested, item := -1, 0
 	for {
 		if start == 0 {
 			return out
@@ -398,13 +425,16 @@ func (m manifest) above(text string, end int, out []Finding) []Finding {
 			continue
 		}
 		if col > m.indent {
-			nested = nested || key == "apiVersion"
+			if key == "apiVersion" && (nested < 0 || col < nested) {
+				nested = col
+			}
+			item = col
 			continue
 		}
-		if nested && !holdsFields(key) {
+		if nested >= 0 && !holdsFields(key) && !(m.list && key == "items" && nested > item) {
 			return out
 		}
-		nested = false
+		nested, item = -1, col
 		if key == "apiVersion" {
 			break
 		}

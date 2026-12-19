@@ -46,3 +46,7 @@ urls: 'http://a:80','http://b:81'
 # url-password
 postgres://user:«MarbleHorse55»@/dbname?host=/var/run/postgresql
 postgres://user:«MarbleHorse55»@%2Fvar%2Frun%2Fpostgresql/dbname
+
+# url-password
+postgres://app:«abc'!def»@db:5432/app
+['http://a:80',foo@example.com]
