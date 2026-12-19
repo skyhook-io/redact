@@ -20,6 +20,16 @@ func matchURLPassword(line string, from, at int, out []Finding) ([]Finding, int)
 	i := authStart
 	for i < n {
 		c := line[i]
+		if c == '\'' && firstColon >= 0 && lastAt < 0 && i+1 < n && isWord(line[i+1]) {
+			i++ // in a password
+			continue
+		}
+		if c == '$' {
+			if j := scanTemplatePrefix(line, i); j > i {
+				i = j
+				continue
+			}
+		}
 		if isSpace(c) || c == '"' || c == '\'' || c == '`' || c == '/' || c == '?' || c == '#' || c == '<' || c == '>' {
 			break
 		}
@@ -85,11 +95,10 @@ done:
 	if len(host) == 0 || !isValidHostStart(host[0]) || isImageDigest(host) {
 		return out, max(resume, authStart)
 	}
-	passStart := firstColon + 1
-	passEnd := lastAt
-	if passEnd <= passStart {
+	if firstColon+1 == lastAt {
 		return out, max(resume, authStart)
 	}
+	passStart, passEnd := inDefault(line, firstColon+1, lastAt)
 	pass := line[passStart:passEnd]
 	if pass == Marker || (len(pass) <= maxHarmlessLen && harmless(pass)) {
 		return out, max(resume, authStart)

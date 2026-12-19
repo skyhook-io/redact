@@ -200,7 +200,7 @@ func TestHostile(t *testing.T) {
 	const size, factor, limit = 2 << 10, 16, 64
 	units := []string{
 		`pass`, `password='`, `password="a\"b `, `\"password\":\"a `, `password='a" `, `password=a;`, `password=a,b `,
-		`password=${`, `password=a.b(`, `${password:-`, `password=[`, `password:[abc] `, `password:[ `, `BUNDLE_A__B=ENC[`, "/key=" + base64.StdEncoding.EncodeToString([]byte("aaaa:"+strings.Repeat("a", 91))), `"kind": Secret `, `"kind":"Secret","data":{"a":"b"},`, `{"kind":"Secret","data":{`, `password='",`, `cookie: a;`, `curl -s`, `${a:-`, `password="a"b`, `"password":["a",`, `"password":{"value":`, `"name":"password","value":`, `--password `, `Authorization: Digest a=1,`, `authorization:[`, `://`, `://a:b`, `http://a:b`, `http://a:b@`,
+		`password=${`, `password=a.b(`, `${password:-`, `password=[`, `key=[`, `key=["`, `password:[abc] `, `password:[ `, `BUNDLE_A__B=ENC[`, "/key=" + base64.StdEncoding.EncodeToString([]byte("aaaa:"+strings.Repeat("a", 91))), `"kind": Secret `, `"kind":"Secret","data":{"a":"b"},`, `{"kind":"Secret","data":{`, `password='",`, `cookie: a;`, `curl -s`, `${a:-`, `password="a"b`, `"password":["a",`, `"password":{"value":`, `"name":"password","value":`, `--password `, `Authorization: Digest a=1,`, `authorization:[`, `://`, `://a:b`, `http://a:b`, `http://a:b@`,
 		`-----BEGIN PRIVATE KEY----- aaaaa bbbbb `, `-----BEGIN PRIVATE KEY-----\n`, `\`, `'`, `"`,
 	}
 	// Each input is head, then body over and over.
@@ -244,6 +244,7 @@ func TestHostile(t *testing.T) {
 			add(u.head, u.body)
 		}
 	}
+	add(strings.Repeat("name: password, ", size/16), "\r")
 	measure := func(s string) time.Duration {
 		start := time.Now()
 		_ = Text(s)

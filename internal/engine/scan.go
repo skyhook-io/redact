@@ -210,6 +210,9 @@ func scanUnquoted(line string, start int) int {
 				if j < n && (line[j] == '"' || line[j] == '\'') {
 					return i
 				}
+				if j+1 < n && line[j] == ' ' && isWord(line[j+1]) {
+					j++ // a shell takes "\ " for a space in the value
+				}
 			}
 			i = j
 			continue

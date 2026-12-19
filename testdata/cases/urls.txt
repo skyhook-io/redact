@@ -35,3 +35,11 @@ http://host:8080/x@y
 https://api.example.com:443/users/alice@example.com
 postgres://user:[REDACTED]@db.internal:5432/prod
 jdbc:sqlserver://host:1433;databaseName=db;user=sa;owner=alice@example.com
+
+# url-password
+postgres://user:${PGVAR:-«madeUp42»}@localhost/db
+postgres://${PGUSER:-app}:${PGVAR:-«madeUp42»}@localhost/db
+postgres://${PGUSER:-app}:${PGVAR}@localhost/db
+postgres://app:«abc'def»@db:5432/orders
+urls: 'http://a:80','http://b:81'
+

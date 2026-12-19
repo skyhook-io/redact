@@ -155,9 +155,9 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		w.record("kubernetes-secret")
 		return Marker, true
 	}
-	if i := shellDefault(s); i > 0 && (ctx.directHide || ctx.pluralStrong) {
-		if out, changed := w.walkString(s[i:len(s)-1], ctx); changed {
-			return s[:i] + out + "}", true
+	if i, j := shellDefault(s); i > 0 && (ctx.directHide || ctx.pluralStrong) {
+		if out, changed := w.walkString(s[i:j], ctx); changed {
+			return s[:i] + out + s[j:], true
 		}
 		return s, false
 	}

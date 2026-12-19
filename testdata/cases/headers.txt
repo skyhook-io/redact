@@ -55,3 +55,7 @@ Authorization: SSWS «{{alnum 30}}»
 Authorization: SharedKey «myaccount:{{base64 44}}»
 Authorization: token missing for user 42
 Authorization: header was not sent by client-7
+
+# authorization-header
+Authorization: Bearer ${AUTH_VAR:-«madeUp42»}
+Authorization: Bearer ${AUTH_VAR:-${OTHER}}

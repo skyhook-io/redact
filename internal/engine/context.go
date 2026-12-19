@@ -255,7 +255,8 @@ func hideUser(line string, i, end int, numeric bool, out []Finding) []Finding {
 	if v.start >= v.end {
 		v = user
 	}
-	s := line[v.start:max(v.start, v.end)]
+	v.start, v.end = inDefault(line, v.start, max(v.start, v.end))
+	s := line[v.start:v.end]
 	if strings.ContainsAny(s, `"'`) {
 		v = span{i, end} // quotes in odd places, such as us"er:pa"ss
 	}

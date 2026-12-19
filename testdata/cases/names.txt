@@ -558,3 +558,44 @@ DB_PORT=1
 --- end
 ~ password = null -> "«hunter2-prod»"
 ~ password = "" -> "«hunter2-prod»"
+
+--- input
+DB_PASSWORD=ab"tail42" HOST=db
+--- want
+DB_PASSWORD=[REDACTED] HOST=db
+--- end
+--- input
+DB_PASSWORD='ab'!tail42 HOST=db
+--- want
+DB_PASSWORD='[REDACTED]' HOST=db
+--- end
+DB_PASSWORD=«hello\ world42» HOST=db
+DB_PASSWORD= «madeUp42»
+password= next=1
+password= user logged in
+{"cmd":"x --password=«ab»","b":"c"}
+msg="x password=«ab»" next="y"
+DB_PASSWORD=${FOO:-${BAR:-«madeUp42»}}
+DB_PASSWORD=${FOO:-${BAR}}
+INFO password: authentication failed
+INFO password: reset required
+Password: minimum length is 12
+INFO password: «sommer» failed
+
+--- input
+- name: DB_PASSWORD
+  value: "«first42»
+    «second42»"
+- name: DB_PASSWORD
+  value:
+    «madeUp42»
+- name: DB_PASSWORD
+  value: &pw |
+    «madeUp42»
+- name: LOG_LEVEL
+  value:
+    debug
+password: "
+  «madeUp42»"
+other: x
+--- end

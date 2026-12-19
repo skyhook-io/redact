@@ -28,7 +28,7 @@ func matchStandaloneBearer(line string, from, at int, out []Finding) ([]Finding,
 		return out, end
 	}
 	cred := line[valStart:valEnd]
-	if cred == Marker {
+	if cred == Marker || strings.HasSuffix(cred, "="+Marker) {
 		return out, valEnd
 	}
 	if len(cred) < 16 {
@@ -38,11 +38,11 @@ func matchStandaloneBearer(line string, from, at int, out []Finding) ([]Finding,
 		// All bytes are [a-z_-], so no "authorization:" or "bearer " can start inside.
 		return out, valEnd
 	}
-	if len(cred) <= maxHarmlessLen && harmless(cred) {
+	start, stop := inDefault(line, valStart, valEnd)
+	if cred = line[start:stop]; len(cred) <= maxHarmlessLen && harmless(cred) {
 		return out, end
 	}
-	out = append(out, Finding{Start: valStart, End: valEnd})
-	return out, valEnd
+	return append(out, Finding{Start: start, End: stop}), valEnd
 }
 
 func matchAuthorization(line string, from, at int, out []Finding) ([]Finding, int) {
@@ -159,9 +159,10 @@ func parseCredentials(line string, pos int, out []Finding) ([]Finding, int) {
 	if !hide {
 		hide = isOpaque(line[pos:end])
 	}
-	v := line[pos:end]
+	start, stop := inDefault(line, pos, end)
+	v := line[start:stop]
 	if hide && v != "" && v != Marker && (len(v) > maxHarmlessLen || !harmless(v)) {
-		out = append(out, Finding{Start: pos, End: end})
+		out = append(out, Finding{Start: start, End: stop})
 	}
 	return out, end
 }

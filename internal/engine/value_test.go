@@ -1,6 +1,9 @@
 package engine
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestHarmless(t *testing.T) {
 	yes := []string{
@@ -94,5 +97,28 @@ func TestHarmlessDoesNotAllocate(t *testing.T) {
 	})
 	if n != 0 {
 		t.Errorf("harmless allocated %v times", n)
+	}
+}
+
+func TestShellDefault(t *testing.T) {
+	for in, want := range map[string]string{
+		"${A:-b}":          "b",
+		"${A-b}":           "b",
+		"${A:=b}":          "b",
+		"${A:-${B:-c}}":    "c",
+		"${A:-${B}}":       "${B}",
+		"${A:-}":           "",
+		"${A}":             "",
+		"${}":              "",
+		"$A":               "",
+		"${A:-${B:-${C:-}": "${B:-${C:-",
+	} {
+		if i, j := shellDefault(in); in[i:j] != want {
+			t.Errorf("shellDefault(%q) = %q, want %q", in, in[i:j], want)
+		}
+	}
+	deep := strings.Repeat("${A:-", 1<<15) + "b" + strings.Repeat("}", 1<<15)
+	if i, j := shellDefault(deep); deep[i:j] != "b" {
+		t.Errorf("deep default not found")
 	}
 }

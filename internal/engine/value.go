@@ -63,25 +63,34 @@ var harmlessWords = wordSet{
 // messageWords start a message about a password when more words follow, as in
 // password: reset email sent.
 var messageWords = wordSet{"reset", "authentication", "authenticating", "changed", "change", "changing", "updated", "update", "updating",
-	"validation", "verification", "checking", "check", "login", "policy", "length", "strength", "expires", "generated", "using",
+	"minimum", "maximum", "validation", "verification", "checking", "check", "login", "policy", "length", "strength", "expires", "generated", "using",
 	"use", "enter", "new", "old", "same", "rotation", "rotating", "unable", "could", "there", "you", "your", "it", "no", "user"}
 
-// shellDefault returns where the default starts in ${NAME:-default}, or 0.
-func shellDefault(v string) int {
-	if len(v) < 5 || v[0] != '$' || v[1] != '{' || v[len(v)-1] != '}' {
-		return 0
+// shellDefault returns where the default in ${NAME:-default} is, the inner one
+// of ${A:-${B:-default}}. If there is none, start is 0.
+func shellDefault(v string) (start, end int) {
+	for i, j := 0, len(v); j-i >= 5 && v[i] == '$' && v[i+1] == '{' && v[j-1] == '}'; i, j = start, end {
+		k := i + 2
+		for isWord(v[k]) {
+			k++
+		}
+		if v[k] == ':' {
+			k++
+		}
+		if k == i+2 || v[k] != '-' && v[k] != '=' || k+2 >= j {
+			break
+		}
+		start, end = k+1, j-1
 	}
-	i := 2
-	for i < len(v) && isWord(v[i]) {
-		i++
+	return start, end
+}
+
+// inDefault narrows line[start:end] to the default if it is ${NAME:-default}.
+func inDefault(line string, start, end int) (int, int) {
+	if i, j := shellDefault(line[start:end]); i > 0 {
+		return start + i, start + j
 	}
-	if v[i] == ':' {
-		i++
-	}
-	if i > 2 && (v[i] == '-' || v[i] == '=') && i+2 < len(v) {
-		return i + 1
-	}
-	return 0
+	return start, end
 }
 
 // isTemplate reports whether v stands for a value that is filled in elsewhere.

@@ -120,8 +120,11 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 func hideList(line string, at int, f form, n name, out []Finding, next int) ([]Finding, int) {
 	i := at + 1
 	if f == formColon && line[at-1] == ':' || f == formAssign && line[at-1] == '=' {
-		end := i
-		for end < len(line) && line[end] != ']' && !isSpace(line[end]) {
+		end, limit := i, len(line)
+		if n.unsure {
+			limit = min(limit, at+maxHarmlessLen) // it may be read again for the next name
+		}
+		for end < limit && line[end] != ']' && !isSpace(line[end]) {
 			end++
 		}
 		if v := line[i:end]; v == "" || strings.HasPrefix(v, Marker[:len(Marker)-1]) || n.keeps(v, f) {
@@ -253,8 +256,9 @@ func (n *name) separator(line string) (form, int) {
 	}
 	switch op := assignOpLen(line, i); {
 	case op == 1 && i == end:
-		// name= value has no value, name= "value" has.
-		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'') {
+		// name= value has no value, name= "value" has, as has a whole line.
+		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'' ||
+			val > i+1 && startsLine(line, start) && strings.IndexByte(restOfLine(line, val), ' ') < 0 && !hasNameEqAfter(line, val, false)) {
 			return formAssign, val
 		}
 		return formAssign, i + 1
@@ -334,7 +338,7 @@ func (n *name) pairValue(line string) (int, bool) {
 	if i < len(line) && line[i] == ',' {
 		i = skipHSpace(line, i+1)
 	}
-	if strings.Trim(line[i:], "\r") == "" || i > end && line[i] == '#' {
+	if i == len(line) || line[i:] == "\r" || i > end && line[i] == '#' {
 		return len(line), true
 	}
 	return valueField(line, i)
@@ -393,21 +397,19 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 				return out, next // {"flag": "--password", "user": …}
 			}
 		}
+		if n.opensQuoted(line, f, end, after, k) && line[start:end] == "" {
+			return append(out, Finding{Start: start, End: end, opens: opensQuoted}), after
+		}
+		start, end = inDefault(line, start, end)
 		v := line[start:end]
 		if v == "" || v == Marker {
 			return out, after
 		}
-		if i := shellDefault(v); i > 0 {
-			start, end = start+i, end-1
-			v = line[start:end]
-		}
 		if f == formFlag && v[0] == '-' || n.keeps(v, f) {
 			return out, next
 		}
-		if after == len(line) && end == after && k == 0 && (f == formColon || f == formField) && n.class == classStrong && !n.unsure {
-			if outer, _ := n.outer(); startsLine(line, outer) {
-				return append(out, Finding{Start: start, End: end, opens: opensQuoted}), after
-			}
+		if n.opensQuoted(line, f, end, after, k) {
+			return append(out, Finding{Start: start, End: end, opens: opensQuoted}), after
 		}
 		out = append(out, Finding{Start: start, End: end})
 		if k == 0 && (f == formAssign || f == formFlag) {
@@ -446,28 +448,38 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if f == formPair && startsLine(line, n.start) {
 		end = restOfValue(line, end)
 	}
-	v := line[at:end]
-	if v == Marker {
+	if line[at:end] == Marker {
 		return out, end
 	}
-	if i := shellDefault(v); i > 0 {
-		at, end = at+i, end-1
-		v = line[at:end]
-	}
+	at, end = inDefault(line, at, end)
+	v := line[at:end]
 	if n.keeps(v, f) || isExpression(line, at, end) {
 		return out, next
 	}
+	if f == formColon && messageWords.has(v) && end+1 < len(line) && line[end] == ' ' && isLower(line[end+1]) {
+		return out, next
+	}
 	if f == formColon && !n.unsure && startsLine(line, n.start) {
-		rest := restOfValue(line, end)
-		if rest > end && messageWords.has(v) {
-			return out, next
-		}
-		end = rest
+		end = restOfValue(line, end)
 	}
 	if f == formField && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
 		return append(out, Finding{Start: at, End: end, with: quotedMarker(n.quote, n.escape), hasWith: true}), end
 	}
-	return append(out, Finding{Start: at, End: end}), end
+	out = append(out, Finding{Start: at, End: end})
+	if (f == formAssign || f == formFlag) && end < len(line) && (line[end] == '"' || line[end] == '\'') {
+		return hideTail(line, end, out)
+	}
+	return out, end
+}
+
+// opensQuoted reports whether the value in quotes, which ends at end, goes on in
+// the next lines.
+func (n *name) opensQuoted(line string, f form, end, after, k int) bool {
+	if after != len(line) || end != after || k > 0 || f != formColon && f != formField || n.class != classStrong || n.unsure {
+		return false
+	}
+	outer, _ := n.outer()
+	return startsLine(line, outer)
 }
 
 // hideTail removes what wordTail finds at i: "pass"word is one secret.
@@ -479,10 +491,12 @@ func hideTail(line string, i int, out []Finding) ([]Finding, int) {
 	return out, end
 }
 
-// wordTail returns the end of what follows the closing quote before i without a
+// wordTail returns the end of what follows the quote at or before i without a
 // space, which to a shell is the same word, or i if that is something else.
 func wordTail(line string, i int) int {
-	if i == len(line) || !isWord(line[i]) {
+	if i+1 < len(line) && strings.IndexByte("!@#%^*~+", line[i]) >= 0 && isWord(line[i+1]) {
+		i++
+	} else if i == len(line) || !isWord(line[i]) {
 		v, after, ok := quoted(line, i)
 		if !ok || v.end == after || v.start == v.end || isSpace(line[v.start]) || strings.IndexByte(",;:)}]>/", line[v.start]) >= 0 {
 			return i
@@ -692,6 +706,11 @@ func restOfValue(line string, end int) int {
 		return end
 	}
 	return end + len(rest)
+}
+
+// restOfLine returns up to maxHarmlessLen of line[i:] without spaces at the end.
+func restOfLine(line string, i int) string {
+	return strings.TrimRight(line[i:min(len(line), i+maxHarmlessLen)], " \t\r")
 }
 
 func isLongFlag(name string) bool {

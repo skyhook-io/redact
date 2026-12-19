@@ -27,8 +27,8 @@ A few rules make a format a good one:
 
 - **Use the provider's documented format**, and link to it above the line. A pattern that is too loose hides harmless text.
 - **Start the pattern with something literal**, at least three characters. The library searches for that text first and tries the pattern only where it finds it, so the rarer it is, the better.
-- **Set `common: true` if ordinary text may look like the token**, as with `bl_` and 32 letters and digits. It must then be a whole word with a letter and a digit, or letters of both cases, in it. Without it, the token is hidden even in the middle of a word.
-- **Set `ending: true` if words end like the start of the token**, as `task-` ends like `sk-`. It must then start a word.
+- **Set `common: true` if ordinary text may look like the token**, as with `bl_` and 32 letters and digits. It must then be a whole word with a letter and a digit in it, or be long and have capitals all over it. Without it, the token is hidden even in the middle of a word.
+- **Set `ending: true` if words end like the start of the token**, as `task-` ends like `sk-`. It must then start a word; an underscore before it is fine, as in `STRIPE_KEY_sk_live_…`.
 - **If the literal part is not at the start**, set `anchor` to it and `before` to the number of characters in front of it.
 - **Add a case without a telling name beside the token.** In `ACME_TOKEN=…` the name alone gets it hidden, whether your pattern works or not.
 - **Never write out a token, not even a made-up one.** GitHub blocks the push. `{{alnum 32}}` stands for 32 random letters and digits; see `internal/cases/expand.go` for the others, including ones with a checksum.

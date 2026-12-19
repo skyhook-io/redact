@@ -288,3 +288,5 @@ curl -su bob:«{{alnum 10}}» https://api.example.com
 curl -u 'bob:«$hunter2pw»' https://api.example.com
 curl --oauth2-bearer «{{alnum 12}}» https://api.example.com
 curl -sSfLo out.tar.gz https://example.com/bob:1
+
+curl -u "joe:${AUTH_VAR:-«madeUp42»}" https://example.test

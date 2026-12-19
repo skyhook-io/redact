@@ -125,11 +125,20 @@ func (b *block) next(line string) (f Finding, skip bool) {
 		if b.left--; b.left == 0 || strings.IndexByte(content, '}') >= 0 {
 			b.kind = opensNothing
 		}
-		if at, ok := valueField(content, skipHSpace(content, 0)); ok {
+		at, ok := valueField(content, skipHSpace(content, 0))
+		if at == len(content) && at > 0 && !b.name.weak {
+			b.start(content, opensValue, at)
+			return f, false
+		}
+		if ok {
 			b.kind = opensNothing
-			if isBlockScalar(content[at:]) && !b.name.weak {
+			if isBlockScalar(content[skipYAMLProperty(content, at):]) && !b.name.weak {
 				b.start(content, opensText, at)
 				return f, false
+			}
+			if v, after, ok := quoted(content, at); ok && v.end == after && !b.name.weak {
+				b.start(content, opensQuoted, v.start)
+				return Finding{Rule: "named-value", Start: v.start, End: v.end}, false
 			}
 			var buf [1]Finding
 			if fs, _ := hideValue(content, at, formPair, name{unsure: b.name.unsure, weak: b.name.weak, env: b.name.env}, buf[:0], 0); len(fs) > 0 {
