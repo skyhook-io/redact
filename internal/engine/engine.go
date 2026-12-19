@@ -42,6 +42,7 @@ const (
 	opensPuTTY          // the private part of a PuTTY key
 	opensEncoded        // base64 that goes on
 	opensItem           // the value of a flag, as the next item of a list
+	opensHeaders        // the values of an HTTP header, as a list
 )
 
 // detector finds one kind of secret near its anchors.
@@ -97,13 +98,13 @@ type Stream struct {
 	held   []byte
 	indent int
 	field  string
-	// item is the column of a list's items, or -1. An apiVersion there starts an
-	// object of its own, one further to the right does not.
-	item int
-	// last is where the last of these others starts in held, and lastIndent and
-	// lastField are its indent and field. lastIndent is -1 if there is none.
+	// last is where the last object in a list's items starts in held, and
+	// lastIndent and lastField are its indent and field. lastIndent is -1 if
+	// there is none.
 	last, lastIndent int
 	lastField        string
+	// versioned says that held has the object's apiVersion.
+	versioned bool
 }
 
 // Next takes the next line, with its line break if it has one, and returns the
@@ -111,20 +112,25 @@ type Stream struct {
 // returns what is left at the end. Each result goes to Text or Find once.
 func (s *Stream) Next(line string) string {
 	key, col, blank := manifestField(line)
-	holding := len(s.held) > 0
-	if holding && !blank && s.item < 0 && s.field == "items" && col >= s.indent && key != "kind" {
-		s.item = col
+	before := ""
+	if !blank && len(s.held) > 0 && (col < s.indent || col == s.indent && lineStart(line) < col) {
+		before = s.Rest() // another object, or item of a list
 	}
-	inItem := holding && s.field == "items" && col > max(s.indent, s.item)
-	if key == "apiVersion" && !inItem && !(holding && col > s.indent && holdsFields(s.field)) ||
-		(!holding || col < s.indent) && startsData(line, key) {
-		before := s.Rest()
+	holding := len(s.held) > 0
+	inItem := holding && s.field == "items" && col > s.indent
+	starts := !holding && startsData(line, key)
+	if key == "apiVersion" {
+		starts = !holding || !inItem && !(col > s.indent && holdsFields(s.field)) && (col > s.indent || s.versioned)
+		s.versioned = s.versioned && holding || starts || col == s.indent
+	}
+	if starts {
+		before += s.Rest()
 		s.held = append(s.held, line...)
-		s.indent, s.field, s.item, s.lastIndent = col, strings.Clone(key), -1, -1
+		s.indent, s.field, s.lastIndent, s.versioned = col, strings.Clone(key), -1, key == "apiVersion"
 		return before
 	}
 	if !holding {
-		return line
+		return before + line
 	}
 	if key == "apiVersion" && inItem && (s.lastIndent < 0 || col <= s.lastIndent) {
 		s.last, s.lastIndent = len(s.held), col
@@ -135,12 +141,11 @@ func (s *Stream) Next(line string) string {
 	} else if !blank && col == s.lastIndent {
 		s.lastField = strings.Clone(key)
 	}
-	before := ""
 	if len(s.held) > maxManifest && s.lastIndent > 0 {
 		// The list is too long, but its last object need not be.
 		before = string(s.held[:s.last])
 		s.held = append(s.held[:0], s.held[s.last:]...)
-		s.indent, s.field, s.item, s.lastIndent = s.lastIndent, s.lastField, -1, -1
+		s.indent, s.field, s.lastIndent, s.versioned = s.lastIndent, s.lastField, -1, true
 	}
 	if len(s.held) <= maxManifest && (blank || col > s.indent || col == s.indent && key != "kind" && isSecretField(key)) {
 		return before

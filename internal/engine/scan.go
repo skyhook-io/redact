@@ -265,7 +265,12 @@ func scanTemplatePrefix(line string, start int) int {
 			depth := 1
 			for i := start + 2; i < limit; i++ {
 				if line[i] == '"' && backslashes(line, i)%2 == 0 {
-					return start
+					end := strings.IndexByte(line[i+1:limit], '"')
+					if line[i-1] != ' ' || end < 0 {
+						return start
+					}
+					i += end + 1 // $(cat "$PASSWORD_FILE")
+					continue
 				}
 				if line[i] == '(' {
 					depth++

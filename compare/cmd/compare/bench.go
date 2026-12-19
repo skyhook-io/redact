@@ -354,7 +354,8 @@ func runWorstCaseChild(toolName, caseName string) error {
 	t0 := time.Now()
 	_, callErr := callTextSafe(tool, wc.Text)
 	dur := time.Since(t0)
-	for i := 0; i < 4 && callErr == nil && dur < 50*time.Millisecond; i++ { // a short time varies more
+	// The best of five, or of as many as fit into a second.
+	for start, i := t0, 1; i < 5 && callErr == nil && time.Since(start) < time.Second; i++ {
 		t0 = time.Now()
 		_, callErr = callTextSafe(tool, wc.Text)
 		dur = min(dur, time.Since(t0))

@@ -886,3 +886,23 @@ password=\u001b[;password=demo42
 --- want
 password=[REDACTED];password=[REDACTED]
 --- end
+X-Hasura-Admin-Secret: «blueRiver99»
+X-Functions-Key: «my-func-key»
+password: ENC[AES256_GCM,data:{{base64 260}},type:str]
+let password = env::var("DB_PASSWORD")?;
+password = getattr(settings, "DB_PASSWORD", None)
+secret_key_base: <%= ENV["SECRET_KEY_BASE"] %>
+read failed: error: password: EOF
+password: op://Production/DB/password
+password: arn:aws:secretsmanager:us-east-1:123456789012:secret:db-pass
+password: ref+vault://secret/data/db#password
+    token: «abcdef0123456789»
+    token: my-token-name
+~ password = "********" -> "«Amber44»"
+~ password = "[REDACTED]" -> "«Amber44»"
+password: !unsafe «Amber44»
+PASSWORD="$1"
+DB_PASSWORD=$(cat "$PASSWORD_FILE")
+checksum/secret: {{hex 64}}
+error reading client_secret: file not found
+- secretKey: host

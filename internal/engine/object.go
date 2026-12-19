@@ -181,8 +181,8 @@ func (w *walker) walkNumber(v any, ctx walkCtx) (any, bool, *walkError) {
 		w.record("kubernetes-secret")
 		return Marker, true, nil
 	}
-	if ctx.directHide && !ctx.directNoNum {
-		w.record(ctx.directRule)
+	if ctx.directHide && !ctx.directNoNum || ctx.pluralStrong && len(fmt.Sprint(v)) >= 4 {
+		w.record(cmp.Or(ctx.directRule, "named-value"))
 		return Marker, true, nil
 	}
 	return v, false, nil
@@ -251,6 +251,13 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 	}
 	var fs []Finding
 	var rules []string
+	// separator is the one of a flag and its value in one argument of a list.
+	separator := -1
+	if ctx.inList && strings.HasPrefix(s, "--") {
+		if separator = strings.IndexAny(s, "= \n"); separator > 0 && s[separator] != '=' {
+			separator = -1
+		}
+	}
 	for _, f := range Find(ctx.header + s) {
 		if n := len(ctx.header); f.End > n {
 			if w.collect && !slices.Contains(rules, f.Rule) {
@@ -258,7 +265,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 				w.record(f.Rule)
 			}
 			f.Start, f.End = max(f.Start-n, 0), f.End-n
-			if ctx.inList && f.Start > 0 && strings.IndexAny(s, "= ") == f.Start-1 && strings.IndexAny(s[f.End:], "=\n") < 0 {
+			if separator > 0 && f.Start-1 == separator && strings.IndexAny(s[f.End:], "=\n") < 0 {
 				f.End = len(s) // --password=blue river
 			}
 			fs = append(fs, f)

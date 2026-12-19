@@ -327,9 +327,11 @@ func TestGradeTextMovedAndSwappedSecrets(t *testing.T) {
 	t.Run("secret matching marker text stays hidden", func(t *testing.T) {
 		in := "a=REDACT b=otherSecret"
 		sp := []Span{{Start: 2, End: 8}, {Start: 11, End: 22}}
-		got := GradeText(in, sp, "a=*** b=[REDACTED]", nil)
-		if got.Secrets[0].Status != StatusHidden || got.Secrets[1].Status != StatusHidden {
-			t.Errorf("secret matching marker = %+v, want both hidden", got)
+		for _, out := range []string{"a=*** b=[REDACTED]", "a=[REDACTED] b=[REDACTED]"} {
+			got := GradeText(in, sp, out, nil)
+			if got.Secrets[0].Status != StatusHidden || got.Secrets[1].Status != StatusHidden {
+				t.Errorf("secret matching marker in %q = %+v, want both hidden", out, got)
+			}
 		}
 	})
 }

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skyhook-io/redact/internal/cases"
 )
@@ -962,5 +963,28 @@ func BenchmarkObject(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// TestObjectTime checks that a long string in a list does not take longer for
+// each secret in it.
+func TestObjectTime(t *testing.T) {
+	if testing.Short() {
+		t.Skip("measures time")
+	}
+	measure := func(n int) time.Duration {
+		in := []string{"--" + strings.Repeat("x", n) + strings.Repeat(" password=Amber44", n/16)}
+		best := time.Hour
+		for range 5 {
+			start := time.Now()
+			if _, err := Object(in); err != nil {
+				t.Fatal(err)
+			}
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	if short, long := measure(8<<10), measure(128<<10); long > 64*short {
+		t.Errorf("16 times as much takes %d times as long", long/short)
 	}
 }

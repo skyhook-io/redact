@@ -49,6 +49,13 @@ type block struct {
 // start opens a block at line[at:], where a private key's header is.
 func (b *block) start(line string, kind opens, at int) {
 	*b = block{kind: kind, left: 1, indent: -1, manifest: b.manifest, inManifest: b.inManifest || b.kind == opensManifest, budget: b.budget}
+	if kind == opensHeaders {
+		start := at
+		for start > 0 && isNameByte(line[start-1]) {
+			start--
+		}
+		b.header, b.indent = headerLine(line[start:at]), lineStart(line)
+	}
 	if kind == opensPair {
 		b.name = name{start: at, end: at}
 		for b.name.start > 0 && isNameByte(line[b.name.start-1]) {
@@ -105,7 +112,9 @@ func (b *block) next(line string, offset int, out []Finding) ([]Finding, bool) {
 	if b.kind != opensManifest {
 		n := len(out)
 		skip := false
-		if b.kind == opensPair && b.header != "" {
+		if b.kind == opensHeaders {
+			out = b.headerItem(line[:trimEOL(line)], offset, out)
+		} else if b.kind == opensPair && b.header != "" {
 			out = b.headerValue(line[:trimEOL(line)], offset, out)
 		} else {
 			var f Finding
@@ -114,7 +123,7 @@ func (b *block) next(line string, offset int, out []Finding) ([]Finding, bool) {
 				out = append(out, f)
 			}
 		}
-		if !b.inManifest || skip || len(out) > n || b.kind != opensNothing && b.kind != opensPair {
+		if !b.inManifest || skip || len(out) > n || b.kind != opensNothing && b.kind != opensPair && b.kind != opensHeaders {
 			if b.inManifest && b.kind == opensNothing {
 				b.kind = opensManifest
 			}
@@ -145,6 +154,30 @@ func (b *block) headerValue(content string, offset int, out []Finding) []Finding
 	if !ok {
 		return out
 	}
+	return b.headerAt(content, at, offset, out)
+}
+
+// headerItem is headerValue for the next item of a list of them: "…", in JSON or
+// - … in YAML.
+func (b *block) headerItem(content string, offset int, out []Finding) []Finding {
+	at := lineStart(content)
+	if at == len(content) {
+		return out
+	}
+	if strings.HasPrefix(content[at:], "- ") && at >= b.indent {
+		at = skipHSpace(content, at+1)
+	} else if _, _, ok := quoted(content, at); !ok || at <= b.indent {
+		at = len(content)
+	}
+	if at == len(content) {
+		b.kind = opensNothing
+		return out
+	}
+	return b.headerAt(content, at, offset, out)
+}
+
+// headerAt hides what is in the header's value at content[at:].
+func (b *block) headerAt(content string, at, offset int, out []Finding) []Finding {
 	n, rule := len(out), "cookie"
 	switch v, _, ok := quoted(content, at); {
 	case b.header == "Authorization: ":
@@ -252,7 +285,7 @@ func (b *block) line(line string) (f Finding, skip bool) {
 			if fs, _ := hideValue(content, at, formPair, name{class: b.name.class, plural: b.name.plural, weak: b.name.weak, env: b.name.env}, buf[:0], 0); len(fs) > 0 {
 				f = fs[0]
 				f.Rule = "named-value"
-				if b.name.class == classStrong && !b.name.weak && content[at-1] == ' ' {
+				if b.name.class == classStrong && !b.name.weak && content[at-1] == ' ' && f.Start == at {
 					f.End = wholeWord(content, f.End)
 				}
 			}

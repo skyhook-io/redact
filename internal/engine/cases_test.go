@@ -72,6 +72,9 @@ func TestEveryDetectorHasCases(t *testing.T) {
 		if !slices.ContainsFunc(byID[d.id], cases.Text.Keep) {
 			t.Errorf("%s needs a case of something similar that must not change", d.id)
 		}
+		if !slices.ContainsFunc(byID[d.id], func(c cases.Text) bool { return !c.Keep() }) {
+			t.Errorf("%s needs a case of a secret", d.id)
+		}
 		if d.id == "named-value" {
 			delete(byID, d.id)
 			continue // Its anchors come from the vocabulary, which has its own test.

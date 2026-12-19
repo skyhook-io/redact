@@ -54,6 +54,9 @@ func matchCookie(line string, from, at int, out []Finding) ([]Finding, int) {
 		return out, n.end
 	}
 	i = skipHSpace(line, i+1)
+	if opensList(line, n, i) {
+		return append(out, Finding{Start: n.end, End: n.end, opens: opensHeaders}), n.end
+	}
 	list := i < len(line) && line[i] == '['
 	if list {
 		i = skipHSpace(line, i+1)
@@ -316,6 +319,9 @@ func matchBundler(line string, from, at int, out []Finding) ([]Finding, int) {
 		v = span{i, scanUnquoted(line, i)}
 	}
 	v, isHarmless := literal(line, span{v.start, max(v.start, v.end)})
+	if isEncrypted(line[v.start:v.end]) {
+		return out, v.end
+	}
 	if isHarmless || isPlaceholder(line, v.start) {
 		return out, n.end
 	}

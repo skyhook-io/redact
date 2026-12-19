@@ -34,7 +34,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	for end > start && line[end-1] == '.' {
 		end--
 	}
-	if start >= end || end-start > maxNameLen {
+	if start >= end || end-start > maxNameLen || strings.HasSuffix(line[:start], "checksum/") {
 		return out, next
 	}
 	c, plural := classify(line[start:end])
@@ -395,7 +395,12 @@ func (n *name) holdsSecret(line string, f form, val int) bool {
 		return n.class >= classSecret
 	case f == formColon && n.class == classToken && startsLine(line, n.start):
 		v, after, ok := quoted(line, val) // token: "…", as in a kubeconfig
-		return ok && v.end < after && strings.IndexByte(line[v.start:v.end], ' ') < 0
+		if !ok {
+			// Other files have it without quotes, below a user or another field.
+			v = span{val, len(strings.TrimRight(line, " \t\r"))}
+			return isSpace(line[0]) && isCredential(line[v.start:v.end])
+		}
+		return v.end < after && strings.IndexByte(line[v.start:v.end], ' ') < 0
 	default:
 		return n.class.likely() && f != formColon
 	}
@@ -512,12 +517,16 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			start, end = inDefault(line, start, end)
 		}
 		v := line[start:end]
+		// Terraform shows a change as "old" -> "new".
+		if i := skipHSpace(line, after); f == formAssign && (v == Marker || len(v) <= maxHarmlessLen && isMask(v)) && strings.HasPrefix(line[i:], `-> "`) {
+			return hideValue(line, i+3, f, n, out, after)
+		}
 		if k == 0 && len(v) <= maxHarmlessLen && (v == "" || isTemplate(v)) && !n.weak && (f == formAssign || f == formFlag) {
 			if tail := wordTail(line, after); tail-after >= 4 {
 				return append(out, Finding{Start: after, End: tail}), tail // "$USER"hunter2
 			}
 		}
-		if v == "" || v == Marker {
+		if v == "" || v == Marker || isEncrypted(v) {
 			return out, after
 		}
 		if f == formFlag && isOption(v) || n.keeps(v, f) && !(isTemplate(v) && n.opensQuoted(line, f, end, after, k)) {
@@ -537,6 +546,9 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		return out, after
 	}
 
+	if strings.HasPrefix(line[at:], "<%") { // <%= ENV["SECRET_KEY_BASE"] %>
+		return out, next
+	}
 	if n.quote != 0 && f == formFlag || f == formFlag && isOption(line[at:]) || !described && isNonScalarStart(line, at, f) || isPlaceholder(line, at) {
 		return out, next
 	}
@@ -563,7 +575,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if f == formPair && startsLine(line, n.start) {
 		end = restOfValue(line, end)
 	}
-	if line[at:end] == Marker {
+	if v := line[at:end]; v == Marker || isEncrypted(v) {
 		return out, end
 	}
 	at, end = inDefault(line, at, end)
@@ -578,7 +590,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			}
 		}
 	}
-	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && isKeyName(v) {
+	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && (isKeyName(v) || strings.HasSuffix(line[:n.start], "- ")) {
 		return out, next
 	}
 	if f == formColon && messageWords.has(v) && end+1 < len(line) && line[end] == ' ' && (isLower(line[end+1]) || isDigit(line[end+1])) {
@@ -803,7 +815,10 @@ var sqlTypes = wordSet{"char", "varchar", "nvarchar", "varchar2", "binary", "var
 // from elsewhere, such as os.Getenv("…"), or the type of a column.
 func isCall(line string, at int) bool {
 	i := at
-	for i < len(line) && (isWord(line[i]) || line[i] == '.') {
+	for i < len(line) && (isWord(line[i]) || line[i] == '.' || line[i] == ':' && strings.HasPrefix(line[i:min(len(line), i+2)], "::")) {
+		if line[i] == ':' {
+			i++
+		}
 		i++
 	}
 	if i+1 >= len(line) || i == at || isDigit(line[at]) {
@@ -820,6 +835,9 @@ func isCall(line string, at int) bool {
 		if strings.HasPrefix(line[i+1:], terraform) {
 			return true
 		}
+	}
+	if line[at:i] == "getattr" {
+		return true
 	}
 	return strings.IndexByte(`"')&`, line[i+1]) >= 0 || strings.IndexByte(line[at:i], '.') > 0 || sqlTypes.has(line[at:i])
 }
@@ -843,7 +861,7 @@ func isExpression(line string, at, end int, f form) bool {
 
 // skipYAMLProperty skips the &anchor or !!type that can be before a value.
 func skipYAMLProperty(line string, at int) int {
-	if line[at] == '&' || strings.HasPrefix(line[at:], "!!") {
+	if line[at] == '&' || strings.HasPrefix(line[at:], "!!") || strings.HasPrefix(line[at:], "!unsafe ") {
 		if i := strings.IndexByte(line[at:min(len(line), at+64)], ' '); i > 1 {
 			if i = skipHSpace(line, at+i); i < len(line) {
 				return i
@@ -877,7 +895,7 @@ func restOfValue(line string, end int) int {
 }
 
 // isKeyName reports whether v, which is in lower case, can be the name of a key,
-// as after secretKey: in an ExternalSecret.
+// as after secretKey: in an ExternalSecret. There the field often starts an item.
 func isKeyName(v string) bool {
 	c, _ := classify(v)
 	return c != classNone || v == "username" || strings.ContainsAny(v, "-_")

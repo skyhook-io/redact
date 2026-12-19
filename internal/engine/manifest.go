@@ -275,6 +275,9 @@ type manifest struct {
 	key   int
 	shown bool
 	quote byte
+	// first says that the next line is the first one of the object, which can
+	// have the dash of a list.
+	first bool
 }
 
 // endsAt reports whether a block of the kind, found at a column while the
@@ -293,6 +296,9 @@ func (m *manifest) next(line string, offset int, out []Finding) (_ []Finding, in
 	content := line[:trimEOL(line)]
 	name, field, blank := manifestField(content)
 	col := lineStart(content)
+	if m.first {
+		col, m.first = field, false
+	}
 	switch {
 	case col == len(content):
 		return out, true, m.inData
@@ -403,30 +409,26 @@ func fieldName(line string, i int) (string, int) {
 	return line[i:end], end
 }
 
-// above hides the data between the line with apiVersion, or the first one of
-// the data if that is further down, and the one with kind: Secret or
-// kind: SecretList, which starts at end. It reads no more than budget.
+// above hides the data of the object that has kind: Secret or kind: SecretList
+// in the line at end, where the data is above that line. It reads no more than
+// budget.
 func (m manifest) above(text string, end int, budget *int, out []Finding) []Finding {
-	start, data := end, -1
+	if _, col, _ := manifestField(text[end:]); lineStart(text[end:]) < col {
+		return out // the object starts here, after the dash of a list
+	}
+	// data is where to start hiding, nested the column of an apiVersion further
+	// to the right, or -1, and version where that of the object is, or -1.
+	start, data, nested, version := end, -1, -1, -1
 	defer func() { *budget -= end - start }()
-	// nested is the column of an apiVersion further to the right, or -1, and item
-	// that of the line below.
-	nested, item := -1, 0
-	for {
-		if end-start > min(maxManifest, *budget) {
-			return out
-		}
-		if start == 0 {
-			break
-		}
+	for start > 0 {
 		start = strings.LastIndexByte(text[:start-1], '\n') + 1
-		key, col, blank := manifestField(text[start:])
-		if !blank && col == m.indent && key == "kind" {
-			return out
-		}
-		if !blank && (col < m.indent || col == m.indent && !isSecretField(key)) {
+		if end-start > min(maxManifest, *budget) {
+			if version < 0 {
+				return out
+			}
 			break
 		}
+		key, col, blank := manifestField(text[start:])
 		if blank {
 			continue
 		}
@@ -434,24 +436,31 @@ func (m manifest) above(text string, end int, budget *int, out []Finding) []Find
 			if key == "apiVersion" && (nested < 0 || col < nested) {
 				nested = col
 			}
-			item = col
 			continue
 		}
-		if nested >= 0 && !holdsFields(key) && !(m.list && key == "items" && nested > item) {
-			return out
+		// Not those of the object before.
+		another := key == "kind" || nested >= 0 && !holdsFields(key) && !(m.list && key == "items")
+		if col < m.indent || !isSecretField(key) || another {
+			break
 		}
-		nested, item = -1, col
-		if startsData(text[start:lineEnd(text, start)], key) {
+		if version >= 0 && key == "apiVersion" {
+			data = version // what is above is of another object
+			break
+		}
+		nested = -1
+		if line := text[start:lineEnd(text, start)]; key == "apiVersion" {
+			data, version = start, start
+		} else if startsData(line, key) {
 			data = start
 		}
-		if key == "apiVersion" {
-			data = lineEnd(text, start)
-			break
+		if lineStart(text[start:]) < col {
+			break // the dash of a list
 		}
 	}
 	if data < 0 {
 		return out
 	}
+	m.first = true
 	for i := data; i < end; {
 		eol := lineEnd(text, i)
 		out, _, _ = m.next(text[i:eol], i, out)
@@ -466,6 +475,7 @@ func startsData(line, key string) bool {
 	if key != "data" && key != "stringData" {
 		return false
 	}
+	line, _, _ = strings.Cut(line, " #")
 	line = strings.TrimRight(line, " \t\r\n{")
 	return line[len(line)-1] == ':'
 }

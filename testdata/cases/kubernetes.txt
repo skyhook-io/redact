@@ -681,3 +681,81 @@ stringData:
   «third»"
   b: «Qmx1ZU90dGVyNyE=»
 --- end
+--- input
+apiVersion: v1
+kind: List
+items:
+- data:
+    pw: «Qmx1ZU90dGVyNyE=»
+  kind: Secret
+  metadata:
+    name: a
+--- end
+--- input
+apiVersion: v1
+items:
+- apiVersion: v1
+  data:
+    a: «Qmx1ZU90dGVyNyE=»
+  metadata:
+    name: a
+- apiVersion: v1
+  data:
+    a: «Qmx1ZU90dGVyNyI=»
+kind: SecretList
+--- end
+--- input
+data: # of the database
+  foo: «Qmx1ZU90dGVyNyE=»
+kind: Secret
+--- end
+--- input
+data:
+  foo: «Qmx1ZU90dGVyNyE=»
+apiVersion: v1
+kind: Secret
+--- end
+--- input
+apiVersion: v1
+kind: List
+items:
+- apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: a
+- metadata:
+    name: b
+  data:
+    foo: «Qmx1ZU90dGVyNyE=»
+  kind: Secret
+  apiVersion: v1
+- data:
+    foo: Qmx1ZU90dGVyNyE=
+  apiVersion: v1
+  kind: ConfigMap
+--- end
+--- input
+- apiVersion: v1
+  data:
+    foo: Qmx1ZU90dGVyNyE=
+- kind: Secret
+  apiVersion: v1
+--- end
+--- input
+spec:
+  ownerReferences:
+  - apiVersion: apps/v1
+    kind: ReplicaSet
+data:
+  user: «ZGVtbw==»
+kind: Secret
+--- end
+--- input
+apiVersion: v1
+data:
+  cert: 15aboDdTDkg8TqzC
+metadata:
+  name: child
+apiVersion: v1
+kind: Secret
+--- end

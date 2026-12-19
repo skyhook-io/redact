@@ -98,6 +98,8 @@ func classify(name string) (c class, plural bool) {
 			return classStrong, plural
 		}
 		return classPass, plural
+	case hasPrefixFold(name, "checksum/"): // of a Secret, in a Helm chart
+		return classNone, false
 	case eqFold(last, "secret"):
 		if prev == "" && !hasSuffixFold(name, "string") {
 			return classSecret, plural
@@ -125,7 +127,7 @@ func classify(name string) (c class, plural bool) {
 				return classNone, false // and not INPUT_API_TOKEN
 			}
 		}
-		if strong || hasPrefixFold(name, "x-") {
+		if strong || hasPrefixFold(name, "x-") { // a header
 			return classStrong, plural
 		}
 		return classToken, plural
@@ -136,7 +138,7 @@ func classify(name string) (c class, plural bool) {
 		if plainKeys.has(prev) || settingWords.has(prev) {
 			return classNone, false
 		}
-		if strongKeys.has(prev) {
+		if strongKeys.has(prev) || hasPrefixFold(name, "x-functions-") { // of Azure
 			return classStrong, plural
 		}
 		return classWeak, plural
@@ -192,7 +194,7 @@ var (
 		"eos", "bos", "pad", "unk", "stop", "start", "special", "input", "output", "prompt", "completion", "cached", "reasoning", "usage", "first", "last", "per", "remaining", "limit"}
 	referenceSecrets = wordSet{"existing", "pull", "tls", "image", "from", "target", "source", "cert", "certificate"}
 	strongSecrets    = wordSet{"client", "app", "shared", "consumer", "webhook", "signing", "jwt", "hmac", "api", "cookie",
-		"session", "oauth", "oauth2", "oidc", "token", "access", "auth", "hook", "bot", "master", "encryption"}
+		"session", "oauth", "oauth2", "oidc", "token", "access", "auth", "hook", "bot", "master", "encryption", "admin"}
 	strongTokens = wordSet{"access", "api", "auth", "bearer", "refresh", "session", "id", "csrf", "xsrf", "security", "secret",
 		"bot", "app", "user", "admin", "personal", "deploy", "registry", "github", "gitlab", "slack", "vault", "npm", "oauth",
 		"oauth2", "service", "webhook", "registration", "join", "bootstrap", "login", "identity", "private"}

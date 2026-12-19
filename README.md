@@ -82,7 +82,7 @@ All of them as text, goredact with its default profile and flare-redact with its
 
 | Cases from | Secrets | redact | betterleaks | flare-redact¹ | goredact² | mask-go | portcullis |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| this project | 1,086 | **1,086** | 365 | 411 | 200 | 215 | 222 |
+| this project | 1,110 | **1,110** | 365 | 416 | 200 | 215 | 222 |
 | betterleaks | 1,164 | 1,059 | **1,164** | 831 | 435 | 249 | 379 |
 | flare-redact | 162 | 135 | 64 | **162** | 14 | 46 | 49 |
 | goredact | 192 | 184 | 154 | 170 | **192** | 82 | 70 |
@@ -96,7 +96,7 @@ Each library does best on its own cases, this one too, so look at the other rows
 False alarms are harder to compare:
 
 - On 66,691 lines of logs from real clusters, which we can't publish, it changed none. Neither did `mask-go`, `betterleaks` and `goredact`; `goredact`'s deep profile changed 458, `flare-redact` 2 and `portcullis` 3,678.
-- Of 3,167 cases that the other libraries' tests call harmless, it changes 682, more than any of them; `flare-redact` follows with 673. In 329 of ours, the value stands beside a name such as `API_KEY`. Many cases are there to show that a scanner reports only valid keys, not one with a character too few. We hide such a key on purpose: it may be a real one, cut off.
+- Of 3,167 cases that the other libraries' tests call harmless, it changes 678, more than any of them; `flare-redact` follows with 673. In 325 of ours, the value stands beside a name such as `API_KEY`. Many cases are there to show that a scanner reports only valid keys, not one with a character too few. We hide such a key on purpose: it may be a real one, cut off.
 
 Other tools are the better choice if you need
 
@@ -113,7 +113,7 @@ No redactor catches everything, and this one leaves some things alone on purpose
 - A secret with no known format and no telling name, such as `deepgram = 3f9a…`. It doesn't guess at random-looking strings.
 - The rest of an unquoted password with spaces in it: `password = correct horse`.
 - A command written as a list, such as `["redis-cli", "-a", "…"]`, and other data whose structure matters, in text mode. Give `Object` or `--json` what is JSON.
-- A Kubernetes Secret as YAML on one line with braces, one with a timestamp or pod name before every line, and a `SecretList` above 2 MB that doesn't say for each item that it is a Secret.
+- A Kubernetes Secret as YAML on one line with braces, one as JSON with several fields on a line and its `data` on another, one with a timestamp or pod name before every line, and a `SecretList` above 2 MB that doesn't say for each item that it is a Secret.
 - A value on the line after its name, except in YAML and JSON. Text mode also needs the name first: not `{"value": "…", "name": "DB_PASSWORD"}`.
 - Other places where a hidden value appears again without its name.
 - Names in languages other than English, except the word for password in about 30 of them.

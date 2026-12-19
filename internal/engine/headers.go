@@ -41,6 +41,14 @@ func matchStandaloneBearer(line string, from, at int, out []Finding) ([]Finding,
 	return append(out, Finding{Start: start, End: stop}), valEnd
 }
 
+// opensList reports whether the header n has its values in the next lines, as a
+// list in JSON or YAML. at is where its value would be.
+func opensList(line string, n name, at int) bool {
+	rest := strings.TrimRight(line[at:], " \t\r")
+	outer, _ := n.outer()
+	return (rest == "[" || rest == "" && n.quote == 0) && startsLine(line, outer)
+}
+
 func matchAuthorization(line string, from, at int, out []Finding) ([]Finding, int) {
 	end := at + len("authorization")
 	if end < len(line) && isAlnum(line[end]) {
@@ -90,6 +98,9 @@ func matchAuthorization(line string, from, at int, out []Finding) ([]Finding, in
 		return out, end
 	}
 	pos = skipHSpace(line, pos+1)
+	if opensList(line, n, pos) {
+		return append(out, Finding{Start: end, End: end, opens: opensHeaders}), end
+	}
 	if pos >= len(line) {
 		return out, end
 	}
@@ -153,6 +164,9 @@ func parseCredentials(line string, pos int, out []Finding) ([]Finding, int) {
 		// The word after one of these is the credential. After another word,
 		// as in "Authorization: token missing for", it must look like one.
 		credEnd := scanHeaderCred(line, start)
+		if v, after, ok := quoted(line, start); ok && v.end < after {
+			start, credEnd = v.start, v.end
+		}
 		if eqFold(scheme, "oauth") && strings.HasPrefix(line[start:], "oauth_") {
 			return scanAuthParams(line, end, len(line), "oauth_signature", out) // OAuth 1.0
 		}

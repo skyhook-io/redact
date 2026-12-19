@@ -12,17 +12,24 @@ func harmless(v string) bool {
 	if harmlessWords.has(v) {
 		return true
 	}
-	if strings.HasPrefix(v, "ENC[") && len(v) > 5 { // encrypted by SOPS
+	if isEncrypted(v) {
 		return true
 	}
 	if len(v) > 3 && (v[0] == '^' || v[0] == '~') && strings.Trim(v[1:], "0123456789.") == "" && strings.Count(v, ".") == 2 {
 		return true // "generate-password": "~1.7.1"
 	}
-	if isTemplate(v) || isMask(v) || isEnvVarName(v) || isFilePath(v) {
-		return true
-	}
-	return false
+	return isReference(v) || isTemplate(v) || isMask(v) || isEnvVarName(v) || isFilePath(v)
 }
+
+// isReference reports whether v says where a secret is, as 1Password, AWS and
+// Vault write it.
+func isReference(v string) bool {
+	return strings.HasPrefix(v, "op://") || strings.HasPrefix(v, "arn:aws:") || strings.HasPrefix(v, "ssm://") ||
+		strings.HasPrefix(v, "ref+") && strings.Contains(v, "://") || strings.HasPrefix(v, "vault:") && strings.Contains(v, "/")
+}
+
+// isEncrypted reports whether SOPS wrote v. It can be long.
+func isEncrypted(v string) bool { return len(v) > 5 && strings.HasPrefix(v, "ENC[") }
 
 func isBlank(s string) bool {
 	for i := 0; i < len(s); i++ {
@@ -79,6 +86,9 @@ var errorWords = wordSet{"connection", "dial", "permission", "unexpected", "sign
 // line[start:end], in the middle of a line.
 func isError(line string, start, end int) bool {
 	v, rest := strings.TrimSuffix(line[start:end], ":"), line[end:]
+	if v == "EOF" || v == "file" && strings.HasPrefix(rest, " not ") {
+		return true
+	}
 	if len(rest) < 2 || rest[0] != ' ' {
 		return false
 	}
@@ -163,7 +173,7 @@ func firstClosing(v string) int {
 func literal(line string, v span) (_ span, isHarmless bool) {
 	v.start, v.end = inDefault(line, v.start, v.end)
 	s := line[v.start:v.end]
-	return v, s == "" || len(s) <= maxHarmlessLen && harmless(s)
+	return v, s == "" || len(s) <= maxHarmlessLen && harmless(s) || isEncrypted(s)
 }
 
 // inDefault narrows line[start:end] to the default if it is ${NAME:-default}.
@@ -182,6 +192,9 @@ func isTemplate(v string) bool {
 	}
 	switch v[0] {
 	case '$':
+		if n == 2 && strings.IndexByte("123456789@*", v[1]) >= 0 {
+			return true // an argument of a script
+		}
 		// ${...}
 		if v[1] == '{' && v[n-1] == '}' && n >= 3 {
 			return firstClosing(v[2:]) == n-3

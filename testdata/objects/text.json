@@ -116,5 +116,44 @@
         "key.pem": "[REDACTED]\n"
       }
     }
+  },
+  {
+    "name": "log_lines_in_a_list",
+    "input": {
+      "events": [
+        "password=hunter2 failed to connect to db.internal after 3 retries",
+        "DB_PASSWORD=hunter2; ./start.sh"
+      ],
+      "args": [
+        "--password=blue river99",
+        "--verbose"
+      ]
+    },
+    "want": {
+      "events": [
+        "password=[REDACTED] failed to connect to db.internal after 3 retries",
+        "DB_PASSWORD=[REDACTED]; ./start.sh"
+      ],
+      "args": [
+        "--password=[REDACTED]",
+        "--verbose"
+      ]
+    }
+  },
+  {
+    "name": "kubectl_create_secret_in_two_lists",
+    "input": {
+      "command": ["kubectl", "create", "secret", "generic", "demo"],
+      "args": ["--from-literal", "foo=Amber44"]
+    },
+    "want": {
+      "command": ["kubectl", "create", "secret", "generic", "demo"],
+      "args": ["--from-literal", "foo=[REDACTED]"]
+    }
+  },
+  {
+    "name": "numbers_under_passwords",
+    "input": {"passwords": {"alice": 123456, "count": 2}},
+    "want": {"passwords": {"alice": "[REDACTED]", "count": 2}}
   }
 ]

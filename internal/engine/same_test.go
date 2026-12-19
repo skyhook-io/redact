@@ -17,21 +17,23 @@ import (
 var textShows = map[string]struct {
 	words, why string
 }{
-	"command_and_args":             {"AA BB123 demoP4ss hunter2pw", "args and command are two lists"},
-	"command_after_a_wrapper":      {"demoRose42 demoRose43", "-a in a list tells nothing without the command"},
-	"default_in_an_argument":       {"MarbleHorse55", "-p in a list tells nothing without the command"},
-	"http_headers":                 {"YAML:YIIGhgYGKwYBBQUC indented:YIIGhgYGKwYBBQUC", "a header with its value in the next line as a list item"},
-	"lists_under_weak_names":       {"YAML:aBcd12eF34gH56ijk78LMno demoRose43 indented:aBcd12eF34gH56ijk78LMno", "-a in a list tells nothing without the command"},
-	"command_in_a_command":         {"MarbleHorse55", "-a in a list tells nothing without the command"},
-	"command_lists":                {"hunter2 hunter22", "-u and -a in a list tell nothing without the command"},
-	"command_name_as_argument":     {"MySecretPass99 Orchard42 Rose42!", "-p in a list tells nothing without the command"},
-	"helm_values":                  {"hunter2-admin hunter2-reader", "users and their passwords under passwords:"},
-	"lists_of_descriptions":        {"hunter2pw", "the name is that of the list"},
-	"numbers_after_secret_names":   {"123456", "the name is that of the list"},
-	"bundler_and_described_secret": {"aB3xK9mZ2qP8wL4v", "db_secret: in text is often the name of one"},
-	"pairs_in_other_languages":     {"hunter2-prod", "other languages are read only right before the value"},
-	"two_defaults":                 {"YAML:${HOST} YAML:and", "only a variable is left"},
-	"secret_data_and_stringdata":   {"JSON:1234 JSON:9876 JSON:aHVudGVyMi1rZXk= JSON:admin JSON:not-a-ref-inside-secret indented:9876 indented:aHVudGVyMi1rZXk= indented:not-a-ref-inside-secret", "no Secret has objects in its data"},
+	"command_and_args":                   {"AA BB123 demoP4ss hunter2pw", "args and command are two lists"},
+	"command_after_a_wrapper":            {"demoRose42 demoRose43", "-a in a list tells nothing without the command"},
+	"default_in_an_argument":             {"MarbleHorse55", "-p in a list tells nothing without the command"},
+	"kubectl_create_secret_in_two_lists": {"Amber44", "args and command are two lists"},
+	"log_lines_in_a_list":                {"river99", "an unquoted value ends at a space"},
+	"numbers_under_passwords":            {"123456", "users and their passwords under passwords:"},
+	"lists_under_weak_names":             {"YAML:aBcd12eF34gH56ijk78LMno demoRose43 indented:aBcd12eF34gH56ijk78LMno", "-a in a list tells nothing without the command"},
+	"command_in_a_command":               {"MarbleHorse55", "-a in a list tells nothing without the command"},
+	"command_lists":                      {"hunter2 hunter22", "-u and -a in a list tell nothing without the command"},
+	"command_name_as_argument":           {"MySecretPass99 Orchard42 Rose42!", "-p in a list tells nothing without the command"},
+	"helm_values":                        {"hunter2-admin hunter2-reader", "users and their passwords under passwords:"},
+	"lists_of_descriptions":              {"hunter2pw", "the name is that of the list"},
+	"numbers_after_secret_names":         {"123456", "the name is that of the list"},
+	"bundler_and_described_secret":       {"aB3xK9mZ2qP8wL4v", "db_secret: in text is often the name of one"},
+	"pairs_in_other_languages":           {"hunter2-prod", "other languages are read only right before the value"},
+	"two_defaults":                       {"YAML:${HOST} YAML:and", "only a variable is left"},
+	"secret_data_and_stringdata":         {"JSON:1234 JSON:9876 JSON:aHVudGVyMi1rZXk= JSON:admin JSON:not-a-ref-inside-secret indented:9876 indented:aHVudGVyMi1rZXk= indented:not-a-ref-inside-secret", "no Secret has objects in its data"},
 }
 
 // TestSameAsObject writes the object cases as JSON and as the YAML that kubectl

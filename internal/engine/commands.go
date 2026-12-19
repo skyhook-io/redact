@@ -16,10 +16,12 @@ type command struct {
 	flag string
 	// glued says that the password must follow the flag without a space.
 	glued bool
+	// runs says that another command follows the options.
+	runs bool
 }
 
 var commands = []command{
-	{name: "sshpass", flag: "-p"},
+	{name: "sshpass", flag: "-p", runs: true},
 	{name: "docker", sub: "login", flag: "-p"},
 	{name: "podman", sub: "login", flag: "-p"},
 	{name: "helm", sub: "login", flag: "-p"},
@@ -59,14 +61,17 @@ func commandDetectors() []detector {
 		},
 		{
 			id:      "postgres-password",
-			anchors: []string{"with password ", "encrypted password "},
+			anchors: []string{" password '"},
 			fold:    true,
 			match: func(line string, from, at int, out []Finding) ([]Finding, int) {
-				i := skipHSpace(line, at+strings.IndexByte(line[at:], ' ')+len("password "))
-				if i >= len(line) || line[i] != '\'' {
-					return out, i
+				i := at + len(" password ")
+				before := strings.ToLower(line[max(from, at-maxHarmlessLen):at])
+				if strings.HasSuffix(before, "with") || strings.HasSuffix(before, "encrypted") ||
+					(strings.Contains(before, "create ") || strings.Contains(before, "alter ")) &&
+						(strings.Contains(before, " user ") || strings.Contains(before, " role ")) {
+					return hideArgument(line, i, out)
 				}
-				return hideArgument(line, i, out)
+				return out, i
 			},
 		},
 		{
@@ -76,7 +81,7 @@ func commandDetectors() []detector {
 		},
 		{
 			id:      "password-stdin",
-			anchors: []string{"--password-stdin"},
+			anchors: []string{"--password-stdin", "--with-token"},
 			match:   matchPasswordStdin,
 		},
 		{
@@ -125,6 +130,8 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 			return hideArgument(line, i, out)
 		case c.flag != "" && strings.HasPrefix(arg, c.flag):
 			return hideArgument(line, v.start+len(c.flag), out)
+		case c.runs && !strings.HasPrefix(arg, "-"):
+			return out, i // sshpass -e ssh -p 2222
 		}
 		i = end
 	}
@@ -148,8 +155,11 @@ func commandArguments(args []string) map[int][]Finding {
 
 // argumentsOf is commandArguments for the command at args[first].
 func argumentsOf(args []string, first int) map[int][]Finding {
-	if commandName(args[first]) == "curl" {
+	switch commandName(args[first]) {
+	case "curl":
 		return curlArguments(args, first+1)
+	case "kubectl":
+		return literalArguments(args, first+1)
 	}
 	j := slices.IndexFunc(commands, func(c command) bool { return c.name == commandName(args[first]) })
 	if j < 0 {
@@ -183,6 +193,8 @@ func argumentsOf(args []string, first int) map[int][]Finding {
 			return hide(i+1, 0)
 		case c.flag != "" && strings.HasPrefix(arg, c.flag):
 			return hide(i, len(c.flag))
+		case c.runs && !strings.HasPrefix(arg, "-"):
+			return nil
 		}
 	}
 	return nil
@@ -221,7 +233,26 @@ func isOption(s string) bool {
 
 func isKnownCommand(arg string) bool {
 	name := commandName(arg)
-	return name == "curl" || slices.ContainsFunc(commands, func(c command) bool { return c.name == name })
+	return name == "curl" || name == "kubectl" || slices.ContainsFunc(commands, func(c command) bool { return c.name == name })
+}
+
+// literalArguments is commandArguments for kubectl create secret, whose
+// --from-literal can be an argument of its own.
+func literalArguments(args []string, i int) map[int][]Finding {
+	found := map[int][]Finding{}
+	if !slices.Contains(args[i:], "secret") {
+		return nil
+	}
+	for ; i+1 < len(args); i++ {
+		value := strings.IndexByte(args[i+1], '=') + 1
+		if args[i] != "--from-literal" || value == 0 {
+			continue
+		}
+		if v, isHarmless := literal(args[i+1], span{value, len(args[i+1])}); !isHarmless {
+			found[i+1] = []Finding{{Start: v.start, End: v.end}}
+		}
+	}
+	return found
 }
 
 // curlArguments is commandArguments for curl, whose arguments start at i.
@@ -346,10 +377,10 @@ func matchFromLiteral(line string, from, at int, out []Finding) ([]Finding, int)
 	return hideArgument(line, i+1, out)
 }
 
-// matchPasswordStdin reads echo PASSWORD | docker login --password-stdin, and
-// the same with <<< PASSWORD at the end.
+// matchPasswordStdin reads echo PASSWORD | docker login --password-stdin, the
+// same with <<< PASSWORD at the end, and gh auth login --with-token.
 func matchPasswordStdin(line string, from, at int, out []Finding) ([]Finding, int) {
-	end := at + len("--password-stdin")
+	end := argumentEnd(line, at)
 	if i := skipHSpace(line, end); strings.HasPrefix(line[i:], "<<<") {
 		return hideArgument(line, skipHSpace(line, i+3), out)
 	}
@@ -363,13 +394,15 @@ func matchPasswordStdin(line string, from, at int, out []Finding) ([]Finding, in
 	if i < 0 || first+i > 0 && isNameByte(line[first+i-1]) {
 		return out, end
 	}
-	for i += first; i < len(before); {
-		if i = skipHSpace(before, argumentEnd(before, i)); i == len(before) || strings.IndexByte("|;&)`", before[i]) >= 0 {
-			break
+	i = skipHSpace(before, argumentEnd(before, first+i))
+	for i < len(before) && strings.IndexByte("|;&)`", before[i]) < 0 {
+		next := argumentEnd(before, i)
+		if !isOption(before[i:]) && strings.IndexByte(before[i:next], '%') < 0 { // printf '%s'
+			var after int
+			out, after = hideArgument(before, i, out)
+			next = max(next, after)
 		}
-		if !isOption(before[i:]) && before[i:min(i+3, len(before))] != "'%s" {
-			out, _ = hideArgument(before, i, out)
-		}
+		i = skipHSpace(before, max(next, i+1))
 	}
 	return out, end
 }

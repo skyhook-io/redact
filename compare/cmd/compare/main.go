@@ -562,7 +562,7 @@ func runPrivateLogs(dir string, tools []compare.Tool) error {
 		if err != nil {
 			return err
 		}
-		if !d.IsDir() {
+		if d.Type().IsRegular() {
 			files = append(files, path)
 		}
 		return nil

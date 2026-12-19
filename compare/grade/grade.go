@@ -508,11 +508,11 @@ func classifySecret(secret, rep string) SecretStatus {
 	if secret == "" {
 		return StatusHidden
 	}
+	if rep != secret && (rep == "" || isPureMarker(rep)) {
+		return StatusHidden // also where the secret is a word of the marker
+	}
 	if strings.Contains(rep, secret) {
 		return StatusShown
-	}
-	if rep == "" || isPureMarker(rep) {
-		return StatusHidden
 	}
 	cleaned := stripKnownMarkers(rep)
 	if cleaned == "" {
