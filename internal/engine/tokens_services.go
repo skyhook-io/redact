@@ -40,6 +40,8 @@ var serviceTokens = []*token{
 	{id: "frameio-token", pattern: `fio-u-[A-Za-z0-9_=-]{64,}`},
 	// https://documentation.notification.canada.ca/en/start.html
 	{id: "gcnotify-api-key", pattern: `gcntfy-[a-z0-9_]{1,64}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`},
+	// Highnote: it starts like a Stripe key, but goes on in base64.
+	{id: "highnote-key", pattern: `sk_(?:live|test)_[A-Za-z0-9+/]{40,}={0,2}`},
 	// https://developers.hubspot.com/docs/apps/legacy-apps/private-apps/overview
 	{id: "hubspot-token", pattern: `pat-(?:na1|na2|eu1|ap1)-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`},
 	// https://developers.klaviyo.com/en/docs/authenticate

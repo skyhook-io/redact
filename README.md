@@ -87,7 +87,7 @@ Hostile input is made to be slow, such as `key=` thousands of times over. There 
 
 <sub>¹ With a fixed mask. By default it shows the start of a token, and the numbers are lower. ² Its deep profile.</sub>
 
-Each library does best on its own cases, this one too, so look at the other rows: there it comes first every time. What it leaves is mostly ids that are public, user names in URLs, filler such as `aaaaaaaa`, and values with only the name of a product beside them.
+Each library does best on its own cases, this one too, so look at the other rows: there it comes second only to the library that wrote them. What it leaves is mostly public ids, user names and the fixed start of webhook addresses beside a hidden secret, filler such as `aaaaaaaa`, and values with only the name of a product beside them.
 
 False alarms are harder to compare:
 

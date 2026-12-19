@@ -109,6 +109,11 @@ short fio-u-{{alnum 16}} ignored
 docs mention gcntfy- prefix
 short gcntfy-my-key-1234 ignored
 
+# highnote-key
+HIGHNOTE="«sk_live_{{alnum 10}}/{{alnum 60}}==»"
+auth «sk_test_{{alnum 20}}+{{alnum 60}}» sent
+GET /files/sk_live_short/{{alnum 12}}/list
+
 # hubspot-token
 2026-12-19T01:00:00Z INFO crm «pat-na1-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» ok
 2026-12-19T01:00:00Z INFO crm «pat-na2-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» ok
