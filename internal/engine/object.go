@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -59,30 +60,57 @@ func (e *walkError) format() error {
 }
 
 type walkCtx struct {
-	depth        int
-	secretData   bool
-	pluralStrong bool
-	directHide   bool
-	directNoNum  bool
-	directRule   string
-	inSecretList bool
-	// weak is the class of a name that only may hold a secret, or classNone.
-	weak class
+	depth      int
+	directRule string
 	// header is the start of the line, such as "Authorization: ", if the value
 	// is that of an HTTP header with credentials in it.
 	header string
 	// hide is what to hide in a string, when the list it is in says so.
 	hide []Finding
+	// command is the prefix of a known command that an args list belongs to.
+	command []string
+	// weak is the class of a name that only may hold a secret, or classNone.
+	weak         class
+	secretData   bool
+	pluralStrong bool
+	directHide   bool
+	directNoNum  bool
+	inSecretList bool
 	// strong says that the name of a list tells for sure that it holds secrets.
 	strong bool
-	// command is the one that a list of arguments belongs to.
-	command []string
+	// flagHidesFirst says the preceding command list ends with a secret flag.
+	flagHidesFirst bool
+}
+
+const cycleDepth = 32
+
+// containerID identifies a live map or non-empty slice on the active walk stack.
+type containerID struct {
+	ptr uintptr
+	n   int // slice length, or -1 for maps
 }
 
 type walker struct {
 	collect  bool
 	findings []ObjectFinding
 	path     []pathStep
+	active   map[containerID]struct{}
+}
+
+func (w *walker) enterContainer(v any, n int) (containerID, bool) {
+	id := containerID{ptr: reflect.ValueOf(v).Pointer(), n: n}
+	if w.active == nil {
+		w.active = make(map[containerID]struct{}, 16)
+	}
+	if _, exists := w.active[id]; exists {
+		return containerID{}, false
+	}
+	w.active[id] = struct{}{}
+	return id, true
+}
+
+func (w *walker) leave(id containerID) {
+	delete(w.active, id)
 }
 
 func (w *walker) record(rule string) {
@@ -216,6 +244,14 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 	if m == nil {
 		return nil, false, nil
 	}
+	var id containerID
+	if ctx.depth >= cycleDepth && len(m) > 0 {
+		var ok bool
+		id, ok = w.enterContainer(m, -1)
+		if !ok {
+			return nil, false, &walkError{msg: "redact: cyclic reference"}
+		}
+	}
 	isSecret := ctx.inSecretList || isK8sSecret(m)
 	isSecretList := isK8sSecretList(m)
 
@@ -232,7 +268,10 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		}
 		child := mapFieldCtx(in, k, isSecret, isSecretList, pc, pplural, isPair)
 		if k == "args" {
-			child.command = stringList(m["command"]) // as in a container
+			if cmd, ok := m["command"]; ok {
+				child.command = knownCommandList(cmd) // as in a container
+				child.flagHidesFirst = flagHidesNext(lastString(cmd))
+			}
 		}
 		for _, f := range pairNames(k) {
 			if s, ok := m[f].(string); ok && child.header == "" {
@@ -251,6 +290,9 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 			w.path = w.path[:len(w.path)-1]
 		}
 		if err != nil {
+			if id.ptr != 0 {
+				w.leave(id)
+			}
 			err.steps = append(err.steps, pathStep{key: k, index: -1})
 			return nil, false, err
 		}
@@ -260,6 +302,9 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		if !w.collect {
 			out[k] = rv
 		}
+	}
+	if id.ptr != 0 {
+		w.leave(id)
 	}
 	return out, changed, nil
 }
@@ -371,31 +416,39 @@ func (w *walker) walkSlice(s []any, ctx walkCtx) ([]any, bool, *walkError) {
 	if s == nil {
 		return nil, false, nil
 	}
+	var id containerID
+	if ctx.depth >= cycleDepth && len(s) > 0 {
+		var ok bool
+		id, ok = w.enterContainer(s, len(s))
+		if !ok {
+			return nil, false, &walkError{msg: "redact: cyclic reference"}
+		}
+	}
 	var out []any
 	if !w.collect {
 		out = make([]any, len(s))
 	}
 	changed := false
-	hideNextFlag := false
-	arguments := commandArguments(slices.Concat(ctx.command, stringList(s)))
+	hideNextFlag := ctx.flagHidesFirst
+	arguments := anyCommandArguments(ctx.command, s)
 	for i, elem := range s {
 		elemCtx := ctx.element(elem)
-		elemCtx.hide = arguments[len(ctx.command)+i]
-		hiddenByFlag := false
+		if arguments != nil {
+			elemCtx.hide = arguments[len(ctx.command)+i]
+		}
+		str, ok := elem.(string)
 		if hideNextFlag {
 			hideNextFlag = false
-			if str, ok := elem.(string); ok && !strings.HasPrefix(str, "-") {
+			if ok && (len(str) == 0 || str[0] != '-') {
 				elemCtx.directHide = true
 				if elemCtx.directRule == "" {
 					elemCtx.directRule = "named-value"
 				}
-				hiddenByFlag = true
-			}
-		}
-		if !hiddenByFlag {
-			if str, ok := elem.(string); ok && flagHidesNext(str) {
+			} else if ok && len(str) > 1 && str[0] == '-' && flagHidesNext(str) {
 				hideNextFlag = true
 			}
+		} else if ok && len(str) > 1 && str[0] == '-' && flagHidesNext(str) {
+			hideNextFlag = true
 		}
 		if w.collect {
 			w.path = append(w.path, pathStep{index: i})
@@ -405,6 +458,9 @@ func (w *walker) walkSlice(s []any, ctx walkCtx) ([]any, bool, *walkError) {
 			w.path = w.path[:len(w.path)-1]
 		}
 		if err != nil {
+			if id.ptr != 0 {
+				w.leave(id)
+			}
 			err.steps = append(err.steps, pathStep{index: i})
 			return nil, false, err
 		}
@@ -414,6 +470,9 @@ func (w *walker) walkSlice(s []any, ctx walkCtx) ([]any, bool, *walkError) {
 		if !w.collect {
 			out[i] = rv
 		}
+	}
+	if id.ptr != 0 {
+		w.leave(id)
 	}
 	return out, changed, nil
 }
@@ -430,23 +489,24 @@ func (w *walker) walkStringSlice(s []string, ctx walkCtx) ([]string, bool, *walk
 		out = make([]string, len(s))
 	}
 	changed := false
-	hideNextFlag := false
-	arguments := commandArguments(slices.Concat(ctx.command, s))
+	hideNextFlag := ctx.flagHidesFirst
+	arguments := stringCommandArguments(ctx.command, s)
 	for i, elem := range s {
 		elemCtx := ctx.element(elem)
-		elemCtx.hide = arguments[len(ctx.command)+i]
-		hiddenByFlag := false
+		if arguments != nil {
+			elemCtx.hide = arguments[len(ctx.command)+i]
+		}
 		if hideNextFlag {
 			hideNextFlag = false
-			if !strings.HasPrefix(elem, "-") {
+			if len(elem) == 0 || elem[0] != '-' {
 				elemCtx.directHide = true
 				if elemCtx.directRule == "" {
 					elemCtx.directRule = "named-value"
 				}
-				hiddenByFlag = true
+			} else if len(elem) > 1 && flagHidesNext(elem) {
+				hideNextFlag = true
 			}
-		}
-		if !hiddenByFlag && flagHidesNext(elem) {
+		} else if len(elem) > 1 && elem[0] == '-' && flagHidesNext(elem) {
 			hideNextFlag = true
 		}
 		if w.collect {
@@ -473,6 +533,14 @@ func (w *walker) walkMapSlice(s []map[string]any, ctx walkCtx) ([]map[string]any
 	if s == nil {
 		return nil, false, nil
 	}
+	var id containerID
+	if ctx.depth >= cycleDepth && len(s) > 0 {
+		var ok bool
+		id, ok = w.enterContainer(s, len(s))
+		if !ok {
+			return nil, false, &walkError{msg: "redact: cyclic reference"}
+		}
+	}
 	var out []map[string]any
 	if !w.collect {
 		out = make([]map[string]any, len(s))
@@ -488,6 +556,9 @@ func (w *walker) walkMapSlice(s []map[string]any, ctx walkCtx) ([]map[string]any
 			w.path = w.path[:len(w.path)-1]
 		}
 		if err != nil {
+			if id.ptr != 0 {
+				w.leave(id)
+			}
 			err.steps = append(err.steps, pathStep{index: i})
 			return nil, false, err
 		}
@@ -497,6 +568,9 @@ func (w *walker) walkMapSlice(s []map[string]any, ctx walkCtx) ([]map[string]any
 		if !w.collect {
 			out[i] = rm
 		}
+	}
+	if id.ptr != 0 {
+		w.leave(id)
 	}
 	return out, changed, nil
 }
@@ -512,25 +586,104 @@ func (ctx walkCtx) element(elem any) walkCtx {
 	}
 	if !isMap(elem) || ctx.strong {
 		e.directHide, e.directNoNum, e.directRule = ctx.directHide, ctx.directNoNum, ctx.directRule
+		if !isMap(elem) && ctx.strong {
+			// A number in a list under a strong secret name is a value, not a count.
+			e.directNoNum = false
+		}
 		e.header = ctx.header
 	}
 	return e
 }
 
-// stringList returns the strings in v, if it is a list. Anything else in it is
-// an empty string.
-func stringList(v any) []string {
+func isKnownCommand(arg string) bool {
+	if arg == "" || arg[0] == '-' {
+		return false
+	}
+	first := arg[strings.LastIndexByte(arg, '/')+1:]
+	if first == "curl" {
+		return true
+	}
+	return slices.ContainsFunc(commands, func(c command) bool { return c.name == first })
+}
+
+func knownCommandList(v any) []string {
 	switch v := v.(type) {
 	case []string:
-		return v
-	case []any:
-		list := make([]string, len(v))
-		for i := range v {
-			list[i], _ = v[i].(string)
+		if len(v) > 0 && isKnownCommand(v[0]) {
+			return v
 		}
-		return list
+	case []any:
+		if len(v) > 0 {
+			if first, ok := v[0].(string); ok && isKnownCommand(first) {
+				return anyStrings(v)
+			}
+		}
 	}
 	return nil
+}
+
+func lastString(v any) string {
+	switch v := v.(type) {
+	case []string:
+		if len(v) > 0 {
+			return v[len(v)-1]
+		}
+	case []any:
+		if len(v) > 0 {
+			s, _ := v[len(v)-1].(string)
+			return s
+		}
+	}
+	return ""
+}
+
+func anyStrings(s []any) []string {
+	list := make([]string, len(s))
+	for i := range s {
+		list[i], _ = s[i].(string)
+	}
+	return list
+}
+
+func anyCommandArguments(cmd []string, s []any) map[int][]Finding {
+	if len(s) == 0 {
+		return nil
+	}
+	if len(cmd) == 0 {
+		if len(s) < 2 {
+			return nil
+		}
+		first, ok := s[0].(string)
+		if !ok || !isKnownCommand(first) {
+			return nil
+		}
+		return commandArguments(anyStrings(s))
+	}
+	if !slices.ContainsFunc(s, func(e any) bool { _, ok := e.(string); return ok }) {
+		return nil
+	}
+	all := make([]string, len(cmd)+len(s))
+	copy(all, cmd)
+	for i, e := range s {
+		all[len(cmd)+i], _ = e.(string)
+	}
+	return commandArguments(all)
+}
+
+func stringCommandArguments(cmd, s []string) map[int][]Finding {
+	if len(s) == 0 {
+		return nil
+	}
+	if len(cmd) == 0 {
+		if len(s) < 2 || !isKnownCommand(s[0]) {
+			return nil
+		}
+		return commandArguments(s)
+	}
+	all := make([]string, len(cmd)+len(s))
+	copy(all, cmd)
+	copy(all[len(cmd):], s)
+	return commandArguments(all)
 }
 
 func isMap(v any) bool {
