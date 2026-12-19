@@ -365,6 +365,9 @@ func isMask(v string) bool {
 	if i := strings.IndexByte("[<(", v[0]); i >= 0 && v[len(v)-1] == "]>)"[i] && maskWords.has(v[1:len(v)-1]) {
 		return true // [omitted]
 	}
+	if isRedactedNote(v) {
+		return true
+	}
 	onlyX := true
 	for i := 0; i < len(v); {
 		switch v[i] {
@@ -386,6 +389,30 @@ func isMask(v string) bool {
 	}
 	if onlyX {
 		return len(v) >= 3
+	}
+	return true
+}
+
+// isRedactedNote reports whether v is the word redacted, with or without a word
+// on what was hidden: <redacted:unchanged>, REDACTED-changed. The bracket at the
+// end can be missing, as a value can end before it.
+func isRedactedNote(v string) bool {
+	v = strings.TrimRight(strings.TrimLeft(v, "[<("), "]>)")
+	const word = "redacted"
+	if len(v) < len(word) || !strings.EqualFold(v[:len(word)], word) {
+		return false
+	}
+	rest := v[len(word):]
+	if rest == "" {
+		return true
+	}
+	if strings.IndexByte(":-_", rest[0]) < 0 || len(rest) > 24 {
+		return false
+	}
+	for i := 1; i < len(rest); i++ {
+		if c := rest[i] | 0x20; c < 'a' || c > 'z' {
+			return false
+		}
 	}
 	return true
 }
