@@ -1,6 +1,6 @@
 # Comparison with other tools
 
-We ran eight tools on the same input: our own test cases, those that six of the other projects wrote for themselves, and real logs. This page has the results, what they mean, and what is unfair about them. [compare/](../compare) has the code, the versions and settings, and how we grade. To run it yourself:
+We ran eight tools on the same input: our own test cases, those that six of the other projects wrote for themselves, and logs. This page has the results, what they mean, and what is unfair about them. [compare/](../compare) has the code, the versions and settings, and how we grade. To run it yourself:
 
 ```sh
 cd compare && go run ./cmd/compare
@@ -12,10 +12,10 @@ Without more flags this leaves out detect-secrets and the cases of flare-redact,
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/accuracy-dark.svg">
-  <img src="img/accuracy-light.svg" alt="Secrets hidden, real log lines changed and harmless test cases changed, for eight tools. redact hides 91 percent and changes no log line. PII-Shield hides 89 percent and changes 34 percent of the log lines. The others hide 59 percent or less. redact changes 19 percent of the harmless test cases, PII-Shield 70 percent, goredact 2.3 percent. The tables below have all numbers.">
+  <img src="img/accuracy-light.svg" alt="Secrets hidden, public log lines changed and harmless test cases changed, for eight tools. redact hides 91 percent, and changes 5 of 32,000 log lines and 2.9 percent of the harmless cases. PII-Shield hides 89 percent, and changes 40 percent of the log lines and 45 percent of the harmless cases. The others hide 59 percent or less. betterleaks changes the fewest harmless cases, 0.7 percent. The tables below have all numbers.">
 </picture>
 
-The first column counts secrets in the _other_ projects' tests: each tool is left out for its own, and ours are left out for all. What a bar lacks to the full width are the secrets that stay readable, the false negatives. The other two columns are false positives. Each tool has one setting here, the one that hides most.
+The first and the last column come from the _other_ projects' tests: each tool is left out for its own, and ours are left out for all. What a bar lacks to the full width in the first are the secrets that stay readable, the false negatives. The other two columns are false positives. Each tool has one setting here, the one that hides most.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/speed-dark.svg">
@@ -28,7 +28,7 @@ Measured on pieces of 64 KB, with the default settings of goredact and flare-red
 
 | Cases from | Secrets | redact | PII-Shield | betterleaks | flare-redact¹ | portcullis | goredact² | mask-go | detect-secrets |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| this project | 1,463 | **1,463** | 1,188 | 394 | 456 | 230 | 206 | 216 | 221 |
+| this project | 1,494 | **1,494** | 1,203 | 397 | 476 | 230 | 206 | 216 | 230 |
 | betterleaks | 1,164 | 1,069 | 1,082 | **1,164** | 831 | 379 | 435 | 249 | 498 |
 | goredact | 192 | 184 | 181 | 154 | 170 | 70 | **192** | 82 | 98 |
 | mask-go | 1,387 | 1,308 | 1,338 | 318 | 686 | 490 | 42 | **1,387** | 204 |
@@ -40,6 +40,8 @@ Measured on pieces of 64 KB, with the default settings of goredact and flare-red
 
 Every tool, `redact` included, does best on its own cases, so look at the other rows. There `redact` hides the most on the cases of four projects. On those of betterleaks and mask-go, PII-Shield hides a few more. It hides whatever looks random, and the next table shows the price. The two are close: without the cases of portcullis, PII-Shield would be slightly ahead in the sum of the others.
 
+Each tool is judged on a slightly different mix in the chart, as it is left out for its own cases. The order at the top stays the same if each is compared with `redact` on the same cases only (PII-Shield 89%, `redact` 92%), and if each project counts the same, however many cases it has (PII-Shield 78%, `redact` 90%).
+
 **This is no blind test.** We read what we missed in those cases and added what made sense. The other projects never saw ours.
 
 **One file is left out, in our favor.** PII-Shield has a test file of 1,381 random strings that no name describes. It hides 1,167 of them, and `redact` none, because in a log such strings are mostly ids and hashes. After `password=`, `redact` hides them all.
@@ -50,16 +52,26 @@ What `redact` still misses there is mostly strings with no known format and no t
 
 | | redact | goredact | mask-go | betterleaks | flare-redact | detect-secrets | portcullis | PII-Shield |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 56,162 lines of real logs | **0** | **0** | **0** | **0** | 2 | 6 | 1,194 | 19,042 |
-| 3,611 harmless cases of the other projects | 688 | **67** | 124 | 126 | 686 | 421 | 249 | 2,513 |
+| Lines changed, of 32,000 in public logs | 5 | 2 | **0** | **0** | 57 | 1 | 238 | 12,833 |
+| Harmless test cases changed, of 1,197 | 2.9% | **0.2%** | 1.2% | 0.7% | 10% | 6.2% | 2.6% | 45% |
+| _Tuned on by us:_ lines changed, of 56,162 in our own logs | 0 | 0 | 0 | 0 | 2 | 6 | 1,194 | 19,042 |
+| _Mostly look like a secret:_ all 3,611 harmless test cases | 19% | **2.0%** | 7.8% | 4.4% | 19% | 12% | 7.1% | 79% |
 
-<sub>goredact with its default profile. The deep one changes 119 of the log lines and 83 of the cases.</sub>
+<sub>goredact with its default profile. The deep one changes 5 public log lines, 1.4% of the test cases and 119 lines of our logs.</sub>
 
-PII-Shield also hides personal data such as card and phone numbers, and has no setting to turn that off. Where it does so here, it counts as harmless text changed, although it is what the tool is for. In flare-redact we turned that part off.
+**The public logs** are the 16 samples of [Loghub](https://github.com/logpai/loghub), 2,000 lines each, from systems such as Hadoop, OpenStack, Linux, Android and Windows.¹ We ran `redact` on them for the first time for this table, and changed nothing in it afterwards because of them. Its five mistakes are one kind of line, in which Android prints the number of a window as `token=Token{a64f992 …`. [compare/README.md](../compare/README.md) says how to repeat the run.
 
-The logs come from our own Kubernetes clusters, so we can't publish them. They hold no secret that we know of. You can run the same check on yours with `-logs <folder>`, which prints only counts.
+**Our own logs** come from our Kubernetes clusters, and we can't publish them. We fixed what `redact` got wrong there while we wrote it, and the other tools had no such chance. So its zero says little.
 
-In the second row `redact` is far from the best, and partly on purpose. In 331 of its 688 cases the value has a name such as `API_KEY`. Many of these check that a scanner reports only valid keys, and not one that lacks a character. `redact` hides such a key, as it may be a real one that was cut off. The row also favors tools with many cases of their own, as each changes almost none of those.
+**The test cases** are 1,197 that the other projects expect to stay as they are, and that have nothing in them like a credential. Again each tool is left out for its own, as nobody fails those. The projects have 3,611 harmless cases in all, but two thirds of them look like a secret: a key with a character too few, `API_KEY=short`, `password = "changeme"`. They check that a scanner reports only keys that can be valid. For a redactor, hiding such a key is no mistake, as it may be a real one that was cut off. The last row has them in.
+
+To tell the two kinds apart, two AI models from different companies read every case, in random order, without knowing which project it came from or what any tool does with it. We count only those in which both saw nothing like a credential. The labels are in [compare/corpus/labels.txt](../compare/corpus/labels.txt).
+
+goredact, betterleaks, mask-go and, just about, portcullis make fewer mistakes there than `redact`. They also hide much less. And we fixed some of ours after reading these cases, as we did with the secrets.
+
+PII-Shield also hides personal data such as card and phone numbers, and whatever looks random, such as ids and hashes. Some of its users want just that, and it has no setting to turn it off. portcullis hides personal data too, and takes some long numbers for it. In flare-redact we turned that part off.
+
+<sub>¹ Jieming Zhu, Shilin He, Pinjia He, Jinyang Liu, Michael R. Lyu. [Loghub: A Large Collection of System Log Datasets for AI-driven Log Analytics](https://arxiv.org/abs/2008.06448). ISSRE, 2023.</sub>
 
 ## Services covered
 

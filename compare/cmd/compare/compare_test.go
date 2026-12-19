@@ -138,13 +138,13 @@ func TestConsistentDenominatorsAndNotGraded(t *testing.T) {
 	}
 }
 
-func TestChangedThreeColumns(t *testing.T) {
+func TestChangedPlain(t *testing.T) {
 	set := corpus.Set{
 		Name: "keep-only",
 		Text: []corpus.Case{
 			{ID: "k1", Text: "unchanged harmless line", Keep: true},
 			{ID: "k2", Text: "API_KEY=not-a-valid-key-123", Keep: true},
-			{ID: "k3", Text: "status=ok request_id=abc123", Keep: true},
+			{ID: "k3", Text: "status=ok request_id=abc123", Keep: true, Label: corpus.LabelPlain},
 		},
 	}
 	tool := compare.Tool{
@@ -159,8 +159,8 @@ func TestChangedThreeColumns(t *testing.T) {
 
 	reports := runCorporaParallel([]corpus.Set{set}, []compare.Tool{tool}, "")
 	row := reports[0].TextRows[0]
-	if row.HarmlessCases != 3 || row.Changed != 2 || row.ChangedNamed != 1 || row.ChangedOther != 1 {
-		t.Fatalf("got %+v, want HarmlessCases=3 Changed=2 ChangedNamed=1 ChangedOther=1", row)
+	if row.HarmlessCases != 3 || row.Changed != 2 || row.PlainCases != 1 || row.ChangedPlain != 1 {
+		t.Fatalf("got %+v, want HarmlessCases=3 Changed=2 PlainCases=1 ChangedPlain=1", row)
 	}
 
 	rep := Report{
@@ -168,9 +168,9 @@ func TestChangedThreeColumns(t *testing.T) {
 		Sets:  reports,
 	}
 	md := renderMarkdown(rep)
-	wantHeader := "| Harmless cases | Changed | of these: value under a secret's name | of these: other |"
+	wantHeader := "| Harmless cases | Changed | Plain cases | Changed |"
 	if !strings.Contains(md, wantHeader) {
-		t.Errorf("markdown missing Harmless cases and three Changed columns %q:\n%s", wantHeader, md)
+		t.Errorf("markdown missing Harmless cases and both Changed columns %q:\n%s", wantHeader, md)
 	}
 	if strings.Contains(md, "Harmless lines") {
 		t.Errorf("markdown should not call harmless cases 'Harmless lines':\n%s", md)

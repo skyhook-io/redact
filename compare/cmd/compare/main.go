@@ -271,14 +271,10 @@ func runCorporaParallel(sets []corpus.Set, tools []compare.Tool, missesTool stri
 
 		// Evaluate text cases in parallel across tools and cases.
 		if len(s.Text) > 0 {
-			type textCaseMeta struct {
-				secrets int
-				keep    bool
-			}
 			meta := make([]textCaseMeta, len(s.Text))
 			for ci, c := range s.Text {
 				n, keep := grade.CountText(c.Text, c.Secrets)
-				meta[ci] = textCaseMeta{secrets: n, keep: keep}
+				meta[ci] = textCaseMeta{secrets: n, keep: keep, plain: c.Label == corpus.LabelPlain}
 			}
 
 			type textCell struct {
@@ -302,7 +298,6 @@ func runCorporaParallel(sets []corpus.Set, tools []compare.Tool, missesTool stri
 						c := s.Text[j.ci]
 						out, err := callTextSafe(tool, c.Text)
 						gr := grade.GradeText(c.Text, c.Secrets, out, err)
-						gr.Named = meta[j.ci].keep && grade.ValueUnderSecretName(c.Text)
 						cell := textCell{res: gr}
 						if missesTool == tool.Name && gr.Failed() {
 							cell.out = out
@@ -325,7 +320,7 @@ func runCorporaParallel(sets []corpus.Set, tools []compare.Tool, missesTool stri
 				agg.Tool = tool.Name
 				for ci, c := range s.Text {
 					cell := grid[ti][ci]
-					addTextResult(&agg, meta[ci].secrets, meta[ci].keep, cell.res)
+					addTextResult(&agg, meta[ci], cell.res)
 					if missesTool == tool.Name && cell.res.Failed() {
 						sr.Misses[tool.Name] = append(sr.Misses[tool.Name], MissRecord{
 							Set:      s.Name,
@@ -358,7 +353,7 @@ func runCorporaParallel(sets []corpus.Set, tools []compare.Tool, missesTool stri
 						var agg TextStats
 						agg.Tool = tool.Name
 						for _, ci := range byHeading[h] {
-							addTextResult(&agg, meta[ci].secrets, meta[ci].keep, grid[ti][ci].res)
+							addTextResult(&agg, meta[ci], grid[ti][ci].res)
 						}
 						finalizeTextStats(&agg)
 						ht.Rows[ti] = agg
@@ -482,27 +477,34 @@ func callObjectSafe(tool compare.Tool, in any) (out any, err error) {
 	return out, nil
 }
 
-func addTextResult(agg *TextStats, secrets int, keep bool, r grade.TextResult) {
-	if keep {
+type textCaseMeta struct {
+	secrets int
+	keep    bool
+	plain   bool // labelled as having nothing like a credential in it
+}
+
+func addTextResult(agg *TextStats, c textCaseMeta, r grade.TextResult) {
+	if c.keep {
 		agg.HarmlessCases++
+		if c.plain {
+			agg.PlainCases++
+		}
 		if r.Err != nil {
 			agg.Errors++
 			return
 		}
 		if r.Changed {
 			agg.Changed++
-			if r.Named {
-				agg.ChangedNamed++
-			} else {
-				agg.ChangedOther++
+			if c.plain {
+				agg.ChangedPlain++
 			}
 		}
 		return
 	}
-	agg.Secrets += secrets
+	agg.Secrets += c.secrets
 	if r.Err != nil {
 		agg.Errors++
-		agg.NotGraded += secrets
+		agg.NotGraded += c.secrets
 		return
 	}
 	agg.UnmarkedBytes += r.UnmarkedBytes
@@ -536,9 +538,6 @@ func finalizeTextStats(agg *TextStats) {
 func summarizeTextFailure(r grade.TextResult) string {
 	if r.Err != nil {
 		return "error: " + r.Err.Error()
-	}
-	if r.Keep && r.Named {
-		return "value under a secret's name hidden"
 	}
 	if r.Keep {
 		return "harmless case changed"

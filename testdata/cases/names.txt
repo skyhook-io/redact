@@ -486,6 +486,40 @@ pwd: C:\Users\app
 SNYK_KEY = "«{{hex 32}}»"
 BUILD_KEY = "linux-amd64-go1.27"
 TEAM_TOKEN ::= "«{{alnum 24}}»"
+password: "AES-256-GCM"
+cipher_key: aes/cbc/pkcs5padding
+password: «AES-256-hunter2»
+password: «AES»
+password: «Aria-128»
+INFO:api.keys:Loaded 3 providers
+WARNING:app.auth.tokens:Refreshing 3 tokens
+INFO:api.keys:«hunter2»
+INFO:password:«Wintermonkey» is wrong
+INFO:app.password:«Wintermonkey» is wrong
+INFO:app.api_key:«QBox» «{{alnum 16}}»
+ERROR:app.api_key:«AbCdEfGhIjKlMnOpQrStUvWxYz» status=401
+passwd:         files systemd
+password: «files systemd»
+passwd: «files under my bed»
+passwd: «LDAP»
+client = Client(api_key=api_key, timeout=3)
+self.token = token
+login(password=«password»)
+secretKey = «superSecretKey»
+token = «this.k9X2mP7qR4vL8nW3»
+TOKEN=«superSecretToken»
+password = «mySecretPassword»
+GET /v1/users?token={token}&page=1
+token=«{abc123»}
+API_TOKEN=«{abcdef»}
+API_KEY=«{secret}k9X2mP7qR4vL8nW3»
+DB_PASSWORD_PROD=«{pass»}
+passcode=«passcode»
+password=«{hunter»}
+api-key: https://developers.example.com/docs/api-keys
+api-key: «https://example.com/tokens/vqjkmzpwrytnhbgfdcsx»
+api-key: «https://example.com/x/9f8e7d6c5b4a»
+api-key: «https://hooks.example.com/services/abcdefghijkl»
 
 # foreign-name
 密钥：«{{alnum 24}}»

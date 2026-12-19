@@ -126,6 +126,9 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			return out, next
 		}
 	}
+	if f == formColon && isLogger(line, start, end, val) {
+		return out, next // INFO:app.tokens:Refreshing 3 tokens
+	}
 	if f == formColon && line[start:end] == "PASS" || f == formAssign && isProtoField(line, start, val) {
 		return out, next // PASS: TestLogin, string password = 3;
 	}
@@ -775,6 +778,12 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			}
 		}
 	}
+	if f == formColon && line[n.start:n.end] == "passwd" && startsLine(line, n.start) && isNameService(line[at:]) {
+		return out, next
+	}
+	if (f == formAssign && isVariable(line, at, end, n) || f == formColon && isKeyPage(line, at, end)) && !saysPassword(line[n.start:n.end]) {
+		return out, next
+	}
 	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && (isKeyName(v) || strings.HasSuffix(line[:n.start], "- ")) {
 		return out, next
 	}
@@ -1089,6 +1098,69 @@ func isExpression(line string, at, end int, f form) bool {
 	c, _ := classify(line[at:end])
 	return c == classStrong
 }
+
+// isLogger reports whether line[start:end] is the dotted name of a logger, as
+// Python prints it by default, and a message and not a value is at val.
+func isLogger(line string, start, end, val int) bool {
+	level, ok := strings.CutSuffix(line[:min(start, len("CRITICAL:"))], ":")
+	if !ok || len(level)+1 != start || !logLevels.has(level) || line[val-1] != ':' ||
+		strings.IndexByte(line[start:end], '.') < 0 || saysPassword(line[start:end]) {
+		return false
+	}
+	// A word that is no scheme and no key, and after it no credential.
+	first, rest, _ := strings.Cut(line[val:min(len(line), val+maxHarmlessLen)], " ")
+	second, _, _ := strings.Cut(rest, " ")
+	return len(first) > 1 && isAlpha(first[0]) && isLowerWords(first[1:]) && (isLowerWords(second) || len(second) < 8 && isDigits(second))
+}
+
+var logLevels = wordSet{"debug", "info", "warning", "error", "critical"}
+
+// saysPassword reports whether there is a word for password anywhere in name, as
+// in DB_PASSWORD_PROD. People choose passwords, so they can look like anything.
+func saysPassword(name string) bool {
+	for i := range name {
+		if rest := name[i:]; hasPrefixFold(rest, "pass") || hasPrefixFold(rest, "pw") || hasPrefixFold(rest, "psw") || hasPrefixFold(rest, "phrase") {
+			return true
+		}
+	}
+	return false
+}
+
+// isVariable reports whether the value line[at:end] is a variable in source code
+// or in a template: api_key=api_key, token={token}.
+func isVariable(line string, at, end int, n name) bool {
+	v, name := line[at:end], line[n.start:n.end]
+	if v[0] == '{' && len(v) <= maxNameLen/4 && end < len(line) && line[end] == '}' && (end+1 == len(line) || !isWord(line[end+1])) {
+		c, _ := classify(v[1:])
+		return c != classNone && strings.Trim(v[1:], "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == ""
+	}
+	return v == name[strings.LastIndexByte(name, '.')+1:]
+}
+
+// isKeyPage reports whether line[at:end] is the address of the page where one
+// gets a key, as in "API key: https://example.com/api-keys", and ends the line.
+func isKeyPage(line string, at, end int) bool {
+	v := line[at:end]
+	rest, ok := strings.CutPrefix(v, "https://")
+	return ok && len(v) <= maxHarmlessLen && isBlank(line[end:]) && strings.Trim(rest, "abcdefghijklmnopqrstuvwxyz./-") == "" &&
+		(strings.HasSuffix(rest, "/api-keys") || strings.HasSuffix(rest, "/tokens"))
+}
+
+// isNameService reports whether v, after passwd:, is a line of the file
+// /etc/nsswitch.conf, which lists where users are looked up.
+func isNameService(v string) bool {
+	if len(v) > maxHarmlessLen/4 || !strings.HasPrefix(v, "files ") && !strings.HasPrefix(v, "compat ") {
+		return false
+	}
+	for w := range strings.FieldsSeq(v) {
+		if !slices.Contains(nameServices, w) {
+			return false
+		}
+	}
+	return true
+}
+
+var nameServices = []string{"files", "compat", "systemd", "sss", "ldap", "nis", "db", "winbind"}
 
 // skipYAMLProperty skips the &anchor or !!type that can be before a value.
 func skipYAMLProperty(line string, at int) int {
