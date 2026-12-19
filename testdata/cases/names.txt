@@ -495,6 +495,7 @@ password: «Aria-128»
 {"password":"<redacted:unchanged>"}
 app=web,token=REDACTED-changed,x=1
 app=web,token=<redacted:live>,x=1
+example.com/api-token=[REDACTED]:NoSchedule
 password: (redacted)
 password: «redacted-hunter2»
 password="<withheld>"

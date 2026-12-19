@@ -406,7 +406,7 @@ func isRedactedNote(v string) bool {
 	if len(v) < len(word) || !strings.EqualFold(v[:len(word)], word) {
 		return false
 	}
-	rest := v[len(word):]
+	rest := strings.TrimLeft(v[len(word):], "]>)") // [REDACTED]:NoSchedule, a taint
 	if rest == "" {
 		return true
 	}
