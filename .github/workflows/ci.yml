@@ -16,11 +16,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         go: ["1.26.x", "1.27.x"]
     env:
-      # The comparison needs the newer release; let the older one fetch it.
-      GOTOOLCHAIN: auto
       FUZZTIME: 15s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,6 +28,10 @@ jobs:
           go-version: ${{ matrix.go }}
           cache-dependency-path: "**/go.sum"
       - run: make check
+        env:
+          # The comparison needs the newer release; let the older one fetch it.
+          # Set here because setup-go sets it to local for the steps after it.
+          GOTOOLCHAIN: auto
       - name: The library has no dependencies
         run: test "$(go list -m all | wc -l)" -eq 1
 
