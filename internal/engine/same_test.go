@@ -15,6 +15,7 @@ import (
 // Give Object what is structured.
 var textShows = map[string]string{
 	"command_and_args":                       "args and command are two lists",
+	"command_after_a_wrapper":                "-a in a list tells nothing without the command",
 	"command_in_a_command":                   "-a in a list tells nothing without the command",
 	"command_lists":                          "-u and -a in a list tell nothing without the command",
 	"command_name_as_argument":               "-p in a list tells nothing without the command",
