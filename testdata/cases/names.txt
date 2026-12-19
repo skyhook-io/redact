@@ -1128,6 +1128,7 @@ password is required
 password is incorrect for user2024
 password is 8 characters long
 password is sha256 hashed
+Allowed values for RSA keys: SHA256WithRSA, SHA384WithRSA
 password is too short: 5
 password is set in config.v2.yaml
 password is ${DB_PASSWORD1}

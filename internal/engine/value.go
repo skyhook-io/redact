@@ -31,9 +31,13 @@ func isReference(v string) bool {
 // isEncrypted reports whether SOPS wrote v. It can be long.
 func isEncrypted(v string) bool { return len(v) > 5 && strings.HasPrefix(v, "ENC[") }
 
-// isCipher reports whether v names a cipher with its mode, such as
+// isCipher reports whether v names a way to sign, such as SHA256WithRSA, or a
+// cipher with its mode, such as
 // AES-256-GCM or aes/cbc/pkcs5padding.
 func isCipher(v string) bool {
+	if hasPrefixFold(v, "sha") && (hasSuffixFold(v, "withrsa") || hasSuffixFold(v, "withecdsa")) {
+		return len(v) <= len("SHA512WithECDSA")
+	}
 	if len(v) > 40 {
 		return false
 	}
