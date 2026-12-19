@@ -19,7 +19,7 @@ func manifestDetectors() []detector {
 // the whole object.
 func matchManifest(line string, from, at int, out []Finding) ([]Finding, int) {
 	n := name{start: at, end: at + len("kind")}
-	if at > 0 && isNameByte(line[at-1]) {
+	if at > 0 && isNameByte(line[at-1]) && !(at == 1 && line[0] == '-') { // of a diff
 		return out, n.end
 	}
 	n.readQuote(line)
@@ -253,7 +253,7 @@ func holdsFields(key string) bool {
 // isSecretField reports whether a Secret or SecretList can have a field called
 // key, or a line that is only a bracket.
 func isSecretField(key string) bool {
-	return holdsFields(key) || key == "items" || key == "apiVersion" || key == "kind" || key == "type" || key == "immutable" || key == "]" || key == "}"
+	return holdsFields(key) || key == "items" || key == "apiVersion" || key == "kind" || key == "type" || key == "immutable" || key == "creationTimestamp" || key == "status" || key == "]" || key == "}"
 }
 
 // manifest reads the lines of a Kubernetes Secret or SecretList one by one.
@@ -450,7 +450,7 @@ func (m manifest) above(text string, end int, budget *int, out []Finding) []Find
 		nested = -1
 		if line := text[start:lineEnd(text, start)]; key == "apiVersion" {
 			data, version = start, start
-		} else if startsData(line, key) {
+		} else if startsData(line, key) || m.list && key == "items" {
 			data = start
 		}
 		if lineStart(text[start:]) < col {
@@ -469,10 +469,10 @@ func (m manifest) above(text string, end int, budget *int, out []Finding) []Find
 	return out
 }
 
-// startsData reports whether line has only the field key, which is data or
-// stringData: its values are in the next lines.
+// startsData reports whether line has only the field key, which is data,
+// stringData or the items of a list: its values are in the next lines.
 func startsData(line, key string) bool {
-	if key != "data" && key != "stringData" {
+	if key != "data" && key != "stringData" && key != "items" {
 		return false
 	}
 	line, _, _ = strings.Cut(line, " #")

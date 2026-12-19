@@ -339,3 +339,5 @@ See https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXX
 Cookie:
   theme: dark
 --- end
+# signed-url
+{"url":"https://bucket.s3.amazonaws.com/f?Expires=9999999999&Signature=«abc123\/def456ghij789»"}

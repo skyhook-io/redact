@@ -235,6 +235,8 @@ func TestHostile(t *testing.T) {
 	for _, u := range units {
 		add("", u)
 	}
+	before("cookie: ")
+	before("authorization: ")
 	for _, d := range std().detectors {
 		for i, a := range d.anchors {
 			for _, end := range []string{"", " ", "=", "&", `\`, `"`, ":"} {

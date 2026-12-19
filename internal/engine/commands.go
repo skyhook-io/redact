@@ -14,6 +14,8 @@ type command struct {
 	// flag is the option before the password: "-p" for "-p PASSWORD" and
 	// "-pPASSWORD". If empty, the password is the first argument after sub.
 	flag string
+	// long is another name of the flag.
+	long string
 	// glued says that the password must follow the flag without a space.
 	glued bool
 	// runs says that another command follows the options.
@@ -29,7 +31,7 @@ var commands = []command{
 	{name: "mysql", flag: "-p", glued: true},
 	{name: "mysqldump", flag: "-p", glued: true},
 	{name: "mariadb", flag: "-p", glued: true},
-	{name: "redis-cli", flag: "-a"},
+	{name: "redis-cli", flag: "-a", long: "--pass"},
 	{name: "mongosh", flag: "-p"},
 	{name: "vault", sub: "login"},
 }
@@ -120,7 +122,7 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 				out = append(out, Finding{Start: v.start, End: v.end})
 			}
 			return out, end
-		case c.flag != "" && arg == c.flag:
+		case c.flag != "" && arg == c.flag || c.long != "" && arg == c.long:
 			if c.glued {
 				return out, end // it asks for the password
 			}
@@ -146,6 +148,10 @@ func commandArguments(args []string) map[int][]Finding {
 		if left > 0 && isKnownCommand(arg) { // docker run redis redis-cli -a …
 			left--
 			for j, fs := range argumentsOf(args, i) {
+				if found[j] == nil {
+					found[j] = fs
+					continue
+				}
 				found[j] = append(found[j], fs...)
 			}
 		}
@@ -241,7 +247,12 @@ func isKnownCommand(arg string) bool {
 func literalArguments(args []string, i int) map[int][]Finding {
 	found := map[int][]Finding{}
 	if !slices.Contains(args[i:], "secret") {
-		return nil
+		if slices.Contains(args[i:], "configmap") || slices.Contains(args[i:], "cm") {
+			for ; i < len(args); i++ {
+				found[i] = []Finding{}
+			}
+		}
+		return found
 	}
 	for ; i+1 < len(args); i++ {
 		value := strings.IndexByte(args[i+1], '=') + 1
@@ -348,6 +359,7 @@ func hideArgument(line string, i int, out []Finding) ([]Finding, int) {
 // isConfigMap reports whether the command before --from-literal, if it is on the
 // same line, makes a ConfigMap.
 func isConfigMap(before string) bool {
+	before = before[strings.LastIndexAny(before, ";&|")+1:]
 	return strings.Contains(before, " configmap ") || strings.Contains(before, " cm ")
 }
 
@@ -394,10 +406,14 @@ func matchPasswordStdin(line string, from, at int, out []Finding) ([]Finding, in
 	if i < 0 || first+i > 0 && isNameByte(line[first+i-1]) {
 		return out, end
 	}
+	format := before[first+i] == 'p' // printf '%s' PASSWORD
 	i = skipHSpace(before, argumentEnd(before, first+i))
 	for i < len(before) && strings.IndexByte("|;&)`", before[i]) < 0 {
 		next := argumentEnd(before, i)
-		if !isOption(before[i:]) && strings.IndexByte(before[i:next], '%') < 0 { // printf '%s'
+		if isOption(before[i:]) {
+		} else if format && strings.IndexByte(before[i:next], '%') >= 0 {
+			format = false
+		} else {
 			var after int
 			out, after = hideArgument(before, i, out)
 			next = max(next, after)

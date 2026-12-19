@@ -23,6 +23,10 @@ type block struct {
 	// and list that the values are between brackets.
 	inQuotes, list bool
 
+	// column is that of the name of a pair, if other fields can be between it
+	// and the value.
+	column int
+
 	// rule is whose a block of base64 is, and width how long its lines are if
 	// they are all equal but the last.
 	rule  string
@@ -66,8 +70,12 @@ func (b *block) start(line string, kind opens, at int) {
 			b.header = headerLine(line[b.name.start:at])
 		}
 	}
-	if kind == opensPair && strings.HasSuffix(strings.TrimRight(line, " \t\r"), "{") {
-		b.left = 4 // "password": {"sensitive": true, "type": "string", "value": "…"}
+	if kind == opensPair {
+		if strings.HasSuffix(strings.TrimRight(line, " \t\r"), "{") {
+			b.left = 4 // "password": {"sensitive": true, "type": "string", "value": "…"}
+		} else if key, col, _ := manifestField(line); key == "name" || key == "key" {
+			b.left, b.column = 4, col // and other fields before the value
+		}
 	}
 	if kind == opensManifest {
 		value, _, _ := strings.Cut(line[at:], "#")
@@ -259,6 +267,10 @@ func (b *block) line(line string) (f Finding, skip bool) {
 			return f, false
 		} else if at <= b.indent {
 			b.kind = opensNothing
+			return f, false
+		}
+		if _, col, _ := manifestField(content); b.column > 0 && (col < b.column || lineStart(content) < col) {
+			b.kind = opensNothing // another item
 			return f, false
 		}
 		if b.left--; b.left == 0 || strings.IndexByte(content, '}') >= 0 {

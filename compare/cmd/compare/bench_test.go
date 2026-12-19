@@ -60,7 +60,7 @@ func TestGenerateLogSampleDeterministic(t *testing.T) {
 		"64KB-eyJ":       64 * 1024,
 		"64KB-key=":      64 * 1024,
 		"64KB-password=": 64 * 1024,
-		"1MB-json":       1048556,
+		"1MB-json":       1048338,
 	}
 	gotCases := makeWorstCases()
 	if len(gotCases) != len(wantSizes) {

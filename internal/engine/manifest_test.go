@@ -62,7 +62,16 @@ func TestStreamGoesOn(t *testing.T) {
 // A list can be longer than what Stream holds back. Wherever that runs out, the
 // Secret in it stays whole.
 func TestStreamLongList(t *testing.T) {
-	const secret = "- apiVersion: v1\n  data:\n    foo: c2VjcmV0LXZhbHVl\n  kind: Secret\n  metadata:\n    name: s\n"
+	for _, secret := range []string{
+		"- apiVersion: v1\n  data:\n    foo: c2VjcmV0LXZhbHVl\n  kind: Secret\n  metadata:\n    name: s\n",
+		"- data:\n    foo: c2VjcmV0LXZhbHVl\n  kind: Secret\n  metadata:\n    name: s\n",
+	} {
+		testLongList(t, secret)
+	}
+}
+
+func testLongList(t *testing.T, secret string) {
+	t.Helper()
 	head := "apiVersion: v1\nitems:\n- apiVersion: v1\n  data:\n    log: |\n"
 	for before := 0; before <= len(secret)+20; before += 5 {
 		rest := maxManifest - len(head) - before

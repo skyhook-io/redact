@@ -906,3 +906,39 @@ DB_PASSWORD=$(cat "$PASSWORD_FILE")
 checksum/secret: {{hex 64}}
 error reading client_secret: file not found
 - secretKey: host
+PUBLIC_API_KEY=my-public-key-value-123
+NEXT_PUBLIC_API_KEY=aB3xK9mZ2qP8wL4vN7
+STRIPE_PUBLISHABLE_KEY=aB3xK9mZ2qP8wL4vN7
+publishableKey: aB3xK9mZ2qP8wL4vN7
+password=${secret:db-creds}
+password=${VAULT:secret/app/db}
+password=${aws.secretsmanager:prod/db}
+password=${DB_PASS:0:1000}
+password=${db.password:«hunter2»}
+error checking password: hash mismatch for user alice
+--- input
+env:
+- name: DB_PASSWORD
+  type: secret
+  value: «my-secret-pass»
+- name: DB_PASSWORD
+- name: LOG_LEVEL
+  value: info-level-3
+--- end
+# foreign-name
+contraseña: «my-secret-pass»
+# named-value
+requirepass «foobared»
+masterauth "«blue-horse»"
+SSHPASS=«BlueHorse42» sshpass -e ssh host
+sshpass: command not found
+    token: «BlueHorse42» # user
+docker run --env='DB_PASSWORD=«one BlueHorse42»' app
+docker run --env 'DB_PASSWORD=«blue&x=river42»' app
+export 'DB_PASSWORD=«one BlueHorse42»'
+kubectl set env deployment/demo 'DB_PASSWORD=«one BlueHorse42»'
+{"env":"DB_PASSWORD=«blue\u0026river42»"}
+{"url":"/login?password=«blue42»\u0026next=home"}
+existingSecretPasswordKey: redis-password
+existingSecretKey: redis-password
+password: $__file{/etc/secrets/db-password}

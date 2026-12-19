@@ -204,6 +204,10 @@ func scanUnquoted(line string, start int) int {
 			}
 			bs := j - i
 			if bs%2 == 1 {
+				if isEscapedAmpersand(line, j) && !isValueOverAfter(line, j+5) && !hasNameEqAfter(line, j+5, false) {
+					i = j + 5
+					continue
+				}
 				if isEscapedDelimiter(line, j) {
 					return i
 				}
@@ -373,6 +377,12 @@ func isValueOverAfter(line string, pos int) bool {
 // hasNameEqAfter reports whether line[pos:] starts with "name=" within
 // maxSepLookahead bytes. When allowSpace is true (after ';'), spaces inside the
 // name are accepted so ADO.NET keys like "User Id=sa" end the previous value.
+// isEscapedAmpersand reports whether u0026 is at line[j:], as Go writes & in
+// JSON after a backslash.
+func isEscapedAmpersand(line string, j int) bool {
+	return j+5 <= len(line) && line[j:j+5] == "u0026"
+}
+
 func hasNameEqAfter(line string, pos int, allowSpace bool) bool {
 	n := len(line)
 	if pos >= n || !(isAlpha(line[pos]) || line[pos] == '_') {

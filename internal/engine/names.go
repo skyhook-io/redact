@@ -1,6 +1,9 @@
 package engine
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // class says what a name, such as DB_PASSWORD or tokenSecretRef, tells about
 // the value beside it. It is not a decision: each caller applies its own
@@ -64,7 +67,10 @@ func classify(name string) (c class, plural bool) {
 		return classNone, false
 	}
 	last, before := w[len(w)-1], w[:len(w)-1]
-	if referenceWords.has(last) {
+	if name == "SSHPASS" {
+		return classStrong, false
+	}
+	if referenceWords.has(last) || eqFold(w[0], "existing") { // existingSecretPasswordKey, in a Helm chart
 		return classReference, false
 	}
 	prev := ""
@@ -135,7 +141,7 @@ func classify(name string) (c class, plural bool) {
 		if prev == "" {
 			return classWeak, plural
 		}
-		if plainKeys.has(prev) || settingWords.has(prev) {
+		if plainKeys.has(prev) || settingWords.has(prev) || slices.ContainsFunc(before, publicWords.has) {
 			return classNone, false
 		}
 		if strongKeys.has(prev) || hasPrefixFold(name, "x-functions-") { // of Azure
@@ -201,8 +207,11 @@ var (
 	strongKeys = wordSet{"api", "private", "secret", "access", "encryption", "signing", "license", "master", "account",
 		"subscription", "auth", "hmac", "jwt", "aes", "rsa", "ssh", "session", "admin", "app", "application", "decryption", "unseal", "write", "ingest", "integration",
 		"sdk", "service", "server", "role", "storage"}
+	// publicWords are in names of keys that everyone may read, such as
+	// NEXT_PUBLIC_API_KEY.
+	publicWords = wordSet{"public", "publishable"}
 	// plainKeys are keys of a map, a table or a public key pair.
-	plainKeys = wordSet{"public", "cache", "partition", "sort", "object", "foreign", "row", "routing", "idempotency", "s3",
+	plainKeys = wordSet{"cache", "partition", "sort", "object", "foreign", "row", "routing", "idempotency", "s3",
 		"bucket", "lookup", "dedup", "host", "known", "map", "group", "label", "annotation", "topology", "index", "unique",
 		"message", "config", "data", "metric", "tag", "lock", "queue", "file", "hot", "json", "registry", "node", "resource"}
 	// compoundSecrets are names written as one word.

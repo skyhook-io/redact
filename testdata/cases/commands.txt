@@ -108,3 +108,10 @@ sshpass -p «mapleRiver99» ssh -p 2222 demo@host
 ALTER USER demo PASSWORD '«Amber44»';
 CREATE ROLE demo LOGIN PASSWORD '«example-pass-42»';
 the user said the password 'sesame' to me
+# command-password
+redis-cli --pass «my-redis-pass» PING
+# password-stdin
+echo '«blue%river42»' | docker login -u demo --password-stdin
+printf '%s' '«blue%river42»' | docker login --password-stdin
+# kubectl-secret
+kubectl create configmap cfg --from-literal=host=abc && kubectl create secret generic db --from-literal=foo=«BlueHorse42»

@@ -759,3 +759,42 @@ metadata:
 apiVersion: v1
 kind: Secret
 --- end
+--- input
+apiVersion: v1
+data:
+  pw: «c2VjcmV0»
+creationTimestamp: null
+kind: Secret
+--- end
+--- input
+-apiVersion: v1
+-kind: Secret
+-metadata:
+-  name: db
+-data:
+-  session: «YWJj»
+-  login: «YWxpY2U=»
+--- end
+--- input
+-apiVersion: v1
+-data:
+-  session: «YWJj»
+-kind: Secret
+--- end
+--- input
+items:
+- metadata:
+    name: db
+  data:
+    foo: «YWJj»
+apiVersion: v1
+kind: SecretList
+--- end
+--- input
+items:
+- metadata:
+    name: db
+  data:
+    foo: «YWJj»
+kind: SecretList
+--- end

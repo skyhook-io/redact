@@ -386,6 +386,9 @@ func (n *name) holdsSecret(line string, f form, val int) bool {
 	case f == formSpace:
 		before := line[max(0, n.start-maxHarmlessLen):n.start]
 		n.unsure = !strings.Contains(before, "machine ") || !strings.Contains(before, " login ") // .netrc
+		if n.start == 0 && (line[:n.end] == "requirepass" || line[:n.end] == "masterauth") && isOneValue(line[val:]) {
+			n.unsure = false // redis.conf
+		}
 		return n.class == classStrong
 	case n.class == classStrong:
 		return true
@@ -397,7 +400,8 @@ func (n *name) holdsSecret(line string, f form, val int) bool {
 		v, after, ok := quoted(line, val) // token: "…", as in a kubeconfig
 		if !ok {
 			// Other files have it without quotes, below a user or another field.
-			v = span{val, len(strings.TrimRight(line, " \t\r"))}
+			rest, _, _ := strings.Cut(line[val:], " #")
+			v = span{val, val + len(strings.TrimRight(rest, " \t\r"))}
 			return isSpace(line[0]) && isCredential(line[v.start:v.end])
 		}
 		return v.end < after && strings.IndexByte(line[v.start:v.end], ' ') < 0
@@ -609,7 +613,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			end = wholeWord(line, end)
 		}
 	}
-	if f == formAssign && end < len(line) && line[end] == ' ' && isQuotedArgument(line, n.start) {
+	if f == formAssign && end < len(line) && line[end] != line[n.start-min(n.start, 1)] && isQuotedArgument(line, n.start) {
 		end, _ = scanQuoted(line, end, line[n.start-1], 0)
 	}
 	if f == formField && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
@@ -916,13 +920,21 @@ func wholeWord(line string, end int) int {
 }
 
 // isQuotedArgument reports whether the quote before start opens the argument of
-// an option, as in docker run -e "PASSWORD=…".
+// an option, as in docker run -e "PASSWORD=…", or of export.
 func isQuotedArgument(line string, start int) bool {
-	if start < 4 || line[start-1] != '"' && line[start-1] != '\'' || line[start-2] != ' ' {
+	if start < 4 || line[start-1] != '"' && line[start-1] != '\'' {
 		return false
 	}
-	before := line[max(0, start-maxNameLen) : start-2]
-	return isOption(before[strings.LastIndexByte(before, ' ')+1:])
+	before := line[max(0, start-maxNameLen) : start-1]
+	if before[len(before)-1] == '=' {
+		return strings.HasSuffix(before, " --env=")
+	}
+	if before[len(before)-1] != ' ' {
+		return false
+	}
+	before = before[:len(before)-1]
+	word := before[strings.LastIndexByte(before, ' ')+1:]
+	return isOption(word) || word == "export" || strings.Contains(before, " set env ")
 }
 
 // restOfLine returns up to maxHarmlessLen of line[i:] without spaces at the end.

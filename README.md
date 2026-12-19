@@ -78,7 +78,7 @@ All of them as text, goredact with its default profile and flare-redact with its
 
 ## Compared with other tools
 
-`compare/` runs the same cases through six Go libraries, including the cases from each one's own tests. Secrets hidden completely:
+`compare/` runs the same cases through six Go libraries, including the cases from each one's own tests. Secrets hidden, which means that no more than three characters in a row are left:
 
 | Cases from | Secrets | redact | betterleaks | flare-redact¹ | goredact² | mask-go | portcullis |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -91,12 +91,12 @@ All of them as text, goredact with its default profile and flare-redact with its
 
 <sub>¹ With a fixed mask. By default it shows the start of a token, and the numbers are lower. ² Its deep profile. goredact and portcullis don't say where the secret is in their own cases, so we count what the library itself finds there, and it can only get all of them.</sub>
 
-Each library does best on its own cases, this one too, so look at the other rows: there it comes second only to the library that wrote them. What it leaves is mostly public ids, user names and the fixed start of webhook addresses beside a hidden secret, filler such as `aaaaaaaa`, and values with only the name of a product beside them.
+Each library does best on its own cases, this one too, so look at the other rows: there it comes second only to the library that wrote them. This is no blind test: we read what we missed in those cases and added what made sense. What it leaves is mostly public ids, user names and the fixed start of webhook addresses beside a hidden secret, filler such as `aaaaaaaa`, and values with only the name of a product beside them.
 
 False alarms are harder to compare:
 
 - On 66,691 lines of logs from real clusters, which we can't publish, it changed none. Neither did `mask-go`, `betterleaks` and `goredact`; `goredact`'s deep profile changed 458, `flare-redact` 2 and `portcullis` 3,678.
-- Of 3,167 cases that the other libraries' tests call harmless, it changes 678, more than any of them; `flare-redact` follows with 673. In 325 of ours, the value stands beside a name such as `API_KEY`. Many cases are there to show that a scanner reports only valid keys, not one with a character too few. We hide such a key on purpose: it may be a real one, cut off.
+- Of 3,167 cases that the other libraries' tests call harmless, it changes 678, more than any of them; `flare-redact` follows with 673. In 325 of ours, the value stands beside a name such as `API_KEY`. Each library changes almost none of its own, as we leave out those it does, so this favors the ones with many cases. Many cases are there to show that a scanner reports only valid keys, not one with a character too few. We hide such a key on purpose: it may be a real one, cut off.
 
 Other tools are the better choice if you need
 
@@ -113,7 +113,8 @@ No redactor catches everything, and this one leaves some things alone on purpose
 - A secret with no known format and no telling name, such as `deepgram = 3f9a…`. It doesn't guess at random-looking strings.
 - The rest of an unquoted password with spaces in it: `password = correct horse`.
 - A command written as a list, such as `["redis-cli", "-a", "…"]`, and other data whose structure matters, in text mode. Give `Object` or `--json` what is JSON.
-- A Kubernetes Secret as YAML on one line with braces, one as JSON with several fields on a line and its `data` on another, one with a timestamp or pod name before every line, and a `SecretList` above 2 MB that doesn't say for each item that it is a Secret.
+- A Kubernetes Secret as YAML on one line with braces, or with only its `data` so and before its `kind`, one as JSON with several fields on a line and its `data` on another, one with a timestamp or pod name before every line, and a `SecretList` above 2 MB that doesn't say for each item that it is a Secret.
+- The second line of a password in quotes in an `.env` file, and the `-u` of a `curl` command on a line of its own.
 - A value on the line after its name, except in YAML and JSON. Text mode also needs the name first: not `{"value": "…", "name": "DB_PASSWORD"}`.
 - Other places where a hidden value appears again without its name.
 - Names in languages other than English, except the word for password in about 30 of them.

@@ -24,7 +24,7 @@ func harmless(v string) bool {
 // isReference reports whether v says where a secret is, as 1Password, AWS and
 // Vault write it.
 func isReference(v string) bool {
-	return strings.HasPrefix(v, "op://") || strings.HasPrefix(v, "arn:aws:") || strings.HasPrefix(v, "ssm://") ||
+	return strings.HasPrefix(v, "op://") || strings.HasPrefix(v, "arn:aws:") || strings.HasPrefix(v, "ssm://") || strings.HasPrefix(v, "$__file{") || strings.HasPrefix(v, "$__env{") ||
 		strings.HasPrefix(v, "ref+") && strings.Contains(v, "://") || strings.HasPrefix(v, "vault:") && strings.Contains(v, "/")
 }
 
@@ -78,7 +78,7 @@ var messageWords = wordSet{"reset", "authentication", "authenticating", "changed
 
 // errorWords start an error about a password, as in
 // failed to read password: connection refused.
-var errorWords = wordSet{"connection", "dial", "permission", "unexpected", "signature", "cipher", "context", "operation", "upstream",
+var errorWords = wordSet{"connection", "hash", "dial", "permission", "unexpected", "signature", "cipher", "context", "operation", "upstream",
 	"lookup", "exit", "access", "internal", "illegal", "server", "request", "response", "cannot", "can't", "status", "decryption",
 	"encryption", "value", "resource", "network", "socket", "broken", "bad", "i/o", "rpc", "http", "tls", "x509", "json", "yaml", "crypto/bcrypt"}
 
@@ -148,8 +148,17 @@ func shellDefault(v string) (start, end int) {
 func isSpringDefault(name, v string) bool {
 	c, _ := classify(name)
 	return (c != classNone || strings.ContainsAny(name, "._ABCDEFGHIJKLMNOPQRSTUVWXYZ")) &&
-		strings.IndexByte("?+ ", v[0]) < 0 && !(isNumeric(v) && len(v) < 6)
+		strings.IndexByte("?+ ", v[0]) < 0 && !isNumeric(strings.ReplaceAll(v, ":", "")) &&
+		!(strings.IndexByte(v, '/') > 0 && isStore(name)) && name != "secret"
 }
+
+// isStore reports whether name, as in ${vault:app/db}, is that of a place where
+// secrets are.
+func isStore(name string) bool {
+	return stores.has(name[strings.LastIndexByte(name, '.')+1:])
+}
+
+var stores = wordSet{"vault", "secretsmanager", "ssm", "keyvault", "k8s"}
 
 // firstClosing returns where the first closing brace without an opening one is
 // in v, or len(v).

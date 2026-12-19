@@ -64,7 +64,7 @@ type detector struct {
 }
 
 // maxDetectors bounds the resume marks kept on the stack.
-const maxDetectors = 256
+const maxDetectors = 512
 
 var std = sync.OnceValue(func() *index {
 	return newIndex(slices.Concat(commandDetectors(), manifestDetectors(), contextDetectors(), tokenDetectors(), pemDetectors()))
@@ -100,9 +100,12 @@ type Stream struct {
 	field  string
 	// last is where the last object in a list's items starts in held, and
 	// lastIndent and lastField are its indent and field. lastIndent is -1 if
-	// there is none.
+	// there is none. lastVersioned is versioned for it.
 	last, lastIndent int
 	lastField        string
+	lastVersioned    bool
+	// dashes says that the objects in the list start with a dash, as in YAML.
+	dashes bool
 	// versioned says that held has the object's apiVersion.
 	versioned bool
 }
@@ -126,26 +129,27 @@ func (s *Stream) Next(line string) string {
 	if starts {
 		before += s.Rest()
 		s.held = append(s.held, line...)
-		s.indent, s.field, s.lastIndent, s.versioned = col, strings.Clone(key), -1, key == "apiVersion"
+		s.indent, s.field, s.lastIndent, s.versioned, s.dashes = col, strings.Clone(key), -1, key == "apiVersion", false
 		return before
 	}
 	if !holding {
 		return before + line
 	}
-	if key == "apiVersion" && inItem && (s.lastIndent < 0 || col <= s.lastIndent) {
-		s.last, s.lastIndent = len(s.held), col
+	if dash := lineStart(line) < col; !blank && inItem && (dash || key == "apiVersion" && !s.dashes) && (s.lastIndent < 0 || col <= s.lastIndent) {
+		s.last, s.lastIndent, s.lastVersioned, s.dashes = len(s.held), col, false, dash
 	}
 	s.held = append(s.held, line...)
 	if !blank && col == s.indent {
 		s.field = strings.Clone(key)
 	} else if !blank && col == s.lastIndent {
 		s.lastField = strings.Clone(key)
+		s.lastVersioned = s.lastVersioned || key == "apiVersion"
 	}
 	if len(s.held) > maxManifest && s.lastIndent > 0 {
 		// The list is too long, but its last object need not be.
 		before = string(s.held[:s.last])
 		s.held = append(s.held[:0], s.held[s.last:]...)
-		s.indent, s.field, s.lastIndent, s.versioned = s.lastIndent, s.lastField, -1, true
+		s.indent, s.field, s.lastIndent, s.versioned = s.lastIndent, s.lastField, -1, s.lastVersioned
 	}
 	if len(s.held) <= maxManifest && (blank || col > s.indent || col == s.indent && key != "kind" && isSecretField(key)) {
 		return before

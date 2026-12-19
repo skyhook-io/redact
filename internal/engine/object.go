@@ -65,7 +65,8 @@ type walkCtx struct {
 	// header is the start of the line, such as "Authorization: ", if the value
 	// is that of an HTTP header with credentials in it.
 	header string
-	// hide is what to hide in a string, when the list it is in says so.
+	// hide is what to hide in a string, when the list it is in says so. If it
+	// is empty but not nil, the string is a value for a ConfigMap.
 	hide []Finding
 	// inList says that the value is an element of a list, all of which is one
 	// argument or variable.
@@ -259,14 +260,17 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		}
 	}
 	for _, f := range Find(ctx.header + s) {
+		if ctx.hide != nil && f.Rule == "kubectl-secret" {
+			continue // of a ConfigMap
+		}
 		if n := len(ctx.header); f.End > n {
 			if w.collect && !slices.Contains(rules, f.Rule) {
 				rules = append(rules, f.Rule)
 				w.record(f.Rule)
 			}
 			f.Start, f.End = max(f.Start-n, 0), f.End-n
-			if separator > 0 && f.Start-1 == separator && strings.IndexAny(s[f.End:], "=\n") < 0 {
-				f.End = len(s) // --password=blue river
+			if separator > 0 && f.Start-1 == separator && !strings.Contains(s[f.End:], "\n") && (!strings.Contains(s, " ") || !strings.Contains(s[f.End:], "=")) {
+				f.End = len(s) // --password=blue river, or blue&x=river
 			}
 			fs = append(fs, f)
 		}
@@ -779,7 +783,7 @@ func flagHidesNext(arg string) bool {
 		return false
 	}
 	c, _ := classify(name)
-	return c.likely() || name == "pw"
+	return c.likely() || name == "pw" || name == "pass"
 }
 
 func looksLikeJSONContainer(s string) bool {

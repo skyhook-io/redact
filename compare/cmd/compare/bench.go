@@ -192,15 +192,15 @@ func makeWorstCases() []WorstCaseInput {
 	key64 := strings.Repeat("key=", 16*1024)
 	password64 := strings.Repeat("user=app password=hunter2-prod; ", 2*1024)
 
-	// 4. One 1 MB single-line JSON log record.
+	// 4. A list of pods as 1 MB of JSON on one line.
 	var jb strings.Builder
 	jb.Grow(1024*1024 + 512)
-	jb.WriteString(`{"level":"info","service":"api","items":[`)
-	for i := 0; jb.Len() < 1024*1024-64; i++ {
+	jb.WriteString(`{"kind":"PodList","apiVersion":"v1","items":[`)
+	for i := 0; jb.Len() < 1024*1024-512; i++ {
 		if i > 0 {
 			jb.WriteByte(',')
 		}
-		fmt.Fprintf(&jb, `{"id":%d,"name":"item-%06d","region":"us-east-1","status":"ready"}`, i, i)
+		fmt.Fprintf(&jb, `{"metadata":{"name":"worker-%05d","namespace":"shop","labels":{"app":"worker"}},"spec":{"imagePullSecrets":[{"name":"regcred"}],"containers":[{"name":"app","image":"registry.internal/app:v1.2.0","env":[{"name":"LOG_LEVEL","value":"info"},{"name":"CACHE_KEY_PREFIX","value":"v2"},{"name":"MAX_TOKENS","value":"4096"},{"name":"ENDPOINT","value":"http://10.0.1.2:8080/api"}]}]},"status":{"phase":"Running"}}`, i)
 	}
 	jb.WriteString(`]}`)
 

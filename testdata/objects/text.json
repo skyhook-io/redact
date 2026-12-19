@@ -155,5 +155,20 @@
     "name": "numbers_under_passwords",
     "input": {"passwords": {"alice": 123456, "count": 2}},
     "want": {"passwords": {"alice": "[REDACTED]", "count": 2}}
+  },
+  {
+    "name": "values_of_a_config_map",
+    "input": {"command": ["kubectl", "create", "configmap", "app", "--from-literal=foo=myplainval"]},
+    "want": {"command": ["kubectl", "create", "configmap", "app", "--from-literal=foo=myplainval"]}
+  },
+  {
+    "name": "redis_cli_pass",
+    "input": {"args": ["redis-cli", "--pass", "my-redis-pass"]},
+    "want": {"args": ["redis-cli", "--pass", "[REDACTED]"]}
+  },
+  {
+    "name": "separators_in_one_argument",
+    "input": {"command": ["myapp"], "args": ["--password=blue&x=river42"]},
+    "want": {"command": ["myapp"], "args": ["--password=[REDACTED]"]}
   }
 ]

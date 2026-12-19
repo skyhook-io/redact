@@ -44,9 +44,12 @@ func matchStandaloneBearer(line string, from, at int, out []Finding) ([]Finding,
 // opensList reports whether the header n has its values in the next lines, as a
 // list in JSON or YAML. at is where its value would be.
 func opensList(line string, n name, at int) bool {
-	rest := strings.TrimRight(line[at:], " \t\r")
 	outer, _ := n.outer()
-	return (rest == "[" || rest == "" && n.quote == 0) && startsLine(line, outer)
+	if !startsLine(line, outer) {
+		return false
+	}
+	rest := strings.TrimRight(line[at:], " \t\r")
+	return rest == "[" || rest == "" && n.quote == 0
 }
 
 func matchAuthorization(line string, from, at int, out []Finding) ([]Finding, int) {

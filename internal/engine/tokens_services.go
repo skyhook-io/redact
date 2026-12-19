@@ -1,5 +1,7 @@
 package engine
 
+import "strings"
+
 // Messaging, payments and other online services.
 var serviceTokens = []*token{
 	// https://io.adafruit.com/api/docs/#authentication
@@ -131,7 +133,7 @@ func telegramDetector() detector {
 				end++
 			}
 			body := line[at+1 : end]
-			if at-start < 5 || len(body) < 34 || isName(body) || !contentOf(body).digit && !isMixedCase(body) {
+			if at-start < 5 || at-start > 12 || !startsAt(line, start) && !strings.HasSuffix(line[:start], "bot") || len(body) < 34 || len(body) > 45 || isName(body) || !contentOf(body).digit && !isMixedCase(body) {
 				return out, at + 1
 			}
 			return append(out, Finding{Start: start, End: end}), end

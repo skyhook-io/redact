@@ -456,7 +456,7 @@ func matchSignedURL(line string, from, at int, out []Finding) ([]Finding, int) {
 			}
 			key := line[name:i]
 			value := i + 1
-			for i < end && line[i] != '&' && line[i] != '\\' {
+			for i < end && line[i] != '&' && (line[i] != '\\' || i+1 < end && line[i+1] == '/') {
 				i++
 			}
 			switch {

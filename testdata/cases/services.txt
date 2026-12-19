@@ -353,3 +353,6 @@ range 1234:AA{{url64 33}} ignored
 mac 00:AA:BB:CC:DD:EE ignored
 arn:aws:iam::123456789012:AssumeRoleWithWebIdentitySessionPolicy
 12345:ApplicationContextInitializerException
+# telegram-bot-token
+app12345:AbCdEfGhIjKlMnOpQrStUvWxYz0123456789
+1234567890123:AbCdEfGhIjKlMnOpQrStUvWxYz0123456789

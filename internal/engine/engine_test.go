@@ -49,7 +49,7 @@ func slowScan(ds []detector, text string, start, limit int, b *block, out []Find
 
 func checkScan(t *testing.T, x *index, text string) {
 	t.Helper()
-	var b, slow block
+	b, slow := block{budget: 8*len(text) + 1<<20}, block{budget: 8*len(text) + 1<<20}
 	got, want := []Finding(nil), []Finding(nil)
 	for i, j := 0, 0; i < len(text); {
 		i, got = x.scan(text, i, len(text), &b, got)

@@ -22,6 +22,7 @@ var textShows = map[string]struct {
 	"default_in_an_argument":             {"MarbleHorse55", "-p in a list tells nothing without the command"},
 	"kubectl_create_secret_in_two_lists": {"Amber44", "args and command are two lists"},
 	"log_lines_in_a_list":                {"river99", "an unquoted value ends at a space"},
+	"redis_cli_pass":                     {"JSON:my-redis-pass", "a flag and its value in two lines"},
 	"numbers_under_passwords":            {"123456", "users and their passwords under passwords:"},
 	"lists_under_weak_names":             {"YAML:aBcd12eF34gH56ijk78LMno demoRose43 indented:aBcd12eF34gH56ijk78LMno", "-a in a list tells nothing without the command"},
 	"command_in_a_command":               {"MarbleHorse55", "-a in a list tells nothing without the command"},

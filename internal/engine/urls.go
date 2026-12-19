@@ -47,6 +47,10 @@ func matchURLPassword(line string, from, at int, out []Finding) ([]Finding, int)
 				if j < n && (line[j] == '/' || line[j] == '"' || line[j] == '\'') {
 					goto done
 				}
+				if isEscapedAmpersand(line, j) && firstColon >= 0 && lastAt < 0 && !hasNameEqAfter(line, j+5, false) {
+					i = j + 5 // in a password
+					continue
+				}
 				if isEscapedDelimiter(line, j) {
 					goto done
 				}
@@ -61,11 +65,11 @@ func matchURLPassword(line string, from, at int, out []Finding) ([]Finding, int)
 				goto done
 			}
 		case ')', ']':
-			if lastAt < 0 && firstColon >= 0 && i-firstColon <= len(":65535") && isHostPort(line[authStart:i]) {
+			if lastAt < 0 && firstColon >= 0 && i-firstColon <= len(":65535") && (isHostPort(line[authStart:i]) || isServicePort(line[authStart:i])) {
 				goto done // [http://localhost:8080](mailto:a@example.com)
 			}
 		case ';', '&', ',':
-			if lastAt < 0 && firstColon >= 0 && i-firstColon <= len(":65535") && isHostPort(line[authStart:i]) {
+			if lastAt < 0 && firstColon >= 0 && i-firstColon <= len(":65535") && (isHostPort(line[authStart:i]) || i-firstColon > len(":999") && isServicePort(line[authStart:i])) {
 				goto done
 			}
 			// host:80,name=… goes on after the URL, user:pa,ss=word@ does not.
@@ -118,6 +122,16 @@ done:
 func isHostPort(s string) bool {
 	host, port, _ := strings.Cut(s, ":")
 	return port != "" && isNumeric(port) && (host == "localhost" || strings.IndexByte(host, '.') > 0)
+}
+
+// isServicePort is isHostPort for a host without a dot, such as redis:6379 or
+// [::1]:80, which looks like a user and a password too.
+func isServicePort(s string) bool {
+	host, port, _ := strings.Cut(s, ":")
+	if i := strings.LastIndex(s, "]:"); i > 0 && s[0] == '[' {
+		host, port = s[1:i], s[i+2:]
+	}
+	return host != "" && port != "" && isNumeric(port)
 }
 
 func isValidHostStart(host string) bool {

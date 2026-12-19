@@ -55,3 +55,9 @@ postgres://user:%PASS%@host.example.com/db
 http://localhost:8080,a@example.com
 http://localhost:8080;a@example.com
 http://demo:«80,maple»@example.com/
+# url-password
+[http://api:8080](mailto:admin@example.com)
+endpoints=http://redis:6379,admin@example.com
+[http://[::1]:8080](mailto:admin@example.com)
+# url-password
+{"msg":"postgres://bob:«blue\u0026river42»@pg/db"}
