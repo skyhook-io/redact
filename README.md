@@ -85,7 +85,7 @@ None of the tools we tried does all three. goredact, mask-go and portcullis miss
 | `nextPageToken: …` | ✓ | – | – | – | ✓ | ✓ | ✓ |
 | `password=${DB_PASSWORD}` | ✓ | ✓ | – | – | ✓ | ✓ | ✓ |
 
-<sub>With default settings, and without a file name, which betterleaks needs for its rule for Kubernetes Secrets. betterleaks, PII-Shield and flare-redact still hide a value in a Secret if its key is one such as `password`.</sub>
+<sub>With default settings, except that rules for personal data are off in flare-redact and all patterns are on in mask-go, and without a file name, which betterleaks needs for its rule for Kubernetes Secrets. betterleaks, PII-Shield and flare-redact still hide a value in a Secret if its key is one such as `password`.</sub>
 
 ## How it compares
 
