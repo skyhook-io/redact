@@ -821,3 +821,31 @@ password:       8 bytes
 def connect(password: str, api_key: Optional[str] = None):
 struct Config { password: String, api_key: Option<String> }
 {"tokens": ["the", "quick", "«{{alnum 24}}»"]}
+--- input
+users:
+- name: demo
+  user:
+    token: "«BlueOtter7!»"
+--- end
+--- input
+token: "expired"
+token: "not found"
+token: «abcdef.0123456789abcdef»
+--- end
+--- input
+DB_PASSWORD= «BlueOtter7!» # staging
+DB_PASSWORD= «dGVzdDp0ZXN0YWE=»
+DB_PASSWORD= DB_HOST=db
+DB_PASSWORD= DB_HOST=
+--- end
+--- input
+{"password":
+  "«BlueOtter7!»", "username":"user"}
+--- end
+PASSWORD=${PREFIX}«"BlueOtter7!"»
+PASSWORD=""«'BlueOtter7!'»
+{"cmd": "PASSWORD=${PASSWORD}", "b": "c"}
+{"secrets": ["«{{alnum 24}}»", "db-creds"]}
+{"keys": ["a", "b", "«{{alnum 24}}»"]}
+WARNING! Using --password via the CLI is insecure. Use --password-stdin.
+PASSWORD='«Blue"Otter"»' USER='app'

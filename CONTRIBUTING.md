@@ -33,7 +33,7 @@ A few rules make a format a good one:
 - **Add a case without a telling name beside the token.** In `ACME_TOKEN=…` the name alone would get it hidden, and people would not see that your pattern missed it.
 - **Never write out a token, not even a made-up one.** GitHub blocks the push. `{{alnum 32}}` stands for 32 random letters and digits; see `internal/cases/expand.go` for the others, including ones with a checksum.
 
-You don't need to say what a placeholder looks like: `acme_xxxxxxxx`, `acme_****` and `acme_your-token-here` stay for every format.
+You don't need to say what a placeholder looks like: `acme_xxxxxxxx`, `acme_****` and `acme_your-token-here` stay for every format, unless a telling name such as `ACME_TOKEN=` is beside them.
 
 ## Adding a name
 

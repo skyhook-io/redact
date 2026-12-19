@@ -41,7 +41,7 @@ type block struct {
 
 // start opens a block at line[at:], where a private key's header is.
 func (b *block) start(line string, kind opens, at int) {
-	*b = block{kind: kind, left: 1, indent: -1, manifest: b.manifest, inManifest: b.kind == opensManifest}
+	*b = block{kind: kind, left: 1, indent: -1, manifest: b.manifest, inManifest: b.inManifest || b.kind == opensManifest}
 	if kind == opensPair {
 		b.name = name{start: at, end: at}
 		for b.name.start > 0 && isNameByte(line[b.name.start-1]) {
@@ -56,7 +56,8 @@ func (b *block) start(line string, kind opens, at int) {
 		b.left = 4 // "password": {"sensitive": true, "type": "string", "value": "…"}
 	}
 	if kind == opensManifest {
-		m := manifest{indent: at, list: strings.Contains(line[at:], "SecretList"), key: -1}
+		value, _, _ := strings.Cut(line[at:], "#")
+		m := manifest{indent: at, list: strings.Contains(value, "SecretList"), key: -1}
 		if at < b.manifest.indent {
 			m.inner = b.manifest.inner + 1
 		}
@@ -97,29 +98,37 @@ func (b *block) start(line string, kind opens, at int) {
 // offset in the text. It appends what to hide in it to out, and returns whether
 // that is all there is to do with the line.
 func (b *block) next(line string, offset int, out []Finding) ([]Finding, bool) {
-	if b.kind == opensPair && b.header != "" {
-		out = b.headerValue(line[:trimEOL(line)], offset, out)
-		if b.kind == opensNothing && b.inManifest {
+	if b.kind != opensManifest {
+		n := len(out)
+		skip := false
+		if b.kind == opensPair && b.header != "" {
+			out = b.headerValue(line[:trimEOL(line)], offset, out)
+		} else {
+			var f Finding
+			if f, skip = b.line(line); f.Start < f.End {
+				f.Start, f.End = f.Start+offset, f.End+offset
+				out = append(out, f)
+			}
+		}
+		if !b.inManifest || skip || len(out) > n || b.kind != opensNothing && b.kind != opensPair {
+			if b.inManifest && b.kind == opensNothing {
+				b.kind = opensManifest
+			}
+			return out, skip
+		}
+		if b.kind == opensNothing {
 			b.kind = opensManifest
 		}
-		return out, false
 	}
-	if b.kind != opensManifest {
-		f, skip := b.line(line)
-		if f.Start < f.End {
-			f.Start, f.End = f.Start+offset, f.End+offset
-			out = append(out, f)
-		}
-		if b.kind != opensNothing || !b.inManifest {
-			return out, skip
-		}
-		if b.kind = opensManifest; skip || f.End > 0 {
-			return out, skip
-		}
-	}
+	// A pair can be open in a Secret, such as name: password in its metadata.
 	out, inside, skip := b.manifest.next(line, offset, out)
 	if !inside {
-		b.kind = opensNothing
+		b.inManifest = false
+		if b.kind == opensManifest {
+			b.kind = opensNothing
+		}
+	} else if skip {
+		b.kind = opensManifest
 	}
 	return out, skip
 }
@@ -293,6 +302,9 @@ func (b *block) value(content string) (f Finding) {
 		return f
 	}
 	s := content[v.start:v.end]
+	if ok && b.inQuotes && after < len(content) && content[after] == ',' {
+		after = len(content) // another field follows
+	}
 	closing := " \t,"
 	if ok {
 		closing = " \t,]}" // of JSON

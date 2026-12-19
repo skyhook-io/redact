@@ -72,3 +72,9 @@ docker run mysql
 # command-password
 docker login https://registry.example.com/vault -p «MySecretPass99»
 redis-cli -h mysql -a «MarbleHorse55»
+
+# kubectl-secret
+kubectl create secret generic app --from-literal=user=«demoRose42» --from-literal=b=«demoRose43»
+kubectl -n prod create secret generic app --from-literal 'user=«demo Rose 42»' --dry-run=client
+kubectl create secret generic app --from-literal=user="«demo Rose»" --from-literal=b="$DB_PASS"
+kubectl create configmap app --from-literal=user=demoRose42

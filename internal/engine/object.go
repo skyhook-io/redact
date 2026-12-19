@@ -584,6 +584,9 @@ func (ctx walkCtx) element(elem any) walkCtx {
 		pluralStrong: ctx.pluralStrong && !isContainer(elem),
 		strong:       ctx.strong,
 	}
+	if !isContainer(elem) {
+		e.weak, e.env = ctx.weak, ctx.env
+	}
 	if ctx.directHide && ctx.directNoNum && !ctx.strong && !isContainer(elem) {
 		e.weak = classToken // tokens can be the words of a text
 	} else if !isMap(elem) || ctx.strong {
@@ -762,7 +765,7 @@ func flagHidesNext(arg string) bool {
 		return false
 	}
 	c, _ := classify(name)
-	return c.likely()
+	return c.likely() || name == "pw"
 }
 
 func looksLikeJSONContainer(s string) bool {

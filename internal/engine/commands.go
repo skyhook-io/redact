@@ -70,6 +70,11 @@ func commandDetectors() []detector {
 			},
 		},
 		{
+			id:      "kubectl-secret",
+			anchors: []string{"--from-literal"},
+			match:   matchFromLiteral,
+		},
+		{
 			id:      "openssl-password",
 			anchors: []string{"-passin pass:", "-passout pass:", "-pass pass:"},
 			match: func(line string, from, at int, out []Finding) ([]Finding, int) {
@@ -302,6 +307,32 @@ func hideArgument(line string, i int, out []Finding) ([]Finding, int) {
 		return out, max(after, i)
 	}
 	return hideTail(line, max(after, end), append(out, Finding{Start: v.start, End: v.end}))
+}
+
+// matchFromLiteral reads kubectl create secret generic app --from-literal=name=value.
+func matchFromLiteral(line string, from, at int, out []Finding) ([]Finding, int) {
+	end := at + len("--from-literal")
+	if end == len(line) || line[end] != '=' && line[end] != ' ' || !strings.Contains(line[max(0, at-4*maxHarmlessLen):at], " secret ") {
+		return out, end
+	}
+	start := skipHSpace(line, end+1)
+	i := start
+	if i < len(line) && (line[i] == '"' || line[i] == '\'') {
+		i++
+	}
+	for i < len(line) && isNameByte(line[i]) {
+		i++
+	}
+	if i == len(line) || line[i] != '=' {
+		return out, i
+	}
+	if v, after, ok := quoted(line, start); ok {
+		if v, isHarmless := literal(line, span{i + 1, v.end}); !isHarmless {
+			out = append(out, Finding{Start: v.start, End: v.end})
+		}
+		return out, after
+	}
+	return hideArgument(line, i+1, out)
 }
 
 // matchSQLPassword reads IDENTIFIED BY 'x' and IDENTIFIED WITH plugin BY 'x'.

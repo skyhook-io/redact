@@ -617,3 +617,34 @@ stringData:
   "
   after: [REDACTED]
 --- end
+--- input
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cookie
+data:
+  db: «Qmx1ZU90dGVyNyE=»
+--- end
+--- input
+apiVersion: v1
+kind: Secret # SecretList item
+metadata:
+  name: authorization
+  annotations:
+  - key: password
+    value: |
+      abc12
+data:
+  db: Qmx1ZU90dGVyNyE=
+--- want
+apiVersion: v1
+kind: Secret # SecretList item
+metadata:
+  name: authorization
+  annotations:
+  - key: password
+    value: |
+      [REDACTED]
+data:
+  db: [REDACTED]
+--- end

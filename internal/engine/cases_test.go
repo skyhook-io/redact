@@ -202,6 +202,7 @@ func TestHostile(t *testing.T) {
 		`pass`, `password='`, `password="a\"b `, `\"password\":\"a `, `password='a" `, `password=a;`, `password=a,b `,
 		`password=${`, `password=a.b(`, `${password:-`, `password=[`, `key=[`, `key=["`, `password:[abc] `, `password:[ `, `BUNDLE_A__B=ENC[`, "/key=" + base64.StdEncoding.EncodeToString([]byte("aaaa:"+strings.Repeat("a", 91))), `"kind": Secret `, `"kind":"Secret","data":{"a":"b"},`, `{"kind":"Secret","data":{`, `password='",`, `cookie: a;`, `curl -s`, `${a:-`, `password="a"b`, `"password":["a",`, `"password":{"value":`, `"name":"password","value":`, `--password `, `Authorization: Digest a=1,`, `authorization:[`, `://`, `://a:b`, `http://a:b`, `http://a:b@`,
 		`-----BEGIN PRIVATE KEY----- aaaaa bbbbb `, `-----BEGIN PRIVATE KEY-----\n`, `name:key,value:`, `ghs_eyJ-`, `\`, `'`, `"`,
+		"~key=1" + strings.Repeat("Ab", 64) + strings.Repeat("a", 150),
 	}
 	// Each input is head, then body over and over.
 	seen := map[hostileUnit]bool{}

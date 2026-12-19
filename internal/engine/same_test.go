@@ -16,6 +16,9 @@ import (
 var textShows = map[string]string{
 	"command_and_args":                       "args and command are two lists",
 	"command_after_a_wrapper":                "-a in a list tells nothing without the command",
+	"default_in_an_argument":                 "-p in a list tells nothing without the command",
+	"http_headers":                           "a header with its value in the next line as a list item",
+	"lists_under_weak_names":                 "-a in a list tells nothing without the command",
 	"command_in_a_command":                   "-a in a list tells nothing without the command",
 	"command_lists":                          "-u and -a in a list tell nothing without the command",
 	"command_name_as_argument":               "-p in a list tells nothing without the command",
@@ -42,7 +45,7 @@ func TestSameAsObject(t *testing.T) {
 		}
 		out, err := Object(in)
 		if err != nil {
-			continue
+			t.Fatal(err)
 		}
 		var hidden []string
 		compareLeaves(in, out, &hidden)
@@ -87,8 +90,20 @@ func compareLeaves(in, out any, hidden *[]string) {
 			compareLeaves(v, out.([]any)[i], hidden)
 		}
 	default:
-		if s := fmt.Sprint(in); out == Marker && s != Marker && len(s) >= 5 {
-			*hidden = append(*hidden, s)
+		// What is between the parts of out that are left.
+		rest, parts := fmt.Sprint(in), strings.Split(fmt.Sprint(out), Marker)
+		for i, part := range parts[1:] {
+			rest = strings.TrimPrefix(rest, parts[i])
+			end := strings.Index(rest, part)
+			if part == "" {
+				end = len(rest)
+			}
+			for s := range strings.Lines(rest[:max(end, 0)]) {
+				if s = strings.TrimSpace(s); len(s) >= 4 && s != Marker {
+					*hidden = append(*hidden, s)
+				}
+			}
+			rest = rest[max(end, 0):]
 		}
 	}
 }

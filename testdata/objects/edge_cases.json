@@ -547,5 +547,20 @@
     "want": {
       "logprobs": {"tokens": ["Hello", " world", "quick"], "token_logprobs": [-0.1, -0.2, -0.3]}
     }
+  },
+  {
+    "name": "lists_under_weak_names",
+    "input": {
+      "secrets": ["aBcd12eF34gH56ijk78LMno", "db-creds"],
+      "keys": ["a", "b"],
+      "args": ["-pw", "demoRose42"],
+      "command": ["/usr/bin/env", "redis-cli", "-a", "demoRose43"]
+    },
+    "want": {
+      "secrets": ["[REDACTED]", "db-creds"],
+      "keys": ["a", "b"],
+      "args": ["-pw", "[REDACTED]"],
+      "command": ["/usr/bin/env", "redis-cli", "-a", "[REDACTED]"]
+    }
   }
 ]

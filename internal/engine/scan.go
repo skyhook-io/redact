@@ -141,7 +141,7 @@ func scanQuoted(line string, start int, q byte, k int) (int, int) {
 			continue
 		}
 		r := backslashes(line, i)
-		if q == '\'' && k == 0 && r == 0 && i+1 < len(line) && line[i+1] == q {
+		if c == q && q == '\'' && k == 0 && r == 0 && i+1 < len(line) && line[i+1] == q {
 			i++ // '' is how YAML and SQL write a quote inside quotes
 			continue
 		}
@@ -489,7 +489,7 @@ func quotedMarker(q byte, k int) string {
 var flagProseWords = wordSet{
 	"flag", "flags", "option", "options", "arg", "args", "argument", "arguments",
 	"param", "params", "parameter", "parameters", "switch", "field", "setting",
-	"value", "values", "instead", "takes", "accepts", "expects", "requires",
+	"value", "values", "via", "instead", "takes", "accepts", "expects", "requires",
 	"sets", "specifies", "overrides", "enables", "disables", "uses", "used", "using",
 	"allows", "provides", "controls", "defines", "configures", "default", "defaults",
 	"before", "after", "above", "below", "between", "through", "during", "within",

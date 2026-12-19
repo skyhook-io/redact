@@ -120,7 +120,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if f == formColon && isURLUser(line, start) {
 		return out, next // https://x-access-token:…@host
 	}
-	if !n.holdsSecret(line, f) {
+	if !n.holdsSecret(line, f, val) {
 		// "API key: …": the words before it complete the name.
 		if n.quote == 0 && f != formFlag && (f != formSpace || isAlpha(line[n.start])) && n.joined(line, from) {
 			n.unsure = true
@@ -139,7 +139,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if line[val] == '[' && (c == classStrong || f == formAssign) && !strings.HasPrefix(line[val:], Marker) {
 		return hideList(line, val, f, n, out, next)
 	}
-	if line[val] == '[' && f == formField && c >= classToken { // a list of tokens may be one of words
+	if line[val] == '[' && f == formField { // a list of tokens may be one of words
 		n.weak = true
 		return hideList(line, val, f, n, out, next)
 	}
@@ -258,6 +258,8 @@ type name struct {
 	unsure, weak bool
 	// env says that the name is that of an environment variable: HEROKU_KEY.
 	env bool
+	// long says that the start of a long value was enough to tell.
+	long bool
 }
 
 // inPair sets what value to ask for when the name is in a pair like
@@ -345,7 +347,7 @@ func (n *name) separator(line string) (form, int) {
 	case op == 1 && i == end:
 		// name= value has no value, name= "value" has, as has a whole line.
 		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'' ||
-			val > i+1 && startsLine(line, start) && strings.IndexByte(restOfLine(line, val), ' ') < 0 && !hasNameEqAfter(line, val, false)) {
+			val > i+1 && startsLine(line, start) && isOneValue(restOfLine(line, val))) {
 			return formAssign, val
 		}
 		return formAssign, i + 1
@@ -365,9 +367,21 @@ func (n *name) separator(line string) (form, int) {
 	return formNone, 0
 }
 
+// isOneValue reports whether s, after name= and a space, is a value with maybe a
+// comment after it, and not another name=value.
+func isOneValue(s string) bool {
+	s, _, _ = strings.Cut(s, " #")
+	s = strings.TrimRight(s, " \t")
+	if strings.IndexByte(s, ' ') >= 0 {
+		return false
+	}
+	body := strings.TrimRight(s, "=") // base64
+	return !hasNameEqAfter(s, 0, false) || strings.IndexByte(body, '=') < 0 && isRandom(body, false)
+}
+
 // holdsSecret is the policy for text: whether the value beside the name is a
 // secret unless it plainly is not.
-func (n *name) holdsSecret(line string, f form) bool {
+func (n *name) holdsSecret(line string, f form, val int) bool {
 	switch {
 	case f == formSpace:
 		before := line[max(0, n.start-maxHarmlessLen):n.start]
@@ -379,6 +393,9 @@ func (n *name) holdsSecret(line string, f form) bool {
 		return n.class.likely()
 	case isAllUpperName(line[n.start:n.end]):
 		return n.class >= classSecret
+	case f == formColon && n.class == classToken && startsLine(line, n.start):
+		v, after, ok := quoted(line, val) // token: "…", as in a kubeconfig
+		return ok && v.end < after && strings.IndexByte(line[v.start:v.end], ' ') < 0
 	default:
 		return n.class.likely() && f != formColon
 	}
@@ -465,6 +482,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		if fs, _ := hideValue(line[:limit], at, f, n, out, next); len(fs) == len(out) {
 			return out, next
 		}
+		n.long = true
 	}
 	if f == formColon || f == formPair {
 		at = skipYAMLProperty(line, at)
@@ -492,8 +510,10 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			start, end = inDefault(line, start, end)
 		}
 		v := line[start:end]
-		if tail := wordTail(line, after); tail-after >= 4 && k == 0 && isTemplate(v) && !n.weak && (f == formAssign || f == formFlag) {
-			return append(out, Finding{Start: after, End: tail}), tail // "$USER"hunter2
+		if k == 0 && len(v) <= maxHarmlessLen && (v == "" || isTemplate(v)) && !n.weak && (f == formAssign || f == formFlag) {
+			if tail := wordTail(line, after); tail-after >= 4 {
+				return append(out, Finding{Start: after, End: tail}), tail // "$USER"hunter2
+			}
 		}
 		if v == "" || v == Marker {
 			return out, after
@@ -546,6 +566,16 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	}
 	at, end = inDefault(line, at, end)
 	v := line[at:end]
+	if !n.weak && (f == formAssign || f == formFlag) && len(v) <= maxHarmlessLen {
+		if isTemplate(strings.TrimSuffix(v, Marker)) && strings.HasSuffix(v, Marker) {
+			return out, end
+		}
+		if isTemplate(v) {
+			if tail := wordTail(line, end); tail-end >= 4 {
+				return append(out, Finding{Start: end, End: tail}), tail // ${USER}"hunter2"
+			}
+		}
+	}
 	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && strings.ContainsAny(v, "-_") {
 		return out, next
 	}
@@ -621,6 +651,9 @@ func wordTail(line string, i int) int {
 
 // keeps reports whether v, beside the name, is plainly not a secret.
 func (n *name) keeps(v string, f form) bool {
+	if n.long && len(v) > maxHarmlessLen/4 {
+		return false
+	}
 	if n.weak && !n.class.fits(v) && !(n.env && isRandom(v, false)) || n.unsure && !n.weak && !isCredential(v) && !n.class.fits(v) {
 		return true
 	}
@@ -636,7 +669,12 @@ func (c class) fits(v string) bool {
 	if c == classPass {
 		return isPassword(v)
 	}
-	return isRandom(v, c < classSecret) || isBasicAuth(v)
+	return isRandom(v, c < classSecret) || isBasicAuth(v) || c == classToken && isBootstrapToken(v)
+}
+
+// isBootstrapToken reports whether v is a token of kubeadm: abcdef.0123456789abcdef.
+func isBootstrapToken(v string) bool {
+	return len(v) == 23 && v[6] == '.' && strings.Trim(v, "abcdefghijklmnopqrstuvwxyz0123456789") == "." && contentOf(v).digit
 }
 
 // isPassword reports whether v, the value of pass or pwd, can be a password: it

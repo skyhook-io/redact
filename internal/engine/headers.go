@@ -109,6 +109,9 @@ func matchAuthorization(line string, from, at int, out []Finding) ([]Finding, in
 				pos = skipHSpace(line, pos+1)
 				continue
 			}
+			if pos > next && isCommonAuthScheme(line[pos:scanHeaderCred(line, pos)]) {
+				continue // as Go prints a list
+			}
 			break
 		}
 		if pos < len(line) && line[pos] == ']' {
