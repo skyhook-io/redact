@@ -562,5 +562,20 @@
       "args": ["-pw", "[REDACTED]"],
       "command": ["/usr/bin/env", "redis-cli", "-a", "[REDACTED]"]
     }
+  },
+  {
+    "name": "schema_of_secret_fields",
+    "input": {
+      "properties": {
+        "connectionSecretKeys": { "type": "array", "description": "Names to propagate", "items": { "type": "string" } },
+        "password": { "type": "string", "description": "The password to use" }
+      }
+    },
+    "want": {
+      "properties": {
+        "connectionSecretKeys": { "type": "array", "description": "Names to propagate", "items": { "type": "string" } },
+        "password": { "type": "string", "description": "The password to use" }
+      }
+    }
   }
 ]
