@@ -491,6 +491,9 @@ cipher_key: aes/cbc/pkcs5padding
 password: «AES-256-hunter2»
 password: «AES»
 password: «Aria-128»
+"password": "[omitted]"
+password="<withheld>"
+"password": "«[mapleRiver]»"
 INFO:api.keys:Loaded 3 providers
 WARNING:app.auth.tokens:Refreshing 3 tokens
 INFO:api.keys:«hunter2»
@@ -1030,6 +1033,7 @@ kubectl set env deployment/demo 'DB_PASSWORD=«one BlueHorse42»'
 {"env":"DB_PASSWORD=«blue\u0026river42»"}
 {"url":"/login?password=«blue42»\u0026next=home"}
 existingSecretPasswordKey: redis-password
+existingSecretPassword: redis-password
 existingSecretKey: redis-password
 password: $__file{/etc/secrets/db-password}
 # named-value

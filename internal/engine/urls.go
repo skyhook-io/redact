@@ -113,7 +113,7 @@ done:
 		return out, max(resume, authStart)
 	}
 	host := line[lastAt+1 : authEnd]
-	if host == "" && (authEnd == n || line[authEnd] != '/') || host != "" && !isValidHostStart(host) || isImageDigest(host) {
+	if host == "" && (authEnd == n || line[authEnd] != '/') && !isDatabaseScheme(line[:at]) || host != "" && !isValidHostStart(host) || isImageDigest(host) {
 		return out, max(resume, authStart)
 	}
 	if firstColon+1 == lastAt {

@@ -4,6 +4,7 @@ seen «sk-ant-api03-{{url64 40}}{{alnum 1}}» here
 2026-01-01T12:00:00Z INFO session «sk-ant-oat01-{{url64 93}}AA» active
 2026-01-01T12:00:00Z INFO refresh «sk-ant-ort01-{{url64 93}}AA» done
 docs mention sk-ant-api03-your-key-here
+job task-ant-abcdefghijklmnopqrstuvwxyz started
 docs mention sk-ant-api03-replace-with-your-actual-key-here
 short sk-ant-short123 ignored
 

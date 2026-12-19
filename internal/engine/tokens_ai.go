@@ -7,7 +7,7 @@ var aiTokens = []*token{
 	// https://ampcode.com/manual/sdk
 	{id: "amp-access-token", pattern: `sgamp_[A-Za-z0-9_-]{24,}`},
 	// https://docs.anthropic.com/en/api/getting-started
-	{id: "anthropic-key", pattern: `sk-ant-[A-Za-z0-9_-]{24,}`},
+	{id: "anthropic-key", pattern: `sk-ant-[A-Za-z0-9_-]{24,}`, ending: true},
 	// https://docs.apify.com/llms-full.txt
 	{id: "apify-token", pattern: `apify_(?:api|proxy)_[A-Za-z0-9]{30,}`},
 	// https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html

@@ -362,6 +362,9 @@ func isMask(v string) bool {
 	if len(v) == 0 {
 		return false
 	}
+	if i := strings.IndexByte("[<(", v[0]); i >= 0 && v[len(v)-1] == "]>)"[i] && maskWords.has(v[1:len(v)-1]) {
+		return true // [omitted]
+	}
 	onlyX := true
 	for i := 0; i < len(v); {
 		switch v[i] {
@@ -386,6 +389,9 @@ func isMask(v string) bool {
 	}
 	return true
 }
+
+// maskWords stand in brackets for a secret that another program has hidden.
+var maskWords = wordSet{"redacted", "omitted", "hidden", "masked", "filtered", "sanitized", "scrubbed", "removed", "secret", "withheld"}
 
 // isEnvVarName reports whether v looks like an UPPER_CASE environment variable
 // name containing at least one underscore. One with digits must also have a
