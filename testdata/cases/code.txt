@@ -427,6 +427,7 @@ see the docs for the hawk. prefix
 
 # percy-project-token
 GET /static/app_{{hex 64}}.js HTTP/1.1
+GET /static/app_{{hex 64}}.min.js HTTP/1.1
 exporting «web_{{hex 64}}» before the run
 also «app_{{hex 64}}» and «auto_{{hex 64}}»
 the page has app_{{hex 40}} as its id

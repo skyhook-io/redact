@@ -8,6 +8,22 @@ cd compare && go run ./cmd/compare
 
 Without more flags this leaves out detect-secrets and the cases of flare-redact, which need a checkout of those projects. [compare/README.md](../compare/README.md) says how to add them.
 
+## At a glance
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/accuracy-dark.svg">
+  <img src="img/accuracy-light.svg" alt="Secrets hidden, real log lines changed and harmless test cases changed, for eight tools. redact hides 91 percent and changes no log line. PII-Shield hides 89 percent and changes 34 percent of the log lines. The others hide 59 percent or less. redact changes 19 percent of the harmless test cases, PII-Shield 70 percent, goredact 2.3 percent. The tables below have all numbers.">
+</picture>
+
+The first column counts secrets in the _other_ projects' tests: each tool is left out for its own, and ours are left out for all. What a bar lacks to the full width are the secrets that stay readable, the false negatives. The other two columns are false positives. Each tool has one setting here, the one that hides most.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/speed-dark.svg">
+  <img src="img/speed-light.svg" alt="Megabytes of logs per second on one core: redact 982, goredact 340, mask-go 92, PII-Shield 20, portcullis 9.2, betterleaks 3.7, detect-secrets 0.4, flare-redact 0.2.">
+</picture>
+
+Measured on pieces of 64 KB, with the default settings of goredact and flare-redact.
+
 ## Secrets hidden
 
 | Cases from | Secrets | redact | PII-Shield | betterleaks | flare-redact¹ | portcullis | goredact² | mask-go | detect-secrets |
@@ -22,7 +38,7 @@ Without more flags this leaves out detect-secrets and the cases of flare-redact,
 
 <sub>A secret counts as hidden if less than four characters in a row are left, or less than a quarter of a short one. ¹ With a fixed mask. By default it shows the start of a token, and the numbers are lower. ² Its deep profile, which finds more than the default. goredact and portcullis don't say where the secret is in their own cases, so we count what the library itself finds there, and it can only get all of them.</sub>
 
-Every tool, `redact` included, does best on its own cases, so look at the other rows. There `redact` hides the most on the cases of four projects. On those of betterleaks and mask-go, PII-Shield hides a few more. It hides whatever looks random, and the next table shows the price.
+Every tool, `redact` included, does best on its own cases, so look at the other rows. There `redact` hides the most on the cases of four projects. On those of betterleaks and mask-go, PII-Shield hides a few more. It hides whatever looks random, and the next table shows the price. The two are close: without the cases of portcullis, PII-Shield would be slightly ahead in the sum of the others.
 
 **This is no blind test.** We read what we missed in those cases and added what made sense. The other projects never saw ours.
 
@@ -35,7 +51,7 @@ What `redact` still misses there is mostly strings with no known format and no t
 | | redact | goredact | mask-go | betterleaks | flare-redact | detect-secrets | portcullis | PII-Shield |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 56,162 lines of real logs | **0** | **0** | **0** | **0** | 2 | 6 | 1,194 | 19,042 |
-| 3,611 harmless cases of the other projects | 689 | **67** | 124 | 126 | 686 | 421 | 249 | 2,513 |
+| 3,611 harmless cases of the other projects | 688 | **67** | 124 | 126 | 686 | 421 | 249 | 2,513 |
 
 <sub>goredact with its default profile. The deep one changes 119 of the log lines and 83 of the cases.</sub>
 
@@ -43,7 +59,24 @@ PII-Shield also hides personal data such as card and phone numbers, and has no s
 
 The logs come from our own Kubernetes clusters, so we can't publish them. They hold no secret that we know of. You can run the same check on yours with `-logs <folder>`, which prints only counts.
 
-In the second row `redact` is far from the best, and partly on purpose. In 331 of its 689 cases the value has a name such as `API_KEY`. Many of these check that a scanner reports only valid keys, and not one that lacks a character. `redact` hides such a key, as it may be a real one that was cut off. The row also favors tools with many cases of their own, as each changes almost none of those.
+In the second row `redact` is far from the best, and partly on purpose. In 331 of its 688 cases the value has a name such as `API_KEY`. Many of these check that a scanner reports only valid keys, and not one that lacks a character. `redact` hides such a key, as it may be a real one that was cut off. The row also favors tools with many cases of their own, as each changes almost none of those.
+
+## Services covered
+
+| | What it has rules for |
+|---|---|
+| **redact** | **553 services:** 304 by the format of their key alone, and 249 by the name of their setting, each with a test |
+| betterleaks | 291 services. Up to 164 by format alone, and 127 only with the name of the service beside the key |
+| portcullis | 242 patterns, for services and personal data |
+| flare-redact | 147 detectors, for services and personal data |
+| mask-go | 87 kinds of key |
+| goredact | 67 rules |
+| detect-secrets | 26 plugins |
+| PII-Shield | 7 formats. It mostly goes by how random a value looks |
+
+Only for betterleaks did we sort the rules by service, as its list is the only one that comes near. The others have fewer rules than `redact` has services, and often several rules for one service. Most of these tools also have a general rule for names such as `api_key`, so they hide keys of services that they don't list. So does `redact`.
+
+Scanners for repositories that we didn't run can have longer lists. [TruffleHog](https://github.com/trufflesecurity/trufflehog) says that it knows over 800 kinds of secret. It reports leaked keys, and doesn't clean a text.
 
 ## Speed
 
@@ -61,6 +94,23 @@ In the second row `redact` is far from the best, and partly on purpose. In 331 o
 <sub>On one core of an Apple M-series laptop. goredact with its default profile, flare-redact with its default mask.</sub>
 
 Hostile input is made to be slow, such as `key=` thousands of times over. What matters most there is that time grows with the length of the input and no faster, which a test checks for every rule of `redact`.
+
+## Dependencies and size
+
+| | Modules it brings into your program | Modules in its `go.mod` | Adds to a Go server | Adds to a bare program |
+|---|---:|---:|---:|---:|
+| **redact** | **0** | **0** | 480 KB | 911 KB |
+| mask-go | 0 | 0 | 276 KB | 309 KB |
+| flare-redact | 0 | 0 | 313 KB | 3.0 MB |
+| portcullis | 0 | 2 | **182 KB** | 1.4 MB |
+| goredact | 0 | 4 | 295 KB | 328 KB |
+| PII-Shield | 0 | 13 | 294 KB | 1.6 MB |
+| betterleaks | 8 | 66 | 6.0 MB | 10 MB |
+| detect-secrets | 2 packages (Python) | – | – | – |
+
+<sub>Built with Go 1.27 for macOS on ARM, with `-trimpath -ldflags="-s -w"`. The server already uses `net/http`, `encoding/json` and `regexp`; the bare program only reads its input and prints it. Modules in `go.mod` that aren't compiled in are there for tests and commands. They add no code, but tools that check dependencies may list them.</sub>
+
+Most of these libraries are small, and `redact` isn't the smallest: its half megabyte is the rules for services, names and Kubernetes. What counts more for a library that sees your secrets is the first column, as every module is code that someone has to trust and update.
 
 ## Where we chose differently
 

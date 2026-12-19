@@ -8,12 +8,16 @@ msg="connect failed" dsn=postgres://app:[REDACTED]@db:5432/orders
 DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
 ```
 
-`redact` is a Go library and a command. It hides the values of passwords, tokens and keys, and keeps what you need to debug: names, hosts, ids, structure.
+`redact` is a Go library and a command. It hides passwords, tokens and keys, and keeps what you need to debug: names, hosts, ids, structure. We ran it against seven similar tools, on real logs and on those projects' own test cases. It is:
 
-- **Broad:** recognizes keys of **304 services** by their format, and of **249 more** by the name of their setting, such as `DEEPGRAM_API_KEY` ([the list](SERVICES.md)). Any other value whose name says it's a secret is hidden too.
-- **Quiet:** changed none of 56,162 lines of logs from real Kubernetes clusters.
-- **Fast:** about 1 GB of logs per second on one laptop core.
-- **Small:** two functions, no dependencies, no network calls. Nothing to configure, which also means no rules of your own yet.
+- **The fastest on logs and JSON.** It reads about 1 GB of logs per second on one laptop core, 0.14 µs for a line. That's 3 times as much as the next best, and 10 to 4,600 times as much as the others.
+- **The most thorough.** It hides 91% of the secrets in the other projects' own tests. Only one other comes close, with 89%. The rest hide 59% or less.
+- **Quiet.** It changed **none** of 56,162 lines of real Kubernetes logs. The one tool that hides about as much changed 19,042.
+- **The broadest.** It knows the keys of **304 services** by their format, anywhere in a text, and of **249 more** by the name of their setting, such as `DEEPGRAM_API_KEY` ([the list](SERVICES.md)). The next longest list of the eight covers 291.
+- **Made for Kubernetes.** In plain YAML text, it's the only one of the eight that hides every value in a Secret and the passwords in a container's environment.
+- **Small, with zero dependencies.** Two functions, nothing to `require` in its `go.mod`, no network calls, nothing to configure. It adds half a megabyte to a Go server.
+
+[The numbers](#how-it-compares) are below, with their fine print. See also the [charts](docs/comparison.md#at-a-glance) and [where other tools win](docs/comparison.md#when-to-use-another-tool).
 
 > **Status:** new. There is no release yet, and the API may still change.
 
@@ -47,7 +51,7 @@ Pass `Text` the whole text when you can. Given one line at a time, it can't tell
 ```sh
 kubectl logs -f my-pod | redact                          # line by line, as they come
 kubectl get deploy my-app -o json | redact --json        # valid JSON in, valid JSON out
-redact --explain < app.log                               # only where each secret is, and which rule found it
+redact --explain < app.log                               # where each secret is, and which rule
 ```
 
 **In front of an AI agent**, at the one place all tool results pass through:
@@ -85,7 +89,7 @@ None of the tools we tried does all three. goredact, mask-go and portcullis miss
 | `nextPageToken: …` | ✓ | – | – | – | ✓ | ✓ | ✓ |
 | `password=${DB_PASSWORD}` | ✓ | ✓ | – | – | ✓ | ✓ | ✓ |
 
-<sub>With default settings, and without a file name, which betterleaks needs for its rule for Kubernetes Secrets. betterleaks, PII-Shield and flare-redact still hide a value in a Secret if its key is one such as `password`.</sub>
+<sub>With default settings, except that rules for personal data are off in flare-redact and all patterns are on in mask-go, and without a file name, which betterleaks needs for its rule for Kubernetes Secrets. betterleaks, PII-Shield and flare-redact still hide a value in a Secret if its key is one such as `password`.</sub>
 
 ## How it compares
 
@@ -95,10 +99,12 @@ We ran eight tools on the same input: the test cases that six of the projects wr
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Secrets hidden in the _other_ projects' tests¹ | **91%** | 89% | 27% | 59% | 17% | 23% | 31% | 28% |
 | Lines changed, of 56,162 in real logs² | **0** | 19,042 | 0 | 2 | 119 | 0 | 1,194 | 6 |
-| Harmless cases changed, of 3,611 in those tests³ | **689** | 2,513 | 126 | 686 | 83 | 124 | 249 | 421 |
+| Harmless cases changed, of 3,611 in those tests³ | 688 | 2,513 | 126 | 686 | 83 | 124 | 249 | 421 |
 | Time for a line of logs | **0.14 µs** | 6.4 µs | 6.4 µs | 600 µs | 0.68 µs | 0.64 µs | 3.4 µs | 740 µs |
+| Dependencies it brings⁴ | **0** | 0 | 8 | 0 | 0 | 0 | 0 | 2 |
+| Added to a Go server⁴ | 0.5 MB | 0.3 MB | 6.0 MB | 0.3 MB | 0.3 MB | 0.3 MB | 0.2 MB | Python |
 
-<sub>Each tool has one setting in the whole table, the one that hides most: the deep profile of goredact, a fixed mask for flare-redact.<br>¹ Each tool is left out of the count for its own cases, and ours are left out for all. This is no blind test: we read what we missed there while writing `redact`. One large file of PII-Shield, random strings without a name, is not in it; PII-Shield hides 85% of those, and `redact` none.<br>² From our own clusters, with no secret in them that we know of.<br>³ About half of ours are values under names such as `API_KEY` that a scanner ignores because the key isn't valid. Most of the rest are keys of a wrong length and example passwords. A redactor should hide those: it could be a real key that was cut off. Some are plain mistakes.</sub>
+<sub>Each tool has one setting in the whole table, the one that hides most: the deep profile of goredact, a fixed mask for flare-redact.<br>¹ Each tool is left out of the count for its own cases, and ours are left out for all. This is no blind test: we read what we missed there while writing `redact`. One large file of PII-Shield, random strings without a name, is not in it; PII-Shield hides 85% of those, and `redact` none.<br>² From our own clusters, with no secret in them that we know of.<br>³ About half of ours are values under names such as `API_KEY` that a scanner ignores because the key isn't valid. Most of the rest are keys of a wrong length and example passwords. A redactor should hide those: it could be a real key that was cut off. Some are plain mistakes.<br>⁴ Modules compiled into your program, and what they add to a server that already uses `net/http`, `encoding/json` and `regexp`.</sub>
 
 In short: `redact` and PII-Shield hide the most, but PII-Shield changes a third of ordinary log lines. The tools that leave logs alone hide a third of the secrets or less, except for flare-redact, which takes over 4,000 times as long. On harmless test cases `redact` is far from the best, partly on purpose.
 
@@ -117,6 +123,8 @@ It does **not** hide:
 - **Random-looking strings without a known format or a telling name**, such as `deepgram = 3f9a…`. Request ids and commit hashes look the same, and hiding those makes logs useless.
 - **Personal data:** names, emails, card numbers, addresses.
 - **A few harder cases**, such as the rest of an unquoted password with spaces. [All known limits](docs/limits.md).
+
+You can't add rules of your own yet.
 
 No redactor catches everything. **Limit what an agent can read as well.**
 

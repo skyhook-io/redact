@@ -212,6 +212,7 @@ short pscale_tkn_{{url64 16}} ignored
 
 # pulumi-token
 <img src="/assets/vipul-{{hex 40}}.png">
+<img src="/assets/vipul-{{hex 64}}.png">
 {"iac":"pulumi","value":"«pul-{{hex 40}}»"}
 short pul-{{hex 20}} ignored
 
