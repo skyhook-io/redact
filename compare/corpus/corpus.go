@@ -46,6 +46,7 @@ type Set struct {
 	Source           string
 	Module           string
 	Version          string
+	SourceCommit     string
 	SourceDir        string
 	Selection        string
 	Text             []Case

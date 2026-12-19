@@ -406,7 +406,8 @@ func alignUnmarked(input string, spans []Span, unmarked []string, out string) (u
 			kept[j] = leftKept + mLen + rightKept
 			cursor = uEnd[j]
 		} else {
-			uStart[j], uEnd[j], kept[j] = cursor, cursor, 0
+			uStart[j], uEnd[j], kept[j] = searchFrom, searchFrom, 0
+			cursor = searchFrom
 		}
 	}
 
@@ -449,8 +450,25 @@ func partlyThreshold(runeLen int) int {
 }
 
 var knownMarkers = []string{
+	"[REDACTED ADDRESS]",
+	"[REDACTED COORDS]",
+	"[REDACTED DISCORD TOKEN]",
+	"[REDACTED DISCORD WEBHOOK]",
+	"[REDACTED DOB]",
+	"[REDACTED IBAN]",
+	"[REDACTED ID]",
+	"[REDACTED INTERNAL URL]",
+	"[REDACTED IPv6]",
+	"[REDACTED JWT]",
+	"[REDACTED MAILCHIMP KEY]",
+	"[REDACTED PERSON]",
 	"[REDACTED PRIVATE KEY]",
+	"[REDACTED ROUTING]",
 	"[REDACTED SENTRY DSN]",
+	"[REDACTED SLACK WEBHOOK]",
+	"[REDACTED TELEGRAM TOKEN]",
+	"[REDACTED TERRAFORM TOKEN]",
+	"[REDACTED VIN]",
 	"[REDACTED]",
 	"<REDACTED>",
 	"REDACTED",

@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -140,8 +141,11 @@ func TestLoadFlareRedactFromEnv(t *testing.T) {
 	if fs.Skipped || fs.Imported == 0 {
 		t.Fatalf("flare-redact with clone: skipped=%v imported=%d reason=%s", fs.Skipped, fs.Imported, fs.SkipReason)
 	}
-	t.Logf("%-12s imported=%4d (text=%d keep=%d obj=%d) excluded=%4d reasons=%v",
-		fs.Name, fs.Imported, countNonKeep(fs.Text), countKeep(fs.Text), len(fs.Objects), fs.Excluded, fs.ExcludedByReason)
+	if fs.SourceCommit == "" {
+		t.Errorf("flare-redact with -src clone has empty SourceCommit")
+	}
+	t.Logf("%-12s version=%s srcCommit=%s imported=%4d (text=%d keep=%d obj=%d) excluded=%4d reasons=%v",
+		fs.Name, fs.Version, fs.SourceCommit, fs.Imported, countNonKeep(fs.Text), countKeep(fs.Text), len(fs.Objects), fs.Excluded, fs.ExcludedByReason)
 }
 
 func TestLoadFlareRedactFixture(t *testing.T) {
@@ -158,8 +162,183 @@ func TestLoadFlareRedactFixture(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(confDir, "expected.json"), []byte(expectedJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("FLARE_REDACT_DIR", tmp)
-	TestLoadFlareRedactFromEnv(t)
+	sets, err := Load(Options{
+		Sources: map[string]string{"flare-redact": tmp},
+		Sets:    []string{"flare-redact"},
+	})
+	if err != nil {
+		t.Fatalf("Load flare-redact fixture: %v", err)
+	}
+	if len(sets) != 1 || sets[0].Skipped || sets[0].Imported != 1 {
+		t.Fatalf("unexpected fixture set: %+v", sets)
+	}
+	if sets[0].SourceCommit != "unknown" {
+		t.Errorf("non-git -src fixture SourceCommit = %q, want %q", sets[0].SourceCommit, "unknown")
+	}
+}
+
+func TestFlareFindingSpansEdgeCases(t *testing.T) {
+	t.Run("unsorted findings", func(t *testing.T) {
+		in := "password=alphaVal1 token=betaVal2"
+		want := "password=*** token=***"
+		findings := []flareExpectedFinding{
+			{Detector: "generic_assignment", Start: 19, End: len(in)},
+			{Detector: "generic_assignment", Start: 0, End: 18},
+		}
+		got, ok := flareFindingSpans(in, want, findings)
+		wantSpans := []Span{{Start: 9, End: 18}, {Start: 25, End: len(in)}}
+		if !ok || !slices.Equal(got, wantSpans) {
+			t.Fatalf("unsorted = (%v, %v), want (%v, true)", got, ok, wantSpans)
+		}
+	})
+
+	t.Run("overlapping findings do not panic", func(t *testing.T) {
+		in := "password=alphaVal1 done"
+		want := "password=*** done"
+		findings := []flareExpectedFinding{
+			{Detector: "generic_assignment", Start: 0, End: 18},
+			{Detector: "custom_token", Start: 9, End: 18},
+		}
+		got, ok := flareFindingSpans(in, want, findings)
+		wantSpans := []Span{{Start: 9, End: 18}}
+		if !ok || !slices.Equal(got, wantSpans) {
+			t.Fatalf("overlapping = (%v, %v), want (%v, true)", got, ok, wantSpans)
+		}
+	})
+
+	t.Run("skipped marker with internal space before structural finding", func(t *testing.T) {
+		in := "hdr demoTokenPayload password=alphaVal1"
+		want := "hdr [REDACTED JWT] password=***"
+		findings := []flareExpectedFinding{
+			{Detector: "jwt", Start: 4, End: 20},
+			{Detector: "generic_assignment", Start: 21, End: len(in)},
+		}
+		got, ok := flareFindingSpans(in, want, findings)
+		wantSpans := []Span{{Start: 4, End: 20}, {Start: 30, End: len(in)}}
+		if !ok || !slices.Equal(got, wantSpans) {
+			t.Fatalf("jwt before structural = (%v, %v), want (%v, true)", got, ok, wantSpans)
+		}
+	})
+
+	t.Run("skipped partial mask before structural finding", func(t *testing.T) {
+		in := "hdr pre-abc-payload-password=alphaVal1"
+		want := "hdr pre-abc-***-password=***"
+		findings := []flareExpectedFinding{
+			{Detector: "custom_token", Start: 4, End: 19},
+			{Detector: "generic_assignment", Start: 20, End: len(in)},
+		}
+		got, ok := flareFindingSpans(in, want, findings)
+		wantSpans := []Span{{Start: 4, End: 19}, {Start: 29, End: len(in)}}
+		if !ok || !slices.Equal(got, wantSpans) {
+			t.Fatalf("partial mask before structural = (%v, %v), want (%v, true)", got, ok, wantSpans)
+		}
+	})
+
+	t.Run("touching skipped marker before structural finding", func(t *testing.T) {
+		in := "demoJwtPayloadpassword=alphaVal1"
+		want := "[REDACTED JWT]password=***"
+		findings := []flareExpectedFinding{
+			{Detector: "jwt", Start: 0, End: 14},
+			{Detector: "generic_assignment", Start: 14, End: len(in)},
+		}
+		got, ok := flareFindingSpans(in, want, findings)
+		wantSpans := []Span{{Start: 0, End: 14}, {Start: 23, End: len(in)}}
+		if !ok || !slices.Equal(got, wantSpans) {
+			t.Fatalf("touching before structural = (%v, %v), want (%v, true)", got, ok, wantSpans)
+		}
+	})
+}
+
+func TestBetterleaksWalkAndHelpers(t *testing.T) {
+	tmp := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmp, "rules", "generic"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	helpersSrc := `package rules
+
+var _ = rulebuilder.Add(paramHelper("helper-param",
+	rulebuilder.Match("tp", "k=demoAlphaVal99", "demoAlphaVal99"),
+	rulebuilder.NoMatch("fp", "harmless plain line"),
+))
+
+var _ = rulebuilder.Add(localRuleHelper())
+var _ = rulebuilder.Add(branchingHelper(true))
+var _ = rulebuilder.Add(otherPkg.ExternalHelper())
+var _ = rulebuilder.Add(existingRuleVar)
+var _ = rulebuilder.Add(config.Rule{ID: "no-tests"})
+
+func paramHelper(ruleID string, tests ...config.RuleTest) config.Rule {
+	return config.Rule{
+		ID:    ruleID,
+		Tests: tests,
+	}
+}
+
+func localRuleHelper() config.Rule {
+	r := config.Rule{ID: "helper-local"}
+	r.Tests = []config.RuleTest{
+		rulebuilder.Match("tp", "v=demoBetaVal88", "demoBetaVal88"),
+	}
+	return r
+}
+
+func branchingHelper(flag bool) config.Rule {
+	if flag {
+		return config.Rule{ID: "branch-a"}
+	}
+	return config.Rule{ID: "branch-b"}
+}
+`
+	genericSrc := `package generic
+
+var _ = rulebuilder.Add(subRule())
+
+func subRule() config.Rule {
+	r := config.Rule{ID: "generic-sub"}
+	r.Tests = []config.RuleTest{
+		rulebuilder.Match("tp", "p=demoGammaVal77", "demoGammaVal77"),
+	}
+	return r
+}
+`
+	if err := os.WriteFile(filepath.Join(tmp, "rules", "helpers.go"), []byte(helpersSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "rules", "generic", "sub.go"), []byte(genericSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := loadBetterleaks(Options{Sources: map[string]string{"betterleaks": tmp}})
+	if err != nil {
+		t.Fatalf("loadBetterleaks: %v", err)
+	}
+	if s.Imported != 4 {
+		t.Fatalf("Imported = %d, want 4 (cases: %+v, excluded: %v)", s.Imported, s.Text, s.ExcludedByReason)
+	}
+	wantReasons := map[string]int{
+		"helper did not return a single rule literal": 1,
+		"unresolved rule helper call":                 1,
+		"non-literal rulebuilder.Add argument":        1,
+		"rule has no Tests field":                     1,
+	}
+	if s.Excluded != 4 {
+		t.Fatalf("Excluded = %d, want 4 (reasons: %v)", s.Excluded, s.ExcludedByReason)
+	}
+	for reason, wantN := range wantReasons {
+		if got := s.ExcludedByReason[reason]; got != wantN {
+			t.Errorf("ExcludedByReason[%q] = %d, want %d (all: %v)", reason, got, wantN, s.ExcludedByReason)
+		}
+	}
+	var seenSub bool
+	for _, c := range s.Text {
+		if c.RuleID == "generic-sub" && strings.HasPrefix(c.Location, "rules/generic/sub.go:") {
+			seenSub = true
+		}
+	}
+	if !seenSub {
+		t.Errorf("missing case from rules/generic/sub.go: %+v", s.Text)
+	}
 }
 
 func TestLoadUnknownSetFails(t *testing.T) {

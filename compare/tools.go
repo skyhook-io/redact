@@ -2,7 +2,6 @@
 package compare
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os/exec"
@@ -90,7 +89,7 @@ func SetupOne(name string) (Tool, error) {
 	goredactText := func(eng *goredact.Engine) func(string) (string, error) {
 		ctx := context.Background()
 		return func(s string) (string, error) {
-			var b bytes.Buffer
+			var b strings.Builder
 			b.Grow(len(s))
 			_, err := eng.Redact(ctx, &b, strings.NewReader(s))
 			if err != nil {

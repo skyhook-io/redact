@@ -18,6 +18,7 @@ type scope struct {
 	parent *scope
 	strs   map[string]string
 	ints   map[string]int
+	bools  map[string]bool
 }
 
 func newScope(parent *scope) *scope {
@@ -25,6 +26,7 @@ func newScope(parent *scope) *scope {
 		parent: parent,
 		strs:   map[string]string{},
 		ints:   map[string]int{},
+		bools:  map[string]bool{},
 	}
 }
 
@@ -44,6 +46,15 @@ func (s *scope) lookupInt(name string) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+func (s *scope) lookupBool(name string) (bool, bool) {
+	for cur := s; cur != nil; cur = cur.parent {
+		if v, ok := cur.bools[name]; ok {
+			return v, true
+		}
+	}
+	return false, false
 }
 
 // collectDecls walks top-level or statement-level const/var declarations and
@@ -74,6 +85,11 @@ func (s *scope) collectDecls(decls []ast.Decl) {
 					} else if n, ok := s.evalInt(vs.Values[i]); ok {
 						if prev, exists := s.ints[ident.Name]; !exists || prev != n {
 							s.ints[ident.Name] = n
+							changed = true
+						}
+					} else if b, ok := s.evalBool(vs.Values[i]); ok {
+						if prev, exists := s.bools[ident.Name]; !exists || prev != b {
+							s.bools[ident.Name] = b
 							changed = true
 						}
 					}
@@ -112,6 +128,8 @@ func (s *scope) collectStmts(stmts []ast.Stmt, stopPos token.Pos) {
 					s.strs[ident.Name] = v
 				} else if n, ok := s.evalInt(x.Rhs[i]); ok {
 					s.ints[ident.Name] = n
+				} else if b, ok := s.evalBool(x.Rhs[i]); ok {
+					s.bools[ident.Name] = b
 				}
 			}
 		}
@@ -387,7 +405,7 @@ func (s *scope) evalBool(expr ast.Expr) (bool, bool) {
 	case "false":
 		return false, true
 	default:
-		return false, false
+		return s.lookupBool(id.Name)
 	}
 }
 

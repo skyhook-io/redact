@@ -5,6 +5,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,7 +33,7 @@ func loadBetterleaks(opts Options) (Set, error) {
 		Source:           "betterleaks",
 		Module:           mod,
 		Version:          modVersion(mod),
-		Selection:        "rules/*.go rulebuilder.Add(config.Rule{Tests: ...}), excluding SkipReport component rules, path-scoped rules, cross-rule negatives, and non-unique secret occurrences",
+		Selection:        "rules/ (including rules/generic/) rulebuilder.Add(config.Rule{...}) and same-package helpers returning a rule literal, excluding SkipReport component rules, path-scoped rules, cross-rule negatives, and non-unique secret occurrences",
 		ExcludedByReason: map[string]int{},
 	}
 
@@ -48,70 +50,290 @@ func loadBetterleaks(opts Options) (Set, error) {
 		return s, err
 	}
 
-	files, err := filepath.Glob(filepath.Join(dir, "rules", "*.go"))
+	rulesRoot := filepath.Join(dir, "rules")
+	filesByDir := map[string][]string{}
+	err = filepath.WalkDir(rulesRoot, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		pkgDir := filepath.Dir(path)
+		filesByDir[pkgDir] = append(filesByDir[pkgDir], path)
+		return nil
+	})
 	if err != nil {
 		return s, err
 	}
-	slices.Sort(files)
+
+	pkgDirs := make([]string, 0, len(filesByDir))
+	for pkgDir := range filesByDir {
+		pkgDirs = append(pkgDirs, pkgDir)
+	}
+	slices.Sort(pkgDirs)
 
 	fset := token.NewFileSet()
-	parsed := make([]*ast.File, 0, len(files))
-	fileNames := make([]string, 0, len(files))
-	pkgScope := newScope(nil)
-
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		af, err := parser.ParseFile(fset, f, nil, 0)
-		if err != nil {
-			s.exclude("parse error")
-			continue
-		}
-		parsed = append(parsed, af)
-		fileNames = append(fileNames, f)
-		pkgScope.collectDecls(af.Decls)
-	}
-	// Second pass resolves cross-file constants.
-	for _, af := range parsed {
-		pkgScope.collectDecls(af.Decls)
-	}
-
 	idCounts := map[string]int{}
-	for idx, af := range parsed {
-		relPath, _ := filepath.Rel(dir, fileNames[idx])
-		ast.Inspect(af, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
+
+	for _, pkgDir := range pkgDirs {
+		files := filesByDir[pkgDir]
+		slices.Sort(files)
+
+		parsed := make([]*ast.File, 0, len(files))
+		pkgScope := newScope(nil)
+		pkgFuncs := map[string]*ast.FuncDecl{}
+
+		for _, f := range files {
+			af, err := parser.ParseFile(fset, f, nil, 0)
+			if err != nil {
+				s.exclude("parse error")
+				continue
 			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "Add" {
-				return true
+			parsed = append(parsed, af)
+			pkgScope.collectDecls(af.Decls)
+			for _, decl := range af.Decls {
+				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Body != nil {
+					pkgFuncs[fn.Name.Name] = fn
+				}
 			}
-			pkg, ok := sel.X.(*ast.Ident)
-			if !ok || pkg.Name != "rulebuilder" || len(call.Args) != 1 {
-				return true
-			}
-			ruleLit, ok := call.Args[0].(*ast.CompositeLit)
-			if !ok {
-				return true
-			}
-			importBetterleaksRule(fset, relPath, pkgScope, bl, ruleLit, idCounts, &s)
-			return false
-		})
+		}
+		// Second pass resolves cross-file constants.
+		for _, af := range parsed {
+			pkgScope.collectDecls(af.Decls)
+		}
+
+		for _, af := range parsed {
+			ast.Inspect(af, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "Add" {
+					return true
+				}
+				pkg, ok := sel.X.(*ast.Ident)
+				if !ok || pkg.Name != "rulebuilder" {
+					return true
+				}
+				if len(call.Args) != 1 {
+					s.exclude("unexpected rulebuilder.Add arity")
+					return false
+				}
+				resolved, reason := resolveBetterleaksRule(call.Args[0], pkgScope, pkgFuncs)
+				if reason != "" {
+					s.exclude(reason)
+					return false
+				}
+				importBetterleaksRule(fset, dir, resolved, bl, idCounts, &s)
+				return false
+			})
+		}
 	}
 
 	return s, nil
 }
 
-func importBetterleaksRule(fset *token.FileSet, relPath string, sc *scope, bl *blredact.Redactor, ruleLit *ast.CompositeLit, idCounts map[string]int, s *Set) {
+type resolvedBetterleaksRule struct {
+	lit        *ast.CompositeLit
+	extra      map[string]ast.Expr
+	sc         *scope
+	testParams map[string][]ast.Expr
+}
+
+func resolveBetterleaksRule(arg ast.Expr, pkgScope *scope, pkgFuncs map[string]*ast.FuncDecl) (resolvedBetterleaksRule, string) {
+	for {
+		p, ok := arg.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		arg = p.X
+	}
+	switch e := arg.(type) {
+	case *ast.CompositeLit:
+		return resolvedBetterleaksRule{lit: e, sc: pkgScope}, ""
+	case *ast.CallExpr:
+		fnIdent, ok := e.Fun.(*ast.Ident)
+		if !ok {
+			return resolvedBetterleaksRule{}, "unresolved rule helper call"
+		}
+		fn, ok := pkgFuncs[fnIdent.Name]
+		if !ok || fn.Body == nil {
+			return resolvedBetterleaksRule{}, "unresolved rule helper call"
+		}
+		return evalBetterleaksRuleHelper(fn, e, pkgScope)
+	default:
+		return resolvedBetterleaksRule{}, "non-literal rulebuilder.Add argument"
+	}
+}
+
+func evalBetterleaksRuleHelper(fn *ast.FuncDecl, call *ast.CallExpr, pkgScope *scope) (resolvedBetterleaksRule, string) {
+	fnScope := newScope(pkgScope)
+	testParams := map[string][]ast.Expr{}
+
+	if fn.Type.Params != nil {
+		argIdx := 0
+		for _, field := range fn.Type.Params.List {
+			if len(field.Names) == 0 {
+				argIdx++
+				continue
+			}
+			if _, variadic := field.Type.(*ast.Ellipsis); variadic {
+				name := field.Names[0].Name
+				if argIdx <= len(call.Args) {
+					if call.Ellipsis.IsValid() {
+						if argIdx < len(call.Args) {
+							if cl, ok := call.Args[argIdx].(*ast.CompositeLit); ok {
+								testParams[name] = cl.Elts
+							}
+						}
+					} else {
+						testParams[name] = call.Args[argIdx:]
+					}
+				}
+				break
+			}
+			for _, pn := range field.Names {
+				if argIdx < len(call.Args) {
+					val := call.Args[argIdx]
+					if v, ok := pkgScope.evalString(val); ok {
+						fnScope.strs[pn.Name] = v
+					} else if n, ok := pkgScope.evalInt(val); ok {
+						fnScope.ints[pn.Name] = n
+					} else if b, ok := pkgScope.evalBool(val); ok {
+						fnScope.bools[pn.Name] = b
+					} else if cl, ok := val.(*ast.CompositeLit); ok {
+						testParams[pn.Name] = cl.Elts
+					}
+				}
+				argIdx++
+			}
+		}
+	}
+
+	if countDirectReturns(fn.Body.List) != 1 {
+		return resolvedBetterleaksRule{}, "helper did not return a single rule literal"
+	}
+
+	localRules := map[string]*ast.CompositeLit{}
+	localExtras := map[string]map[string]ast.Expr{}
+	var retExpr ast.Expr
+
+	for _, st := range fn.Body.List {
+		fnScope.collectStmts([]ast.Stmt{st}, token.NoPos)
+		switch x := st.(type) {
+		case *ast.DeclStmt:
+			gd, ok := x.Decl.(*ast.GenDecl)
+			if !ok || gd.Tok != token.VAR {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				vs, ok := spec.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for i, ident := range vs.Names {
+					if i >= len(vs.Values) || ident.Name == "_" {
+						continue
+					}
+					if cl, ok := vs.Values[i].(*ast.CompositeLit); ok {
+						localRules[ident.Name] = cl
+						localExtras[ident.Name] = map[string]ast.Expr{}
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			if (x.Tok != token.DEFINE && x.Tok != token.ASSIGN) || len(x.Lhs) != 1 || len(x.Rhs) != 1 {
+				continue
+			}
+			switch lhs := x.Lhs[0].(type) {
+			case *ast.Ident:
+				if cl, ok := x.Rhs[0].(*ast.CompositeLit); ok {
+					localRules[lhs.Name] = cl
+					localExtras[lhs.Name] = map[string]ast.Expr{}
+				} else if id, ok := x.Rhs[0].(*ast.Ident); ok {
+					if cl, ok := localRules[id.Name]; ok {
+						localRules[lhs.Name] = cl
+						localExtras[lhs.Name] = maps.Clone(localExtras[id.Name])
+					}
+				}
+			case *ast.SelectorExpr:
+				if base, ok := lhs.X.(*ast.Ident); ok {
+					if ex, ok := localExtras[base.Name]; ok {
+						ex[lhs.Sel.Name] = x.Rhs[0]
+					}
+				}
+			}
+		case *ast.ReturnStmt:
+			if len(x.Results) == 1 {
+				retExpr = x.Results[0]
+			}
+		}
+	}
+
+	if retExpr == nil {
+		return resolvedBetterleaksRule{}, "helper did not return a single rule literal"
+	}
+	for {
+		p, ok := retExpr.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		retExpr = p.X
+	}
+	switch r := retExpr.(type) {
+	case *ast.CompositeLit:
+		return resolvedBetterleaksRule{lit: r, sc: fnScope, testParams: testParams}, ""
+	case *ast.Ident:
+		if cl, ok := localRules[r.Name]; ok {
+			return resolvedBetterleaksRule{lit: cl, extra: localExtras[r.Name], sc: fnScope, testParams: testParams}, ""
+		}
+	}
+	return resolvedBetterleaksRule{}, "helper did not return a single rule literal"
+}
+
+// countDirectReturns counts return statements belonging to the function itself,
+// ignoring returns inside nested function literals.
+func countDirectReturns(stmts []ast.Stmt) int {
+	n := 0
+	for _, st := range stmts {
+		ast.Inspect(st, func(node ast.Node) bool {
+			if _, ok := node.(*ast.FuncLit); ok {
+				return false
+			}
+			if _, ok := node.(*ast.ReturnStmt); ok {
+				n++
+			}
+			return true
+		})
+	}
+	return n
+}
+
+func importBetterleaksRule(fset *token.FileSet, rootDir string, resolved resolvedBetterleaksRule, bl *blredact.Redactor, idCounts map[string]int, s *Set) {
 	var ruleID string
 	var skipReport bool
 	var hasPath bool
 	var testsExpr ast.Expr
 
-	for _, elt := range ruleLit.Elts {
+	sc := resolved.sc
+	applyField := func(name string, val ast.Expr) {
+		switch name {
+		case "ID":
+			ruleID, _ = sc.evalString(val)
+		case "SkipReport":
+			skipReport, _ = sc.evalBool(val)
+		case "Path":
+			if v, ok := sc.evalString(val); ok && v != "" {
+				hasPath = true
+			}
+		case "Tests":
+			testsExpr = val
+		}
+	}
+
+	for _, elt := range resolved.lit.Elts {
 		kv, ok := elt.(*ast.KeyValueExpr)
 		if !ok {
 			continue
@@ -120,51 +342,60 @@ func importBetterleaksRule(fset *token.FileSet, relPath string, sc *scope, bl *b
 		if !ok {
 			continue
 		}
-		switch key.Name {
-		case "ID":
-			ruleID, _ = sc.evalString(kv.Value)
-		case "SkipReport":
-			skipReport, _ = sc.evalBool(kv.Value)
-		case "Path":
-			if v, ok := sc.evalString(kv.Value); ok && v != "" {
-				hasPath = true
-			}
-		case "Tests":
-			testsExpr = kv.Value
+		applyField(key.Name, kv.Value)
+	}
+	for _, name := range []string{"ID", "SkipReport", "Path", "Tests"} {
+		if val, ok := resolved.extra[name]; ok {
+			applyField(name, val)
 		}
 	}
 
 	if testsExpr == nil {
+		s.exclude("rule has no Tests field")
 		return
 	}
-	testsLit, ok := testsExpr.(*ast.CompositeLit)
-	if !ok {
+	var testElts []ast.Expr
+	switch te := testsExpr.(type) {
+	case *ast.CompositeLit:
+		testElts = te.Elts
+	case *ast.Ident:
+		elts, ok := resolved.testParams[te.Name]
+		if !ok {
+			s.exclude("non-literal Tests expression")
+			return
+		}
+		testElts = elts
+	default:
 		s.exclude("non-literal Tests expression")
 		return
 	}
 
 	if betterleaksExcludedRules[ruleID] {
-		for range testsLit.Elts {
+		for range testElts {
 			s.exclude("non-credential rule id")
 		}
 		return
 	}
 	if skipReport {
-		for range testsLit.Elts {
+		for range testElts {
 			s.exclude("skip-report component rule")
 		}
 		return
 	}
 	if hasPath {
-		for range testsLit.Elts {
+		for range testElts {
 			s.exclude("file-path scoped rule")
 		}
 		return
 	}
 
-	for _, elt := range testsLit.Elts {
+	for _, elt := range testElts {
 		pos := fset.Position(elt.Pos())
-		loc := fmt.Sprintf("%s:%d", relPath, pos.Line)
+		relPath, err := filepath.Rel(rootDir, pos.Filename)
+		if err != nil {
+			relPath = pos.Filename
+		}
+		loc := fmt.Sprintf("%s:%d", filepath.ToSlash(relPath), pos.Line)
 		importBetterleaksTest(ruleID, loc, sc, bl, elt, idCounts, s)
 	}
 }

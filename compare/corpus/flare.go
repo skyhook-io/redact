@@ -1,10 +1,13 @@
 package corpus
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -125,13 +128,16 @@ func loadFlareRedact(opts Options) (Set, error) {
 		ExcludedByReason: map[string]int{},
 	}
 
-	confDir, err := findFlareConformanceDir(opts, mod)
+	confDir, srcDir, err := findFlareConformanceDir(opts, mod)
 	if err != nil {
 		s.Skipped = true
 		s.SkipReason = err.Error()
 		return s, nil
 	}
 	s.SourceDir = confDir
+	if srcDir != "" {
+		s.SourceCommit = gitShortCommit(srcDir)
+	}
 
 	casesRaw, err := os.ReadFile(filepath.Join(confDir, "cases.json"))
 	if err != nil {
@@ -243,30 +249,49 @@ func loadFlareRedact(opts Options) (Set, error) {
 	return s, nil
 }
 
-func findFlareConformanceDir(opts Options, mod string) (string, error) {
-	var candidates []string
+func findFlareConformanceDir(opts Options, mod string) (confDir, srcDir string, err error) {
+	hasConformance := func(cand string) bool {
+		if _, err := os.Stat(filepath.Join(cand, "cases.json")); err != nil {
+			return false
+		}
+		_, err := os.Stat(filepath.Join(cand, "expected.json"))
+		return err == nil
+	}
 	if dir, ok := opts.Sources["flare-redact"]; ok && dir != "" {
 		abs, err := filepath.Abs(dir)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
-		candidates = append(candidates,
+		for _, cand := range []string{
 			filepath.Join(abs, "spec", "conformance"),
 			filepath.Join(abs, "conformance"),
 			abs,
-		)
-	}
-	if modDir, err := ResolveModuleDir(Options{CompareDir: opts.CompareDir}, "flare-redact", mod); err == nil {
-		candidates = append(candidates, filepath.Join(modDir, "..", "..", "spec", "conformance"))
-	}
-	for _, cand := range candidates {
-		if _, err := os.Stat(filepath.Join(cand, "cases.json")); err == nil {
-			if _, err := os.Stat(filepath.Join(cand, "expected.json")); err == nil {
-				return cand, nil
+		} {
+			if hasConformance(cand) {
+				return cand, abs, nil
 			}
 		}
 	}
-	return "", fmt.Errorf("spec/conformance/cases.json is not included in the %s module zip; pass -src flare-redact=<clone-dir> to include it", mod)
+	if modDir, err := ResolveModuleDir(Options{CompareDir: opts.CompareDir}, "flare-redact", mod); err == nil {
+		cand := filepath.Join(modDir, "..", "..", "spec", "conformance")
+		if hasConformance(cand) {
+			return cand, "", nil
+		}
+	}
+	return "", "", fmt.Errorf("spec/conformance/cases.json is not included in the %s module zip; pass -src flare-redact=<clone-dir> to include it", mod)
+}
+
+func gitShortCommit(dir string) string {
+	cmd := exec.Command("git", "rev-parse", "--short", "HEAD")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return "unknown"
+	}
+	if c := strings.TrimSpace(string(out)); c != "" {
+		return c
+	}
+	return "unknown"
 }
 
 func flareCaseRuleID(name string, findings []flareExpectedFinding) string {
@@ -290,66 +315,130 @@ func flareFindingSpans(input, wantText string, findings []flareExpectedFinding) 
 	}
 	runeToByte = append(runeToByte, len(input))
 
-	rawSpans := make([]Span, 0, len(findings))
+	type flareItem struct {
+		span       Span
+		structural bool
+	}
+	items := make([]flareItem, 0, len(findings))
 	hasStructural := false
 	for _, f := range findings {
 		if f.Start < 0 || f.End <= f.Start || f.End >= len(runeToByte) {
 			return nil, false
 		}
-		rawSpans = append(rawSpans, Span{
-			Start: runeToByte[f.Start],
-			End:   runeToByte[f.End],
+		structural := flareStructuralDetectors[f.Detector]
+		items = append(items, flareItem{
+			span:       Span{Start: runeToByte[f.Start], End: runeToByte[f.End]},
+			structural: structural,
 		})
-		if flareStructuralDetectors[f.Detector] {
+		if structural {
 			hasStructural = true
 		}
 	}
 
+	slices.SortFunc(items, func(a, b flareItem) int {
+		return cmp.Or(cmp.Compare(a.span.Start, b.span.Start), cmp.Compare(a.span.End, b.span.End))
+	})
+	merged := items[:0]
+	for _, it := range items {
+		if len(merged) > 0 && it.span.Start < merged[len(merged)-1].span.End {
+			merged[len(merged)-1].span.End = max(merged[len(merged)-1].span.End, it.span.End)
+			merged[len(merged)-1].structural = merged[len(merged)-1].structural || it.structural
+		} else {
+			merged = append(merged, it)
+		}
+	}
+	items = merged
+
 	if !hasStructural {
-		return mergeSpans(len(input), rawSpans), true
+		spans := make([]Span, len(items))
+		for i, it := range items {
+			spans[i] = it.span
+		}
+		return spans, true
 	}
 
 	// Narrow each structural finding by aligning input[sp.Start:sp.End] against
-	// the corresponding slice of wantText around "***".
-	narrowed := make([]Span, 0, len(rawSpans))
+	// the corresponding slice of wantText around "***", advancing wantCursor
+	// past every finding (structural or not).
+	narrowed := make([]Span, 0, len(items))
 	wantCursor := 0
-	for i, sp := range rawSpans {
-		f := findings[i]
-		if !flareStructuralDetectors[f.Detector] {
-			narrowed = append(narrowed, sp)
-			continue
+	advancePast := func(seg, nextGap string, hasNext bool) {
+		if wantCursor >= len(wantText) {
+			return
 		}
-		seg := input[sp.Start:sp.End]
-		// Find where this finding starts in wantText by skipping the unchanged gap before it.
+		if strings.HasPrefix(wantText[wantCursor:], "[REDACTED") {
+			if closeIdx := strings.IndexByte(wantText[wantCursor:], ']'); closeIdx >= 0 {
+				wantCursor += closeIdx + 1
+				if nextGap == "" {
+					return
+				}
+			}
+		} else if starIdx := strings.Index(wantText[wantCursor:], "***"); starIdx >= 0 &&
+			strings.HasPrefix(seg, wantText[wantCursor:wantCursor+starIdx]) {
+			wantCursor += starIdx + 3
+			if nextGap == "" {
+				return
+			}
+		}
+		if nextGap != "" {
+			if idx := strings.Index(wantText[wantCursor:], nextGap); idx >= 0 {
+				wantCursor += idx
+				return
+			}
+		} else if hasNext {
+			if starIdx := strings.Index(wantText[wantCursor:], "***"); starIdx >= 0 {
+				wantCursor += starIdx + 3
+			}
+		}
+	}
+
+	for i, it := range items {
+		sp := it.span
 		gapStart := 0
 		if i > 0 {
-			gapStart = rawSpans[i-1].End
+			gapStart = items[i-1].span.End
 		}
 		gap := input[gapStart:sp.Start]
-		if gap != "" {
+		if gap != "" && wantCursor < len(wantText) {
 			if idx := strings.Index(wantText[wantCursor:], gap); idx >= 0 {
 				wantCursor += idx + len(gap)
 			}
 		}
-		starIdx := strings.Index(wantText[wantCursor:], "***")
-		if starIdx < 0 {
-			narrowed = append(narrowed, sp)
-			continue
-		}
-		prefix := wantText[wantCursor : wantCursor+starIdx]
-		// Determine suffix after "***" up to the next gap or end of wantText.
-		afterStar := wantCursor + starIdx + 3
+
 		nextGap := ""
-		if i+1 < len(rawSpans) {
-			nextGap = input[sp.End:rawSpans[i+1].Start]
+		if i+1 < len(items) {
+			nextGap = input[sp.End:items[i+1].span.Start]
 		} else {
 			nextGap = input[sp.End:]
 		}
-		wantEnd := len(wantText)
+		seg := input[sp.Start:sp.End]
+
+		if !it.structural {
+			narrowed = append(narrowed, sp)
+			advancePast(seg, nextGap, i+1 < len(items))
+			continue
+		}
+
+		starIdx := -1
+		if wantCursor <= len(wantText) {
+			starIdx = strings.Index(wantText[wantCursor:], "***")
+		}
+		if starIdx < 0 {
+			narrowed = append(narrowed, sp)
+			advancePast(seg, nextGap, i+1 < len(items))
+			continue
+		}
+		prefix := wantText[wantCursor : wantCursor+starIdx]
+		afterStar := wantCursor + starIdx + 3
+		wantEnd := afterStar
 		if nextGap != "" {
 			if idx := strings.Index(wantText[afterStar:], nextGap); idx >= 0 {
 				wantEnd = afterStar + idx
+			} else if i+1 == len(items) {
+				wantEnd = len(wantText)
 			}
+		} else if i+1 == len(items) {
+			wantEnd = len(wantText)
 		}
 		suffix := wantText[afterStar:wantEnd]
 		wantCursor = wantEnd

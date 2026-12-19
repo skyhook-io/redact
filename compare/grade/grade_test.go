@@ -129,6 +129,86 @@ func TestGradeTextBadTools(t *testing.T) {
 	})
 }
 
+func TestGradeTextDroppedSeparatorBadOutputs(t *testing.T) {
+	in := "password=letmein token=hunter2"
+	spans := []Span{
+		{Start: len("password="), End: len("password=letmein")},
+		{Start: len("password=letmein token="), End: len(in)},
+	}
+
+	t.Run("first secret survives when separator is gone", func(t *testing.T) {
+		got := GradeText(in, spans, "password=letmein [REDACTED]", nil)
+		if !got.Failed() {
+			t.Fatalf("expected failure, got %+v", got)
+		}
+		if got.Secrets[0].Status != StatusShown {
+			t.Errorf("secret 0 status = %v, want shown", got.Secrets[0].Status)
+		}
+		if got.Secrets[1].Status != StatusHidden {
+			t.Errorf("secret 1 status = %v, want hidden", got.Secrets[1].Status)
+		}
+		if got.Secrets[1].NameKept {
+			t.Errorf("secret 1 NameKept = true, want false")
+		}
+	})
+
+	t.Run("both secrets survive when separator is gone", func(t *testing.T) {
+		got := GradeText(in, spans, "password=letmeinhunter2", nil)
+		if !got.Failed() {
+			t.Fatalf("expected failure, got %+v", got)
+		}
+		if got.Secrets[0].Status != StatusShown || got.Secrets[1].Status != StatusShown {
+			t.Errorf("statuses = (%v, %v), want (shown, shown)", got.Secrets[0].Status, got.Secrets[1].Status)
+		}
+		if got.Secrets[1].NameKept {
+			t.Errorf("secret 1 NameKept = true, want false")
+		}
+	})
+
+	t.Run("first secret masked across separator while second survives", func(t *testing.T) {
+		got := GradeText(in, spans, "password=[REDACTED] hunter2", nil)
+		if !got.Failed() {
+			t.Fatalf("expected failure, got %+v", got)
+		}
+		if got.Secrets[0].Status != StatusHidden {
+			t.Errorf("secret 0 status = %v, want hidden", got.Secrets[0].Status)
+		}
+		if got.Secrets[1].Status != StatusShown {
+			t.Errorf("secret 1 status = %v, want shown", got.Secrets[1].Status)
+		}
+		if got.Secrets[1].NameKept {
+			t.Errorf("secret 1 NameKept = true, want false")
+		}
+	})
+}
+
+func TestKnownMarkersFromFlareRedact(t *testing.T) {
+	// Secrets containing uppercase words from flare-redact's default markers must
+	// still grade as hidden when replaced by those markers.
+	cases := []struct {
+		secret string
+		marker string
+	}{
+		{"headerJWTpayload1234", "[REDACTED JWT]"},
+		{"DISCORD_TOKEN_987654", "[REDACTED DISCORD TOKEN]"},
+		{"TELEGRAM_TOKEN_98765", "[REDACTED TELEGRAM TOKEN]"},
+		{"DISCORD_WEBHOOK_9876", "[REDACTED DISCORD WEBHOOK]"},
+		{"SLACK_WEBHOOK_987654", "[REDACTED SLACK WEBHOOK]"},
+		{"TERRAFORM_TOKEN_9876", "[REDACTED TERRAFORM TOKEN]"},
+		{"MAILCHIMP_KEY_987654", "[REDACTED MAILCHIMP KEY]"},
+		{"PRIVATE_KEY_98765432", "[REDACTED PRIVATE KEY]"},
+		{"SENTRY_DSN_987654321", "[REDACTED SENTRY DSN]"},
+	}
+	for _, tc := range cases {
+		in := "val=" + tc.secret
+		sp := []Span{{Start: 4, End: len(in)}}
+		got := GradeText(in, sp, "val="+tc.marker, nil)
+		if got.Failed() || got.Secrets[0].Status != StatusHidden {
+			t.Errorf("marker %q for %q: got %+v, want hidden", tc.marker, tc.secret, got)
+		}
+	}
+}
+
 func TestGradeTextAlignmentWithRepeatedValue(t *testing.T) {
 	// The secret value also appears in unmarked prose earlier on the line.
 	// Alignment must judge the marked occurrence only.

@@ -216,6 +216,7 @@ func runCorporaParallel(sets []corpus.Set, tools []compare.Tool, missesTool stri
 			Source:           s.Source,
 			Module:           s.Module,
 			Version:          s.Version,
+			SourceCommit:     s.SourceCommit,
 			Selection:        s.Selection,
 			Imported:         s.Imported,
 			ObjectCases:      len(s.Objects),

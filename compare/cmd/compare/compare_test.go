@@ -343,3 +343,35 @@ func TestReportSelfMarkedSetNote(t *testing.T) {
 		t.Errorf("portcullis set section missing count of left-out examples:\n%s", afterPortcullis)
 	}
 }
+
+func TestReportSetSourceCommit(t *testing.T) {
+	rep := Report{
+		Sets: []SetReport{
+			{
+				Name:         "flare-redact",
+				Version:      "v1.15.2",
+				SourceCommit: "d910deb",
+			},
+			{
+				Name:    "betterleaks",
+				Version: "v2.0.3",
+			},
+		},
+	}
+
+	md := renderMarkdown(rep)
+	if !strings.Contains(md, "| flare-redact | `v1.15.2` (src `d910deb`) |") {
+		t.Errorf("markdown missing source commit beside version:\n%s", md)
+	}
+	if !strings.Contains(md, "| betterleaks | `v2.0.3` |") {
+		t.Errorf("markdown unexpectedly altered set without source commit:\n%s", md)
+	}
+
+	raw, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	if !strings.Contains(string(raw), `"sourceCommit":"d910deb"`) {
+		t.Errorf("JSON missing sourceCommit field: %s", raw)
+	}
+}

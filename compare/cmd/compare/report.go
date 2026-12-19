@@ -41,6 +41,7 @@ type SetReport struct {
 	Source           string                  `json:"source"`
 	Module           string                  `json:"module"`
 	Version          string                  `json:"version"`
+	SourceCommit     string                  `json:"sourceCommit,omitempty"`
 	Selection        string                  `json:"selection"`
 	Imported         int                     `json:"imported"`
 	SecretCases      int                     `json:"secretCases"`
@@ -146,8 +147,12 @@ func renderMarkdown(rep Report) string {
 		if s.Skipped {
 			note = "SKIPPED: " + s.SkipReason
 		}
-		fmt.Fprintf(&b, "| %s | `%s` | %d | %d | %d | %d | %d | %s |\n",
-			s.Name, s.Version, s.Imported, s.SecretCases, s.KeepCases, s.ObjectCases, s.Excluded, escapeMD(note))
+		ver := "`" + s.Version + "`"
+		if s.SourceCommit != "" {
+			ver += " (src `" + s.SourceCommit + "`)"
+		}
+		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %d | %d | %s |\n",
+			s.Name, ver, s.Imported, s.SecretCases, s.KeepCases, s.ObjectCases, s.Excluded, escapeMD(note))
 	}
 	b.WriteString("\n")
 

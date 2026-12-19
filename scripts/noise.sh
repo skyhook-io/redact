@@ -26,7 +26,7 @@ findings() {
 	[ -d "$1/cmd/redact" ] || return 0
 	(cd "$1" && "$go" build -o "$work/redact-bin" ./cmd/redact)
 	find "$logs" -type f | sort | while IFS= read -r f; do
-		"$work/redact-bin" --explain <"$f" | sed "s|^|${f#"$logs"/}:|"
+		"$work/redact-bin" --explain <"$f" | PREFIX="${f#"$logs"/}" awk '{print ENVIRON["PREFIX"] ":" $0}'
 	done | sort
 }
 findings "$PWD" >"$work/head.txt"
@@ -39,6 +39,7 @@ findings "$work/base" >"$work/base.txt"
 } >"$work/diff.txt"
 head -n 200 "$work/diff.txt"
 echo
-echo "lines read: $(find "$logs" -type f -exec cat {} + | wc -l | tr -d ' ')"
+lines=$(find "$logs" -type f -exec awk 'END {print NR+0}' {} + | awk '{s+=$1} END {print s+0}')
+echo "lines read: $lines"
 echo "new findings: $(grep -c '^+' "$work/diff.txt" || true), gone: $(grep -c '^-' "$work/diff.txt" || true)"
 awk '{print $1, $NF}' "$work/diff.txt" | sort | uniq -c | sort -rn
