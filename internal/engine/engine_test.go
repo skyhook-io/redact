@@ -32,7 +32,7 @@ func slowScan(ds []detector, text string, start, limit int, b *block, out []Find
 				continue
 			}
 			f := fs[len(fs)-1]
-			if b.kind == opensManifest && f.opens != opensKey && f.opens != opensManifest {
+			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start) {
 				continue
 			}
 			b.start(eol[bol:], f.opens, f.Start)

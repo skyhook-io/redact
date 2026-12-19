@@ -64,113 +64,75 @@ func isSecret(line string, i int) (after int, list, ok bool) {
 	return i, list, next == len(line) || strings.IndexByte(",}\r", line[next]) >= 0 || line[next] == '#' && next > i
 }
 
-// hideSecrets hides the data of the Secrets and SecretLists in a line of JSON,
-// with k backslashes before each quote.
+// hideSecrets hides the data of the Secrets in a line of JSON, with k
+// backslashes before each quote.
 func hideSecrets(line string, k int, out []Finding) []Finding {
-	type frameKind uint8
-	const (
-		frameObject frameKind = iota
-		frameArray
-		frameItems // the '[' value of an object's "items" field
-	)
-	type frame struct {
-		kind         frameKind
-		secret, list bool
-		isItem       bool // direct object entry inside parent's "items" array
-		data         [2]int
-		pendingStart int
+	type object struct {
+		secret bool
+		data   [2]int
 	}
-	var stackBuf [16]frame
-	stack := stackBuf[:0]
-	var pendingBuf [16]int
-	pending := pendingBuf[:0]
-
-	closeObject := func(o frame) {
-		if o.list {
-			for _, pos := range pending[o.pendingStart:] {
-				out = hideMembers(line, pos, k, out)
-			}
-		}
-		pending = pending[:o.pendingStart]
-		if o.secret {
-			for _, pos := range o.data {
-				if pos > 0 {
-					out = hideMembers(line, pos, k, out)
-				}
-			}
-		} else if o.isItem {
-			for _, pos := range o.data {
-				if pos > 0 {
-					pending = append(pending, pos)
-				}
+	hide := func(o object) {
+		for _, i := range o.data {
+			if o.secret && i > 0 {
+				out, _ = hideData(line, i, k, 0, out)
 			}
 		}
 	}
-
-	seen := false
+	var buf [16]object
+	objects, n, seen := buf[:0], len(out), false
 	for i := strings.IndexByte(line, '{'); i >= 0 && i < len(line); i++ {
 		switch c := line[i]; {
 		case c == '{':
-			isItem := len(stack) > 0 && stack[len(stack)-1].kind == frameItems
-			stack = append(stack, frame{kind: frameObject, isItem: isItem, pendingStart: len(pending)})
-		case c == '}':
-			if len(stack) > 0 && stack[len(stack)-1].kind == frameObject {
-				closeObject(stack[len(stack)-1])
-				stack = stack[:len(stack)-1]
-			}
-		case c == '[':
-			stack = append(stack, frame{kind: frameArray})
-		case c == ']':
-			if len(stack) > 0 && stack[len(stack)-1].kind != frameObject {
-				stack = stack[:len(stack)-1]
-			}
+			objects = append(objects, object{})
+		case c == '}' && len(objects) > 0:
+			hide(objects[len(objects)-1])
+			objects = objects[:len(objects)-1]
 		case c == '"' && backslashes(line, i) == k:
 			end, after := scanQuoted(line, i+1, '"', k)
 			key := line[i+1 : end]
 			i = after - 1
-			if len(stack) == 0 || stack[len(stack)-1].kind != frameObject ||
-				key != "kind" && key != "data" && key != "stringData" && key != "items" {
+			if key != "kind" && key != "data" && key != "stringData" || len(objects) == 0 {
 				continue
 			}
 			colon := skipHSpace(line, after)
 			if colon == len(line) || line[colon] != ':' {
 				continue
 			}
-			switch o := &stack[len(stack)-1]; key {
+			switch o := &objects[len(objects)-1]; key {
 			case "kind":
 				_, list, ok := isSecret(line, skipHSpace(line, colon+1))
-				if list && ok {
-					o.list = true
+				if list && ok { // its items need not say that they are Secrets
+					return hideAllData(line, k, 0, out[:n])
 				}
-				o.secret = ok && !list
+				o.secret = ok
 				seen = seen || ok
-			case "items":
-				if val := skipHSpace(line, colon+1); val < len(line) && line[val] == '[' {
-					stack = append(stack, frame{kind: frameItems})
-					i = val
-				}
 			case "data":
-				o.data[0] = end
+				o.data[0] = after
 			default:
-				o.data[1] = end
+				o.data[1] = after
 			}
 		}
 	}
-	for i := len(stack) - 1; i >= 0; i-- { // cut off
-		if stack[i].kind == frameObject {
-			closeObject(stack[i])
-		}
+	for _, o := range objects { // cut off
+		hide(o)
 	}
-	if !seen {
-		// A quote before the object misleads. Take all data there is.
-		for _, key := range []string{`"data`, `"stringData`} {
-			for i := 0; ; {
-				j := strings.Index(line[i:], key)
-				if j < 0 {
-					break
-				}
-				i += j + len(key)
-				out = hideMembers(line, i, k, out)
+	if !seen { // a quote before the object misleads
+		return hideAllData(line, k, 0, out)
+	}
+	return out
+}
+
+// hideAllData hides what is under any data or stringData in a line of JSON.
+func hideAllData(line string, k, offset int, out []Finding) []Finding {
+	for _, key := range []string{`"data`, `"stringData`} {
+		for i := 0; ; {
+			j := strings.Index(line[i:], key)
+			if j < 0 {
+				break
+			}
+			i += j + len(key)
+			if q := i + k; countBackslashesForward(line, i) == k && q < len(line) && line[q] == '"' {
+				out, i = hideData(line, q+1, k, offset, out)
 			}
 		}
 	}
@@ -201,71 +163,70 @@ func fieldValue(line string, i int) (v span, after int) {
 	return span{i, end}, end
 }
 
-// hideMembers hides the string values of the JSON object whose key ends at i,
-// in a document with k backslashes before each quote.
-func hideMembers(line string, i, k int, out []Finding) []Finding {
-	quote := func() bool { // reads an opening quote
+// hideData hides the values of the object in JSON, or between braces in YAML,
+// whose key ends at i. It returns where it stopped reading.
+func hideData(line string, i, k, offset int, out []Finding) ([]Finding, int) {
+	if i = skipHSpace(line, i); i == len(line) || line[i] != ':' {
+		return out, i
+	}
+	if i = skipHSpace(line, i+1); i == len(line) || line[i] != '{' {
+		return out, i
+	}
+	return hideMembers(line, i+1, k, offset, out)
+}
+
+// hideMembers hides the values in key: value, key: value at line[i:]. It
+// returns where it stopped reading, which is the start of a member if it
+// doesn't understand that.
+func hideMembers(line string, i, k, offset int, out []Finding) ([]Finding, int) {
+	for {
 		i = skipHSpace(line, i)
-		if countBackslashesForward(line, i) != k || i+k >= len(line) || line[i+k] != '"' {
-			return false
+		start := i
+		_, end, inQuotes := quotedWith(line, i, k)
+		for !inQuotes && end < len(line) && isNameByte(line[end]) {
+			end++
 		}
-		i += k + 1
-		return true
-	}
-	char := func(c byte) bool {
-		i = skipHSpace(line, i)
-		if i >= len(line) || line[i] != c {
-			return false
+		i = skipHSpace(line, end)
+		if end == start || i == len(line) || line[i] != ':' {
+			return out, start
 		}
-		i++
-		return true
-	}
-	if !quote() || !char(':') || !char('{') {
-		return out
-	}
-	for quote() {
-		_, i = scanQuoted(line, i, '"', k)
-		if !char(':') {
-			return out
-		}
-		if quote() {
-			start := i
-			end, after := scanQuoted(line, i, '"', k)
-			i = after
-			out = hideData(line, span{start, end}, out)
-		} else {
-			for i < len(line) && isAlnum(line[i]) { // null
-				i++
+		i = skipHSpace(line, i+1)
+		v, after, ok := quotedWith(line, i, k)
+		if !ok {
+			for after = i; after < len(line) && strings.IndexByte(",}", line[after]) < 0 && !strings.HasPrefix(line[after:], " #"); {
+				after++
+			}
+			v = span{i, i + len(strings.TrimRight(line[i:after], " \t"))}
+			s := line[v.start:v.end]
+			if s == "" || s != Marker && strings.IndexByte("|>&*!{[", s[0]) >= 0 {
+				return out, start
+			}
+			if inQuotes && (isPlainNumber(s) || s == "true" || s == "false") {
+				v.end = v.start // no string, so not from Kubernetes
 			}
 		}
-		if !char(',') {
-			return out
+		out = hideDatum(line, v, ok, offset, out)
+		if i = skipHSpace(line, after); i == len(line) || line[i] != ',' {
+			return out, i
 		}
+		i++
 	}
-	return out
 }
 
-func hideData(line string, v span, out []Finding) []Finding {
-	return hideDataAt(line, v, 0, out)
+// quotedWith is quoted for quotes with k backslashes before them.
+func quotedWith(line string, i, k int) (v span, after int, ok bool) {
+	if v, after, ok = quoted(line, i); !ok || v.start != i+k+1 {
+		return span{}, i, false
+	}
+	return v, after, true
 }
 
-func hideDataAt(line string, v span, offset int, out []Finding) []Finding {
-	if s := line[v.start:v.end]; s == "" || s == Marker || len(s) <= maxHarmlessLen && isTemplate(s) {
+func hideDatum(line string, v span, inQuotes bool, offset int, out []Finding) []Finding {
+	s := line[v.start:v.end]
+	if s == "" || s == Marker || len(s) <= maxHarmlessLen && isTemplate(s) || !inQuotes && (s == "~" || eqFold(s, "null")) {
 		return out
 	}
 	return append(out, Finding{Rule: "kubernetes-secret", Start: offset + v.start, End: offset + v.end})
-}
-
-func isJSONNull(s string, i int) bool {
-	if !strings.HasPrefix(s[i:], "null") {
-		return false
-	}
-	j := i + len("null")
-	return j == len(s) || isSpace(s[j]) || s[j] == ',' || s[j] == '}'
-}
-
-func isYAMLNull(s string) bool {
-	return s == "~" || s == "null" || s == "Null" || s == "NULL"
 }
 
 // maxManifest is how far above kind: Secret its data is looked for. Kubernetes
@@ -278,184 +239,95 @@ func holdsFields(key string) bool {
 	return key == "data" || key == "stringData" || key == "metadata" || key == "items"
 }
 
+// isSecretField reports whether a Secret or SecretList can have a field called
+// key, or a line that is only a bracket.
+func isSecretField(key string) bool {
+	return holdsFields(key) || key == "apiVersion" || key == "kind" || key == "type" || key == "immutable" || key == "]" || key == "}"
+}
+
 // manifest reads the lines of a Kubernetes Secret or SecretList one by one.
 type manifest struct {
 	// indent is the column of the object's fields.
 	indent int
-	list   bool // SecretList: hide data and stringData of entries in items
-	// For SecretList: whether we are under items, the column of each item's
-	// YAML dash or JSON opening brace (-1 until seen), and the column of the
-	// current item's fields (-1 until seen).
-	inItems    bool
-	itemMark   int
-	itemIndent int
-
+	// list says that it is a SecretList, whose items need not say that they are
+	// Secrets, and inItems that the last field was items.
+	list, inItems bool
+	// inData says that the last field was data or stringData, and field is the
+	// column of it.
 	inData bool
+	field  int
 	// key is the column of the last key under data, or -1. Lines further to the
 	// right belong to its value. shown says that the value's marker is written.
 	key   int
 	shown bool
-
-	skipAbove bool
 }
 
-func startManifest(line string, at int) manifest {
-	_, end := fieldName(line, at)
-	i := skipHSpace(line, end)
-	list := false
-	if i < len(line) && line[i] == ':' {
-		_, list, _ = isSecret(line, skipHSpace(line, i+1))
+// endsAt reports whether a block of the kind, found at a column while the
+// object is read, takes its place.
+func (m *manifest) endsAt(kind opens, col int) bool {
+	switch kind {
+	case opensKey:
+		return true
+	case opensManifest:
+		return col <= m.indent // and not one of ownerReferences
 	}
-	return manifest{
-		indent:     at,
-		list:       list,
-		itemMark:   -1,
-		itemIndent: -1,
-		key:        -1,
-	}
+	return false // metadata: {name: db-password}
 }
 
-func isYAMLItem(content string, col int) bool {
-	return strings.HasPrefix(content[col:], "- ") || strings.TrimRight(content[col:], " \t") == "-"
-}
-
-func afterColon(content string, end int) int {
-	i := skipHSpace(content, end)
-	if i < len(content) && content[i] == ':' {
-		return skipHSpace(content, i+1)
-	}
-	return len(content)
-}
-
-// next looks at one line, given with its line break, starting at offset in the
-// full text. It appends findings to out and returns whether the line still
+// next looks at one line, given with its line break, which starts at offset in
+// the text. It appends what to hide to out and returns whether the line still
 // belongs to the object and whether it was handled as data.
-func (m *manifest) next(line string, offset int, out []Finding) ([]Finding, bool, bool) {
+func (m *manifest) next(line string, offset int, out []Finding) (_ []Finding, inside, data bool) {
 	content := line[:trimEOL(line)]
+	name, field, blank := manifestField(content)
 	col := skipHSpace(content, 0)
-	if col == len(content) {
+	switch {
+	case col == len(content):
 		return out, true, m.inData
-	}
-	if content[col] == '#' && !(m.inData && m.key >= 0 && col > m.key) {
+	case content[col] == '#' && !(m.inData && m.key >= 0 && col > m.key):
 		return out, true, false
+	case m.inData && col > m.field:
+		return m.datum(line, content, col, offset, out), true, true
+	case col < m.indent || col == m.indent && name == "" && !blank:
+		return out, false, false // ---, or something after the object
 	}
-	if col < m.indent {
-		return out, false, false
+	m.inData = false
+	if field == m.indent {
+		m.inItems = m.list && name == "items"
 	}
-	if col == m.indent && !(m.list && m.inItems && isYAMLItem(content, col)) {
-		if key, _, _ := manifestField(content); key == "" {
-			return out, false, false // ---, or something after the object
-		}
-		if !m.list {
-			out, data := m.dataField(content, col, offset, out)
-			return out, true, data
-		}
-		key, end := fieldName(content, col)
-		m.inData, m.key, m.shown = false, -1, false
-		m.inItems = key == "items"
-		m.itemMark, m.itemIndent = -1, -1
-		if m.inItems {
-			if i := afterColon(content, end); i < len(content) && content[i] == '[' && strings.IndexByte(content[i:], '{') >= 0 {
-				var closed bool
-				out, closed = hideInlineItems(content, i, offset, out)
-				if closed {
-					m.inItems = false
-				}
-				return out, true, true
-			}
-		}
-		return out, true, false
+	if (name == "data" || name == "stringData") && (m.inItems || !m.list && col == m.indent) {
+		m.inData, m.field, m.key = true, field, -1
+		out, data = m.dataField(content, offset, out)
+		return out, true, data
 	}
-	if m.list {
-		if !m.inItems {
-			return out, true, false
-		}
-		if isYAMLItem(content, col) && (m.itemMark < 0 || col == m.itemMark) {
-			m.itemMark = col
-			m.inData, m.key, m.shown = false, -1, false
-			fieldCol := skipHSpace(content, col+1)
-			if fieldCol == len(content) {
-				m.itemIndent = -1
-				return out, true, false
-			}
-			m.itemIndent = fieldCol
-			out, data := m.dataField(content, fieldCol, offset, out)
-			return out, true, data
-		}
-		if m.itemMark < 0 && content[col] == '[' {
-			return out, true, false
-		}
-		if content[col] == ']' && (m.itemMark < 0 || col <= m.itemMark) {
-			m.inItems, m.inData, m.itemIndent, m.key = false, false, -1, -1
-			return out, true, false
-		}
-		if content[col] == '{' && (m.itemMark < 0 || col == m.itemMark) {
-			m.itemMark = col
-			m.inData, m.key, m.shown = false, -1, false
-			m.itemIndent = -1
-			if skipHSpace(content, col+1) < len(content) {
-				out, _ = hideInlineItems(content, col, offset, out)
-				return out, true, true
-			}
-			return out, true, false
-		}
-		if content[col] == '}' && col == m.itemMark {
-			m.inData, m.itemIndent, m.key, m.shown = false, -1, -1, false
-			return out, true, false
-		}
-		if m.itemIndent < 0 {
-			m.itemIndent = col
-		}
-		if col < m.itemIndent {
-			m.inData, m.key, m.shown = false, -1, false
-			return out, true, false
-		}
-		if col == m.itemIndent {
-			out, data := m.dataField(content, col, offset, out)
-			return out, true, data
-		}
+	if n := len(out); m.inItems {
+		out = hideAllData(content, 0, offset, out)
+		return out, true, len(out) > n
 	}
-	if !m.inData {
-		return out, true, false
-	}
-	return m.dataLine(line, content, col, offset, out), true, true
+	return out, true, false
 }
 
-// dataField handles a field at the object's (or SecretList item's) field column.
-func (m *manifest) dataField(content string, col, offset int, out []Finding) ([]Finding, bool) {
-	key, end := fieldName(content, col)
-	m.inData = key == "data" || key == "stringData"
-	m.key, m.shown = -1, false
-	if !m.inData {
+// dataField hides what is on the line with data: or stringData: itself.
+func (m *manifest) dataField(content string, offset int, out []Finding) ([]Finding, bool) {
+	_, end := fieldName(content, m.field)
+	start, n := strings.IndexByte(content[end:], '{')+end+1, len(out)
+	if start == end || !isBlank(content[skipHSpace(content, end)+1:start-1]) {
 		return out, false
 	}
-	i := afterColon(content, end)
-	if i == len(content) || content[i] != '{' {
-		return out, false
+	out, i := hideMembers(content, start, 0, offset, out)
+	if i == len(content) || content[i] == '#' {
+		return out, true // the rest is on the next lines
 	}
-	// Try JSON object syntax first: {"a": "…", "b": "…"} (or empty {} / open {).
-	out, ok, closed := hideJSONMembers(content, i+1, offset, out, true)
-	if ok {
-		if closed {
-			m.inData = false
-		}
-		return out, closed || skipHSpace(content, i+1) < len(content)
+	m.inData = false
+	v, _ := fieldValue(content, start-1)
+	if last := strings.LastIndexByte(content[:v.end], '}'); content[i] != '}' && last > start {
+		out = hideDatum(content, span{start, last}, true, offset, out[:n])
 	}
-	// YAML inline map: data: {foo: …, bar: …} or "data": {foo: …, bar: …}.
-	v, _ := fieldValue(content, i)
-	if last := strings.LastIndexByte(content[:v.end], '}'); last > i {
-		m.inData = false
-		inner := content[i+1 : last]
-		if !isBlank(inner) && strings.TrimSpace(inner) != Marker {
-			out = append(out, Finding{Rule: "kubernetes-secret", Start: offset + i + 1, End: offset + last})
-		}
-		return out, true
-	}
-	return out, i+1 < v.end
+	return out, true
 }
 
-// dataLine handles one line inside data or stringData.
-func (m *manifest) dataLine(line, content string, col, offset int, out []Finding) []Finding {
+// datum hides what is in a line under data or stringData.
+func (m *manifest) datum(line, content string, col, offset int, out []Finding) []Finding {
 	if m.key >= 0 && col > m.key {
 		if m.shown {
 			return append(out, Finding{Rule: "kubernetes-secret", Start: offset, End: offset + len(line), hasWith: true})
@@ -464,151 +336,32 @@ func (m *manifest) dataLine(line, content string, col, offset int, out []Finding
 		return append(out, Finding{Rule: "kubernetes-secret", Start: offset + col, End: offset + len(content)})
 	}
 	if content[col] == '}' {
-		m.inData, m.key, m.shown = false, -1, false
+		m.inData = false
 		return out
 	}
-	m.key, m.shown = col, false
+	m.key, m.shown = col, true
+	n := len(out)
 	if content[col] == '"' {
-		if out2, ok, closed := hideJSONMembers(content, col, offset, out, false); ok {
-			if closed {
-				m.inData, m.key = false, -1
-			} else {
-				m.shown = true
-			}
-			return out2
+		// JSON can have several on a line.
+		var i int
+		if out, i = hideMembers(content, col, 0, offset, out); i == len(content) || content[i] == '#' || content[i] == '}' {
+			m.inData = i == len(content) || content[i] != '}'
+			return out
 		}
 	}
 	_, end := fieldName(content, col)
-	i := afterColon(content, end)
+	i := skipHSpace(content, end)
+	if i < len(content) && content[i] == ':' {
+		i = skipHSpace(content, i+1)
+	}
 	if i == len(content) || isBlockScalar(content[i:]) {
-		return out
+		m.shown = false
+		return out[:n]
 	}
 	v, _ := fieldValue(content, i)
-	if content[i] != '"' && content[i] != '\'' && isYAMLNull(content[v.start:v.end]) {
-		return out
-	}
-	n := len(out)
-	out = hideDataAt(content, v, offset, out)
-	if len(out) > n {
-		m.shown = true
-	}
+	out = hideDatum(content, v, v.start > i, offset, out[:n])
+	m.shown = len(out) > n
 	return out
-}
-
-// hideJSONMembers hides the string values of JSON "key": value pairs starting
-// at content[start:]. When inBrace is true, content[start:] immediately follows
-// '{', so an empty object or open brace is valid. It reports whether
-// content[start:] parsed as JSON members and whether '}' closed the object.
-func hideJSONMembers(content string, start, offset int, out []Finding, inBrace bool) ([]Finding, bool, bool) {
-	i := skipHSpace(content, start)
-	if i == len(content) || i > start && content[i] == '#' {
-		return out, inBrace, false
-	}
-	if content[i] == '}' {
-		if !inBrace {
-			return out, false, false
-		}
-		rest := strings.TrimLeft(content[i+1:], ", \t\r")
-		if rest == "" || rest[0] == '#' {
-			return out, true, true
-		}
-		return out, false, false
-	}
-	orig := len(out)
-	for {
-		if i >= len(content) || content[i] != '"' {
-			return out[:orig], false, false
-		}
-		_, after := scanQuoted(content, i+1, '"', 0)
-		if after == len(content) {
-			return out[:orig], false, false
-		}
-		i = skipHSpace(content, after)
-		if i >= len(content) || content[i] != ':' {
-			return out[:orig], false, false
-		}
-		i = skipHSpace(content, i+1)
-		if i < len(content) && content[i] == '"' {
-			valStart := i + 1
-			valEnd, valAfter := scanQuoted(content, valStart, '"', 0)
-			if valAfter == valEnd {
-				return out[:orig], false, false
-			}
-			out = hideDataAt(content, span{valStart, valEnd}, offset, out)
-			i = valAfter
-		} else if isJSONNull(content, i) {
-			i += len("null")
-		} else {
-			return out[:orig], false, false
-		}
-		beforeSpace := i
-		i = skipHSpace(content, i)
-		if i == len(content) || i > beforeSpace && content[i] == '#' {
-			return out, true, false
-		}
-		if content[i] == '}' {
-			rest := strings.TrimLeft(content[i+1:], ", \t\r")
-			if rest == "" || rest[0] == '#' {
-				return out, true, true
-			}
-			return out[:orig], false, false
-		}
-		if content[i] != ',' {
-			return out[:orig], false, false
-		}
-		beforeSpace = i + 1
-		i = skipHSpace(content, beforeSpace)
-		if i == len(content) || i > beforeSpace && content[i] == '#' {
-			return out, true, false
-		}
-		if content[i] == '}' {
-			rest := strings.TrimLeft(content[i+1:], ", \t\r")
-			if rest == "" || rest[0] == '#' {
-				return out, true, true
-			}
-			return out[:orig], false, false
-		}
-	}
-}
-
-// hideInlineItems hides depth-1 data and stringData of JSON item object(s)
-// starting at line[start], which is '{' for one item or '[' for an array of
-// items. It reports whether the starting bracket closed on this line.
-func hideInlineItems(line string, start, offset int, out []Finding) ([]Finding, bool) {
-	itemDepth := 1
-	if line[start] == '[' {
-		itemDepth = 2
-	}
-	depth := 0
-	for i := start; i < len(line); i++ {
-		switch line[i] {
-		case '{', '[':
-			depth++
-		case '}', ']':
-			depth--
-			if depth == 0 {
-				return out, true
-			}
-		case '"':
-			end, after := scanQuoted(line, i+1, '"', 0)
-			key := line[i+1 : end]
-			i = after - 1
-			if depth != itemDepth || key != "data" && key != "stringData" {
-				continue
-			}
-			colon := skipHSpace(line, after)
-			if colon == len(line) || line[colon] != ':' {
-				continue
-			}
-			n := len(out)
-			out = hideMembers(line, end, 0, out)
-			for j := n; j < len(out); j++ {
-				out[j].Start += offset
-				out[j].End += offset
-			}
-		}
-	}
-	return out, false
 }
 
 // fieldName returns the field at i, without its quotes, and where it ends.
@@ -627,9 +380,6 @@ func fieldName(line string, i int) (string, int) {
 // above hides the data between the line with apiVersion and the one with
 // kind: Secret or kind: SecretList, which starts at end.
 func (m manifest) above(text string, end int, out []Finding) []Finding {
-	if m.skipAbove {
-		return out
-	}
 	start := end
 	nested := false // an apiVersion further to the right was seen
 	for {
@@ -638,7 +388,7 @@ func (m manifest) above(text string, end int, out []Finding) []Finding {
 		}
 		start = strings.LastIndexByte(text[:start-1], '\n') + 1
 		key, col, blank := manifestField(text[start:])
-		if end-start > maxManifest || !blank && (col < m.indent || col == m.indent && (key == "kind" || key == "")) {
+		if end-start > maxManifest || !blank && (col < m.indent || col == m.indent && (key == "kind" || !isSecretField(key))) {
 			return out
 		}
 		if blank {
@@ -671,8 +421,8 @@ func manifestField(text string) (key string, col int, blank bool) {
 	line := text[:lineEnd(text, 0)]
 	line = line[:trimEOL(line)]
 	col = skipHSpace(line, 0)
-	for strings.HasPrefix(line[col:], "- ") {
-		col = skipHSpace(line, col+2)
+	for strings.HasPrefix(line[col:], "- ") || line[col:] == "-" {
+		col = skipHSpace(line, col+1)
 	}
 	if col == len(line) || line[col] == '#' {
 		return "", col, true
@@ -681,8 +431,9 @@ func manifestField(text string) (key string, col int, blank bool) {
 		return line[col : col+1], col, false
 	}
 	key, i := fieldName(line, col)
-	if i = skipHSpace(line, i); i == len(line) || line[i] != ':' {
-		key = ""
+	inQuotes := i > col+len(key)
+	if i = skipHSpace(line, i); i == len(line) || line[i] != ':' || !inQuotes && i+1 < len(line) && !isSpace(line[i+1]) {
+		key = "" // such as 12:30:01
 	}
 	return key, col, false
 }

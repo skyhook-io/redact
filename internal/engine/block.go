@@ -36,10 +36,6 @@ type block struct {
 
 // start opens a block at line[at:], where a private key's header is.
 func (b *block) start(line string, kind opens, at int) {
-	if kind == opensManifest && b.kind == opensManifest && at > b.manifest.indent {
-		b.manifest.skipAbove = true
-		return
-	}
 	*b = block{kind: kind, left: 1, manifest: b.manifest, inManifest: b.kind == opensManifest}
 	if kind == opensPair {
 		b.name = name{start: at, end: at}
@@ -55,7 +51,7 @@ func (b *block) start(line string, kind opens, at int) {
 		b.left = 4 // "password": {"sensitive": true, "type": "string", "value": "…"}
 	}
 	if kind == opensManifest {
-		b.manifest = startManifest(line, at)
+		b.manifest = manifest{indent: at, list: strings.Contains(line[at:], "SecretList"), key: -1}
 	}
 	if kind == opensPuTTY {
 		b.rule = "putty-key"
@@ -77,9 +73,32 @@ func (b *block) start(line string, kind opens, at int) {
 	}
 }
 
-// next looks at the next line, given with its line break. It returns what to
-// hide in it, and whether that is all there is to do with the line.
-func (b *block) next(line string) (f Finding, skip bool) {
+// next looks at the next line, given with its line break, which starts at
+// offset in the text. It appends what to hide in it to out, and returns whether
+// that is all there is to do with the line.
+func (b *block) next(line string, offset int, out []Finding) ([]Finding, bool) {
+	if b.kind != opensManifest {
+		f, skip := b.line(line)
+		if f.Start < f.End {
+			f.Start, f.End = f.Start+offset, f.End+offset
+			out = append(out, f)
+		}
+		if b.kind != opensNothing || !b.inManifest {
+			return out, skip
+		}
+		if b.kind = opensManifest; skip || f.End > 0 {
+			return out, skip
+		}
+	}
+	out, inside, skip := b.manifest.next(line, offset, out)
+	if !inside {
+		b.kind = opensNothing
+	}
+	return out, skip
+}
+
+// line is next for all but a Kubernetes Secret.
+func (b *block) line(line string) (f Finding, skip bool) {
 	bodyEnd := trimEOL(line)
 	content := line[:bodyEnd]
 	if b.kind == opensText {
@@ -162,11 +181,7 @@ func (b *block) next(line string) (f Finding, skip bool) {
 		return Finding{Rule: b.rule, Start: lead, End: len(content)}, true
 	}
 
-	f, skip = b.keyLine(line)
-	if b.kind == opensNothing && b.inManifest {
-		b.kind = opensManifest
-	}
-	return f, skip
+	return b.keyLine(line)
 }
 
 // value looks for the value of a field in the lines after it: one word or a

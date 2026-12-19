@@ -117,7 +117,7 @@ func (s *Stream) Next(line string) string {
 	if !blank && col == s.indent {
 		s.field = strings.Clone(key)
 	}
-	if s.held.Len() <= maxManifest && (blank || col > s.indent || col == s.indent && key != "" && key != "kind") {
+	if s.held.Len() <= maxManifest && (blank || col > s.indent || col == s.indent && key != "kind" && isSecretField(key)) {
 		return ""
 	}
 	return s.Rest()
@@ -144,32 +144,12 @@ func (x *index) find(text string, b *block, out []Finding) []Finding {
 		limit := len(text)
 		if b.kind != opensNothing {
 			end := lineEnd(text, i)
-			if b.kind == opensManifest {
-				var inside, skip bool
-				out, inside, skip = b.manifest.next(text[i:end], i, out)
-				if !inside {
-					b.kind = opensNothing
-				}
-				if skip {
-					i = end
-					continue
-				}
-				limit = end
-			} else {
-				f, skip := b.next(text[i:end])
-				if f.End > f.Start {
-					f.Start, f.End = f.Start+i, f.End+i
-					out = append(out, f)
-				}
-				if skip {
-					i = end
-					continue
-				}
-				if b.kind == opensManifest && f.End == 0 {
-					continue
-				}
-				limit = end
+			var skip bool
+			if out, skip = b.next(text[i:end], i, out); skip {
+				i = end
+				continue
 			}
+			limit = end
 		}
 		i, out = x.scan(text, i, limit, b, out)
 	}
@@ -237,8 +217,8 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 			if f.Start == f.End {
 				out = out[:len(out)-1]
 			}
-			if b.kind == opensManifest && f.opens != opensKey && f.opens != opensManifest {
-				continue // metadata: {name: db-password} of a Secret
+			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start-bol) {
+				continue
 			}
 			b.start(text[bol:eol], f.opens, f.Start-bol)
 			limit = lineEnd(text, at)
