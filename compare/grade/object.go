@@ -670,6 +670,9 @@ func spansFromMarkerDiff(inStr, wantStr string) []Span {
 	rawMarkers := make([]wantMarker, 0, len(markers))
 	pos := len(parts[0])
 	endLimit := len(inStr) - len(parts[len(parts)-1])
+	if endLimit < pos {
+		return nil
+	}
 	for i := 1; i < len(parts)-1; i++ {
 		if parts[i] == "" {
 			return nil
@@ -681,9 +684,6 @@ func spansFromMarkerDiff(inStr, wantStr string) []Span {
 		raw = append(raw, Span{Start: pos, End: pos + idx})
 		rawMarkers = append(rawMarkers, markers[i-1])
 		pos = pos + idx + len(parts[i])
-	}
-	if endLimit < pos {
-		return nil
 	}
 	raw = append(raw, Span{Start: pos, End: endLimit})
 	rawMarkers = append(rawMarkers, markers[len(markers)-1])

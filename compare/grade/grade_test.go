@@ -942,3 +942,115 @@ func TestValueUnderSecretName(t *testing.T) {
 		}
 	}
 }
+
+func TestSpansFromMarkerDiffOverlappingEnds(t *testing.T) {
+	if got := spansFromMarkerDiff("ab", "ab[REDACTED]x[REDACTED]ab"); got != nil {
+		t.Errorf("spansFromMarkerDiff overlapping ends = %v, want nil", got)
+	}
+	res := GradeObject(
+		json.RawMessage(`{"s":"ab"}`),
+		json.RawMessage(`{"s":"ab[REDACTED]x[REDACTED]ab"}`),
+		map[string]any{"s": "[REDACTED]"},
+		nil,
+	)
+	if res.Failed() || res.Hidden != 1 {
+		t.Errorf("GradeObject overlapping ends = %+v, want Hidden=1", res)
+	}
+}
+
+func TestAlignUnmarkedDoesNotStealSecretPrefixOrSuffix(t *testing.T) {
+	t.Run("dropped U[last] with leaked start of last secret", func(t *testing.T) {
+		in := "password=abcd1234abcd_tail"
+		sp := []Span{{Start: 9, End: 17}}
+		for _, out := range []string{"password=abcd***", "password=abcd[REDACTED]", "password=abcd"} {
+			got := GradeText(in, sp, out, nil)
+			if !got.Failed() || got.Secrets[0].Status != StatusPartly {
+				t.Errorf("%q: got %+v, want Failed with StatusPartly", out, got)
+			}
+		}
+		// Hiding the secret while over-redacting the end of U[last] still grades hidden.
+		ok := GradeText(in, sp, "password=[REDACTED]abcd[REDACTED]", nil)
+		if ok.Secrets[0].Status != StatusHidden {
+			t.Errorf("over-redacted tail: got %+v, want StatusHidden", ok)
+		}
+	})
+
+	t.Run("dropped U[0] with leaked end of first secret", func(t *testing.T) {
+		in := "prefix_abcd1234abcd end"
+		sp := []Span{{Start: 11, End: 19}}
+		for _, out := range []string{"[REDACTED]abcd end", "abcd end"} {
+			got := GradeText(in, sp, out, nil)
+			if !got.Failed() || got.Secrets[0].Status != StatusPartly {
+				t.Errorf("%q: got %+v, want Failed with StatusPartly", out, got)
+			}
+		}
+		ok := GradeText(in, sp, "[REDACTED]abcd[REDACTED] end", nil)
+		if ok.Secrets[0].Status != StatusHidden {
+			t.Errorf("over-redacted prefix: got %+v, want StatusHidden", ok)
+		}
+	})
+}
+
+func TestNameKeptLastLineAndQuotedFlag(t *testing.T) {
+	t.Run("earlier line mention does not count as kept name", func(t *testing.T) {
+		in := "see password policy\npassword=hunter2-secret"
+		p := strings.Index(in, "hunter2-secret")
+		sp := []Span{{Start: p, End: p + len("hunter2-secret")}}
+
+		dropped := GradeText(in, sp, "see password policy\n[REDACTED]", nil)
+		if !dropped.Failed() || !dropped.Secrets[0].HasName || dropped.Secrets[0].Name != "password" || dropped.Secrets[0].NameKept {
+			t.Errorf("dropped name = %+v, want Failed with Name=password NameKept=false", dropped.Secrets[0])
+		}
+
+		kept := GradeText(in, sp, "see password policy\npassword=[REDACTED]", nil)
+		if kept.Failed() || !kept.Secrets[0].NameKept {
+			t.Errorf("kept name = %+v, want pass with NameKept=true", kept.Secrets[0])
+		}
+	})
+
+	t.Run("extractKeyName with opening quote after space", func(t *testing.T) {
+		cases := []struct {
+			before   string
+			wantName string
+			wantOK   bool
+		}{
+			{`--password "`, "--password", true},
+			{`--password '`, "--password", true},
+			{`Authorization: Bearer "`, "Authorization", true},
+			{`--password"`, "", false},
+			{`--password" `, "", false},
+		}
+		for _, tc := range cases {
+			gotName, gotOK := extractKeyName(tc.before)
+			if gotName != tc.wantName || gotOK != tc.wantOK {
+				t.Errorf("extractKeyName(%q) = (%q, %v), want (%q, %v)", tc.before, gotName, gotOK, tc.wantName, tc.wantOK)
+			}
+		}
+
+		in := `cli --password "hunter2-secret"`
+		p := strings.Index(in, "hunter2-secret")
+		sp := []Span{{Start: p, End: p + len("hunter2-secret")}}
+		got := GradeText(in, sp, "cli [REDACTED]", nil)
+		if !got.Failed() || !got.Secrets[0].HasName || got.Secrets[0].Name != "--password" || got.Secrets[0].NameKept {
+			t.Errorf("quoted flag dropped = %+v, want HasName=true Name=--password NameKept=false", got.Secrets[0])
+		}
+	})
+}
+
+func TestSecondPassOrderIndependent(t *testing.T) {
+	in1 := "a=foo1 b=foo1bar c=foo1zzz"
+	sp1 := []Span{{Start: 2, End: 6}, {Start: 9, End: 16}, {Start: 19, End: 26}}
+	r1 := GradeText(in1, sp1, "a=[REDACTED] b=[REDACTED] c=foo1bar", nil)
+	if r1.Secrets[0].Status != StatusHidden || r1.Secrets[1].Status != StatusShown || r1.Secrets[2].Status != StatusPartly {
+		t.Errorf("foo1 before foo1bar: got (%v, %v, %v), want (hidden, shown, partly)",
+			r1.Secrets[0].Status, r1.Secrets[1].Status, r1.Secrets[2].Status)
+	}
+
+	in2 := "b=foo1bar a=foo1 c=foo1zzz"
+	sp2 := []Span{{Start: 2, End: 9}, {Start: 12, End: 16}, {Start: 19, End: 26}}
+	r2 := GradeText(in2, sp2, "b=[REDACTED] a=[REDACTED] c=foo1bar", nil)
+	if r2.Secrets[0].Status != StatusShown || r2.Secrets[1].Status != StatusHidden || r2.Secrets[2].Status != StatusPartly {
+		t.Errorf("foo1bar before foo1: got (%v, %v, %v), want (shown, hidden, partly)",
+			r2.Secrets[0].Status, r2.Secrets[1].Status, r2.Secrets[2].Status)
+	}
+}

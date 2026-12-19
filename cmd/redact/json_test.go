@@ -113,3 +113,37 @@ func TestJSONErrorsWriteNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestRunJSONFlag(t *testing.T) {
+	t.Run("valid", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := run([]string{"--json"}, strings.NewReader(`{"password":"hunter2-prod","host":"db.local"}`+"\n"), &out, &errOut)
+		if code != 0 {
+			t.Fatalf("exit %d, stderr=%q", code, errOut.String())
+		}
+		if errOut.Len() != 0 {
+			t.Fatalf("unexpected stderr: %q", errOut.String())
+		}
+		want := `{"host":"db.local","password":"[REDACTED]"}` + "\n"
+		if out.String() != want {
+			t.Errorf("got %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("broken", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := run([]string{"--json"}, strings.NewReader(`{"password":"hunter2-prod"`), &out, &errOut)
+		if code != 1 {
+			t.Fatalf("exit %d, want 1", code)
+		}
+		if out.Len() != 0 {
+			t.Errorf("expected empty stdout on error, got %q", out.String())
+		}
+		if errOut.Len() == 0 {
+			t.Errorf("expected error message on stderr")
+		}
+		if strings.Contains(errOut.String(), "hunter2-prod") {
+			t.Errorf("stderr leaked secret: %q", errOut.String())
+		}
+	})
+}

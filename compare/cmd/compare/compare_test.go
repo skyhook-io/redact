@@ -279,7 +279,7 @@ func TestCLIValidationAndHiddenWorstFlag(t *testing.T) {
 			out, err := cmd.CombinedOutput()
 			var ee *exec.ExitError
 			if !errors.As(err, &ee) || ee.ExitCode() != 2 {
-				t.Fatalf("-sets %s: err=%v (exit=%d), want exit 2\n%s", bad, err, ee.ExitCode(), out)
+				t.Fatalf("-sets %s: err=%v, want exit 2\n%s", bad, err, out)
 			}
 			msg := string(out)
 			if !strings.Contains(msg, bad) || !strings.Contains(msg, "ours") || !strings.Contains(msg, "flare-redact") {

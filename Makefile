@@ -10,7 +10,7 @@ test:
 
 # What CI runs. Set FUZZTIME for a longer search.
 check:
-	@out=$$(find . -path ./.work -prune -o -type f -name '*.go' ! -name '.*' -exec "$$($(GO) env GOROOT)/bin/gofmt" -l {} +) || exit 1; \
+	@out=$$(find . \( -path ./.git -o -path ./.gocache -o -path ./.work \) -prune -o -type f -name '*.go' ! -name '.*' -exec "$$($(GO) env GOROOT)/bin/gofmt" -l {} +) || exit 1; \
 	test -z "$$out" || { printf '%s\n' "$$out" >&2; exit 1; }
 	$(GO) vet ./...
 	$(GO) test -timeout 120s ./...
@@ -19,10 +19,12 @@ check:
 	cd compare && $(GO) vet ./... && $(GO) test ./...
 
 fuzz:
-	@for p in $$($(GO) list ./...); do \
-		for f in $$($(GO) test -list '^Fuzz' $$p | grep '^Fuzz'); do \
+	@pkgs=$$($(GO) list ./...) || exit 1; \
+	for p in $$pkgs; do \
+		list=$$($(GO) test -list '^Fuzz' "$$p") || exit 1; \
+		for f in $$(printf '%s\n' "$$list" | awk '/^Fuzz/ {print $$1}'); do \
 			echo "fuzz $$p $$f"; \
-			$(GO) test -run '^$$' -fuzz "^$$f$$" -fuzztime $(FUZZTIME) -fuzzminimizetime 20x $$p || exit 1; \
+			$(GO) test -run '^$$' -fuzz "^$$f$$" -fuzztime $(FUZZTIME) -fuzzminimizetime 20x "$$p" || exit 1; \
 		done; \
 	done
 

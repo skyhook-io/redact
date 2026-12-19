@@ -109,13 +109,16 @@ func deriveMarkerSpans(input, want, marker string) []Span {
 	}
 	pos := len(parts[0])
 	endLimit := len(input) - len(parts[len(parts)-1])
+	if endLimit <= pos {
+		return nil
+	}
 	var spans []Span
 	for i := 1; i < len(parts)-1; i++ {
 		if parts[i] == "" {
 			return nil
 		}
 		idx := strings.Index(input[pos:endLimit], parts[i])
-		if idx < 0 {
+		if idx <= 0 {
 			return nil
 		}
 		spans = append(spans, Span{Start: pos, End: pos + idx})

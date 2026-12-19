@@ -252,7 +252,11 @@ func gradeText(input string, secrets []Span, output string) (TextResult, []chang
 				segStart := uStart[m]
 				segEnd := uEnd[m]
 				if segStart >= 0 && segEnd >= segStart && segEnd <= len(output) {
-					nameKept = strings.Contains(output[segStart:segEnd], name)
+					seg := output[segStart:segEnd]
+					if nl := strings.LastIndexByte(seg, '\n'); nl >= 0 {
+						seg = seg[nl+1:]
+					}
+					nameKept = strings.Contains(seg, name)
 				}
 			}
 			grades[m] = SecretGrade{
@@ -268,8 +272,6 @@ func gradeText(input string, secrets []Span, output string) (TextResult, []chang
 
 	// A whole secret that is still readable in the output at a place where
 	// the input did not have it cannot count as hidden or partly hidden.
-	var scrubbedOut, allowedInput string
-	builtWhole := false
 	for m := range grades {
 		if grades[m].Status == StatusShown {
 			continue
@@ -277,30 +279,39 @@ func gradeText(input string, secrets []Span, output string) (TextResult, []chang
 		sec := input[spans[m].Start:spans[m].End]
 		if secretInChanged(sec, changed) {
 			grades[m].Status = StatusShown
+		}
+	}
+
+	var scrubbedOut, allowedInput string
+	builtWhole := false
+	for m := range grades {
+		if grades[m].Status == StatusShown {
 			continue
 		}
-		if len(sec) >= 4 {
-			if !builtWhole {
-				scrubbedOut = stripKnownMarkers(output)
-				var b strings.Builder
-				b.Grow(len(input))
-				pos := 0
-				for n, sp := range spans {
-					b.WriteString(input[pos:sp.Start])
-					if grades[n].Status == StatusShown {
-						b.WriteString(input[sp.Start:sp.End])
-					} else {
-						b.WriteByte(0)
-					}
-					pos = sp.End
+		sec := input[spans[m].Start:spans[m].End]
+		if len(sec) < 4 {
+			continue
+		}
+		if !builtWhole {
+			scrubbedOut = stripKnownMarkers(output)
+			var b strings.Builder
+			b.Grow(len(input))
+			pos := 0
+			for n, sp := range spans {
+				b.WriteString(input[pos:sp.Start])
+				if grades[n].Status == StatusShown {
+					b.WriteString(input[sp.Start:sp.End])
+				} else {
+					b.WriteByte(0)
 				}
-				b.WriteString(input[pos:])
-				allowedInput = b.String()
-				builtWhole = true
+				pos = sp.End
 			}
-			if strings.Count(scrubbedOut, sec) > strings.Count(allowedInput, sec) {
-				grades[m].Status = StatusShown
-			}
+			b.WriteString(input[pos:])
+			allowedInput = b.String()
+			builtWhole = true
+		}
+		if strings.Count(scrubbedOut, sec) > strings.Count(allowedInput, sec) {
+			grades[m].Status = StatusShown
 		}
 	}
 
@@ -402,10 +413,12 @@ func alignUnmarked(input string, spans []Span, unmarked []string, out string) (u
 		window := out[uEnd[0]:winEnd]
 		scrubbed := scrubMarkersSameLen(window)
 		if tailLen, pos := matchTail(remU, scrubbed); tailLen >= 2 {
-			// Ensure we did not steal bytes belonging to an unredacted secret.
+			// Ensure we did not steal bytes belonging to an unredacted or
+			// partly-redacted first secret.
 			sec0 := input[spans[0].Start:spans[0].End]
 			endPos := uEnd[0] + pos + tailLen
-			if !strings.Contains(sec0, remU[len(remU)-tailLen:]) || strings.Contains(out[endPos:winEnd], sec0) || !strings.Contains(window, sec0) {
+			after := out[endPos:winEnd]
+			if !strings.Contains(sec0, remU[len(remU)-tailLen:]) || strings.Contains(after, sec0) || hasOnlyMarkers(after) {
 				extraKept := countSurvivingInOrder(remU[:len(remU)-tailLen], scrubbed[:pos])
 				kept[0] += extraKept + tailLen
 				uEnd[0] = endPos
@@ -430,9 +443,16 @@ func alignUnmarked(input string, spans []Span, unmarked []string, out string) (u
 		window := out[winStart:uStart[last]]
 		scrubbed := scrubMarkersSameLen(window)
 		if headLen, pos := matchHead(remU, scrubbed); headLen >= 2 {
-			extraKept := countSurvivingInOrder(remU[headLen:], scrubbed[pos+headLen:])
-			kept[last] += headLen + extraKept
-			uStart[last] = winStart + pos
+			// Ensure we did not steal bytes belonging to an unredacted or
+			// partly-redacted last secret.
+			secLast := input[spans[last-1].Start:spans[last-1].End]
+			startPos := winStart + pos
+			before := out[winStart:startPos]
+			if !strings.Contains(secLast, remU[:headLen]) || strings.Contains(before, secLast) || hasOnlyMarkers(before) {
+				extraKept := countSurvivingInOrder(remU[headLen:], scrubbed[pos+headLen:])
+				kept[last] += headLen + extraKept
+				uStart[last] = startPos
+			}
 		}
 	}
 
@@ -561,6 +581,13 @@ func isPureMarker(s string) bool {
 		}
 	}
 	return allStar
+}
+
+// hasOnlyMarkers reports whether s holds at least one known marker (or run of
+// 3+ asterisks) and nothing else apart from whitespace.
+func hasOnlyMarkers(s string) bool {
+	stripped := stripKnownMarkers(s)
+	return strings.ContainsRune(stripped, 0) && strings.Trim(stripped, "\x00 \t\r\n") == ""
 }
 
 // stripKnownMarkers removes fixed replacement markers from rep, replacing them
@@ -860,25 +887,30 @@ func extractKeyName(before string) (string, bool) {
 	}
 
 	// Strip an opening quote around the value, including JSON-escaped quotes.
+	hadQuote := false
 	if strings.HasSuffix(s, `\"`) {
 		s = s[:len(s)-2]
+		hadQuote = true
 	} else if c := s[len(s)-1]; c == '"' || c == '\'' || c == '`' {
 		s = s[:len(s)-1]
+		hadQuote = true
 	}
-	s = strings.TrimRight(s, " \t")
+	trimmed := strings.TrimRight(s, " \t")
+	spaced := (!hadQuote && len(s) < len(before)) || (hadQuote && len(trimmed) < len(s))
+	s = trimmed
 	if s == "" {
 		return "", false
 	}
 
-	// CLI flag directly before the value: --password <secret> or -p <secret>.
-	if before[len(before)-1] == ' ' || before[len(before)-1] == '\t' {
+	// CLI flag directly before the value: --password <secret> or --password "<secret>".
+	if spaced {
 		if flag, ok := trailingFlag(s); ok {
 			return flag, true
 		}
 	}
 
 	// Header auth scheme directly before the value: Authorization: Bearer <secret>.
-	if before[len(before)-1] == ' ' || before[len(before)-1] == '\t' {
+	if spaced {
 		if trimmed, ok := stripAuthScheme(s); ok {
 			s = trimmed
 		}

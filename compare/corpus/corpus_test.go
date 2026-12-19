@@ -399,6 +399,63 @@ func TestLoadUnknownSetFails(t *testing.T) {
 	}
 }
 
+func TestDeriveMarkerSpans(t *testing.T) {
+	if got := deriveMarkerSpans("ab", "ab[REDACTED]x[REDACTED]ab", "[REDACTED]"); got != nil {
+		t.Errorf("overlapping ends = %v, want nil", got)
+	}
+	if got := deriveMarkerSpans("axby", "a[REDACTED]x[REDACTED]y", "[REDACTED]"); got != nil {
+		t.Errorf("empty intermediate secret = %v, want nil", got)
+	}
+	got := deriveMarkerSpans("password=secret1\ntoken=secret2", "password=[REDACTED]\ntoken=[REDACTED]", "[REDACTED]")
+	want := []Span{{Start: 9, End: 16}, {Start: 23, End: 30}}
+	if !slices.Equal(got, want) {
+		t.Errorf("valid block = %v, want %v", got, want)
+	}
+}
+
+func TestLoadOurs(t *testing.T) {
+	compareDir, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoRoot := filepath.Dir(compareDir)
+
+	sets, err := Load(Options{
+		RepoRoot:   repoRoot,
+		CompareDir: compareDir,
+		Sets:       []string{"ours"},
+	})
+	if err != nil {
+		t.Fatalf("Load ours: %v", err)
+	}
+	if len(sets) != 1 {
+		t.Fatalf("got %d sets, want 1", len(sets))
+	}
+	s := sets[0]
+	if s.Skipped {
+		t.Fatalf("ours unexpectedly skipped: %s", s.SkipReason)
+	}
+	if countNonKeep(s.Text) == 0 || countKeep(s.Text) == 0 {
+		t.Errorf("ours text cases: nonKeep=%d keep=%d, want both > 0", countNonKeep(s.Text), countKeep(s.Text))
+	}
+	if len(s.Objects) == 0 {
+		t.Errorf("ours has 0 object cases, want > 0")
+	}
+	for _, c := range s.Text {
+		if c.Keep && len(c.Secrets) > 0 {
+			t.Errorf("ours/%s: Keep case has spans", c.ID)
+		}
+		if !c.Keep && len(c.Secrets) == 0 {
+			t.Errorf("ours/%s: non-Keep case has no spans", c.ID)
+		}
+		for _, sp := range c.Secrets {
+			if sp.Start < 0 || sp.End <= sp.Start || sp.End > len(c.Text) {
+				t.Errorf("ours/%s: empty or invalid span %v for len %d", c.ID, sp, len(c.Text))
+			}
+		}
+	}
+}
+
 func countKeep(cs []Case) int {
 	n := 0
 	for _, c := range cs {
