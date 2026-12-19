@@ -70,7 +70,9 @@ type walkCtx struct {
 	// command is the prefix of a known command that an args list belongs to.
 	command []string
 	// weak is the class of a name that only may hold a secret, or classNone.
-	weak         class
+	weak class
+	// env says that such a name is in capitals, as in an environment.
+	env          bool
 	secretData   bool
 	pluralStrong bool
 	directHide   bool
@@ -201,7 +203,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		w.record("command-password")
 		return render(s, ctx.hide), true
 	}
-	if ctx.weak.maybe() && ctx.weak.fits(s) {
+	if ctx.weak.maybe() && (ctx.weak.fits(s) || ctx.env && isRandom(s, false)) {
 		w.record("named-value")
 		return Marker, true
 	}
@@ -261,12 +263,11 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 	}
 	changed := false
 	for k, val := range m {
-		pc, pplural, isPair := pairNameAny(m, k)
 		in := ctx
 		if isMap(val) {
 			in.pluralStrong = false // an object that describes one of the secrets
 		}
-		child := mapFieldCtx(in, k, isSecret, isSecretList, pc, pplural, isPair)
+		child := mapFieldCtx(in, k, isSecret, isSecretList, pairNameAny(m, k))
 		if k == "args" {
 			if cmd, ok := m["command"]; ok {
 				child.command = knownCommandList(cmd) // as in a container
@@ -278,7 +279,7 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 				child.header = headerLine(s)
 			}
 		}
-		if _, ok := m["remoteRef"].(map[string]any); ok && k == "secretKey" && !ctx.secretData {
+		if k == "secretKey" && isMap(m["remoteRef"]) && !ctx.secretData {
 			// In an ExternalSecret this is the name of a key.
 			child = walkCtx{depth: ctx.depth + 1}
 		}
@@ -290,9 +291,6 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 			w.path = w.path[:len(w.path)-1]
 		}
 		if err != nil {
-			if id.ptr != 0 {
-				w.leave(id)
-			}
 			err.steps = append(err.steps, pathStep{key: k, index: -1})
 			return nil, false, err
 		}
@@ -324,8 +322,7 @@ func (w *walker) walkStringMap(m map[string]string, ctx walkCtx) (map[string]str
 	}
 	changed := false
 	for k, val := range m {
-		pc, pplural, isPair := pairNameString(m, k)
-		child := mapFieldCtx(ctx, k, isSecret, false, pc, pplural, isPair)
+		child := mapFieldCtx(ctx, k, isSecret, false, pairNameString(m, k))
 		for _, f := range pairNames(k) {
 			if child.header == "" {
 				child.header = headerLine(m[f])
@@ -358,11 +355,15 @@ func headerLine(name string) string {
 		return "Cookie: "
 	case eqFold(name, "set-cookie"):
 		return "Set-Cookie: "
+	case strings.HasPrefix(name, "BUNDLE_") && strings.Contains(name, "__"): // user:password for a host
+		return name + "="
 	}
 	return ""
 }
 
-func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pc class, pplural, isPair bool) walkCtx {
+// mapFieldCtx returns how to walk the value of the field k. pair is the name
+// beside it, if the field is the value of a pair.
+func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pair string) walkCtx {
 	child := walkCtx{depth: ctx.depth + 1, header: headerLine(k)}
 	if ctx.secretData || (isSecret && (k == "data" || k == "stringData")) {
 		child.secretData = true
@@ -374,34 +375,25 @@ func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pc class, p
 		child.pluralStrong = ctx.pluralStrong
 		return child
 	}
-	if isPair && pc < classSecret {
-		child.weak = pc
-	} else if isPair {
+	if ctx.weak.maybe() && eqFold(k, "value") {
+		child.weak, child.env = ctx.weak, ctx.env
+		return child
+	}
+	name := k
+	if pair != "" {
+		name = pair
+	}
+	switch c, plural := classifyAny(name); {
+	case c == classReference:
+	case c.likely() || pair != "" && c == classSecret:
 		child.directHide = true
-		child.directNoNum = pplural
+		child.directNoNum = plural
 		child.directRule = "named-value"
-		child.strong = pc == classStrong
-		child.pluralStrong = ctx.pluralStrong || (pc == classStrong && pplural)
-	} else {
-		c, plural := classifyAny(k)
-		switch {
-		case c == classReference:
-			child.pluralStrong = false
-		case c == classStrong:
-			child.directHide = true
-			child.strong = true
-			child.directNoNum = plural
-			child.directRule = "named-value"
-			child.pluralStrong = ctx.pluralStrong || plural
-		case c.likely():
-			child.directHide = true
-			child.directNoNum = plural
-			child.directRule = "named-value"
-			child.pluralStrong = ctx.pluralStrong
-		default:
-			child.weak = c
-			child.pluralStrong = ctx.pluralStrong
-		}
+		child.strong = c == classStrong
+		child.pluralStrong = ctx.pluralStrong || child.strong && plural
+	default:
+		child.weak, child.env = c, len(name) > len("_KEY") && isAllUpperName(name)
+		child.pluralStrong = ctx.pluralStrong
 	}
 	if isSecretList && k == "items" {
 		child.inSecretList = true
@@ -437,19 +429,13 @@ func (w *walker) walkSlice(s []any, ctx walkCtx) ([]any, bool, *walkError) {
 			elemCtx.hide = arguments[len(ctx.command)+i]
 		}
 		str, ok := elem.(string)
-		if hideNextFlag {
-			hideNextFlag = false
-			if ok && (len(str) == 0 || str[0] != '-') {
-				elemCtx.directHide = true
-				if elemCtx.directRule == "" {
-					elemCtx.directRule = "named-value"
-				}
-			} else if ok && len(str) > 1 && str[0] == '-' && flagHidesNext(str) {
-				hideNextFlag = true
+		if hideNextFlag && ok && !strings.HasPrefix(str, "-") {
+			elemCtx.directHide = true
+			if elemCtx.directRule == "" {
+				elemCtx.directRule = "named-value"
 			}
-		} else if ok && len(str) > 1 && str[0] == '-' && flagHidesNext(str) {
-			hideNextFlag = true
 		}
+		hideNextFlag = flagHidesNext(str)
 		if w.collect {
 			w.path = append(w.path, pathStep{index: i})
 		}
@@ -458,9 +444,6 @@ func (w *walker) walkSlice(s []any, ctx walkCtx) ([]any, bool, *walkError) {
 			w.path = w.path[:len(w.path)-1]
 		}
 		if err != nil {
-			if id.ptr != 0 {
-				w.leave(id)
-			}
 			err.steps = append(err.steps, pathStep{index: i})
 			return nil, false, err
 		}
@@ -496,19 +479,13 @@ func (w *walker) walkStringSlice(s []string, ctx walkCtx) ([]string, bool, *walk
 		if arguments != nil {
 			elemCtx.hide = arguments[len(ctx.command)+i]
 		}
-		if hideNextFlag {
-			hideNextFlag = false
-			if len(elem) == 0 || elem[0] != '-' {
-				elemCtx.directHide = true
-				if elemCtx.directRule == "" {
-					elemCtx.directRule = "named-value"
-				}
-			} else if len(elem) > 1 && flagHidesNext(elem) {
-				hideNextFlag = true
+		if hideNextFlag && !strings.HasPrefix(elem, "-") {
+			elemCtx.directHide = true
+			if elemCtx.directRule == "" {
+				elemCtx.directRule = "named-value"
 			}
-		} else if len(elem) > 1 && elem[0] == '-' && flagHidesNext(elem) {
-			hideNextFlag = true
 		}
+		hideNextFlag = flagHidesNext(elem)
 		if w.collect {
 			w.path = append(w.path, pathStep{index: i})
 		}
@@ -556,9 +533,6 @@ func (w *walker) walkMapSlice(s []map[string]any, ctx walkCtx) ([]map[string]any
 			w.path = w.path[:len(w.path)-1]
 		}
 		if err != nil {
-			if id.ptr != 0 {
-				w.leave(id)
-			}
 			err.steps = append(err.steps, pathStep{index: i})
 			return nil, false, err
 		}
@@ -738,28 +712,32 @@ func pairNames(valKey string) []string {
 func classifyAny(name string) (c class, plural bool) {
 	if c, plural = classify(name); c == classNone && isForeignPassword(name) {
 		c = classStrong
+	} else if c == classSecret && isAllUpperName(name) {
+		c = classToken // DB_SECRET, as in an environment
 	}
 	return c, plural
 }
 
-func pairNameAny(m map[string]any, valKey string) (c class, plural, ok bool) {
+// pairNameAny returns the name of the pair in m that valKey is the value of, if
+// the name says that it may be a secret.
+func pairNameAny(m map[string]any, valKey string) string {
 	for _, k := range pairNames(valKey) {
-		if s, isStr := m[k].(string); isStr {
-			if c, plural := classifyAny(s); c.maybe() {
-				return c, plural, true
+		if s, ok := m[k].(string); ok {
+			if c, _ := classifyAny(s); c.maybe() {
+				return s
 			}
 		}
 	}
-	return classNone, false, false
+	return ""
 }
 
-func pairNameString(m map[string]string, valKey string) (c class, plural, ok bool) {
+func pairNameString(m map[string]string, valKey string) string {
 	for _, k := range pairNames(valKey) {
-		if c, plural := classifyAny(m[k]); c.maybe() {
-			return c, plural, true
+		if c, _ := classifyAny(m[k]); c.maybe() {
+			return m[k]
 		}
 	}
-	return classNone, false, false
+	return ""
 }
 
 func flagHidesNext(arg string) bool {

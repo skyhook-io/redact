@@ -434,6 +434,7 @@ func FuzzObject(f *testing.F) {
 		`{"dup":"{\"password\":\"a\",\"password\":\"b\"}"}`,
 		`{"passwords":{"admin":"hunter2","secretName":"ref","count":3}}`,
 		`{"big":90071992547409931234567890}`,
+		`{"a":"Bearer token=demo42","HEROKU_KEY":"aB3xK9mZ2qP8"}`,
 	}
 	for _, s := range seeds {
 		f.Add([]byte(s))

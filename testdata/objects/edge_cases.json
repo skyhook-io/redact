@@ -292,5 +292,57 @@
         2
       ]
     }
+  },
+  {
+    "name": "names_in_capitals",
+    "input": {
+      "DB_SECRET": "hunter2",
+      "db_secret": "hunter2",
+      "HEROKU_KEY": "aB3xK9mZ2qP8wL4v",
+      "heroku_key": "production-main",
+      "env": [
+        {
+          "name": "HEROKU_KEY",
+          "value": "aB3xK9mZ2qP8wL4v"
+        },
+        {
+          "name": "CACHE_KEY",
+          "value": "users-list"
+        }
+      ]
+    },
+    "want": {
+      "DB_SECRET": "[REDACTED]",
+      "db_secret": "hunter2",
+      "HEROKU_KEY": "[REDACTED]",
+      "heroku_key": "production-main",
+      "env": [
+        {
+          "name": "HEROKU_KEY",
+          "value": "[REDACTED]"
+        },
+        {
+          "name": "CACHE_KEY",
+          "value": "users-list"
+        }
+      ]
+    }
+  },
+  {
+    "name": "bundler_and_described_secret",
+    "input": {
+      "BUNDLE_GEMS__EXAMPLE__COM": "user:hunter2",
+      "db_secret": {
+        "sensitive": true,
+        "value": "aB3xK9mZ2qP8wL4v"
+      }
+    },
+    "want": {
+      "BUNDLE_GEMS__EXAMPLE__COM": "[REDACTED]",
+      "db_secret": {
+        "sensitive": true,
+        "value": "[REDACTED]"
+      }
+    }
   }
 ]
