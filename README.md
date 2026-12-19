@@ -67,12 +67,12 @@ About 1 GB of logs per second on one core, and no memory allocated for an ordina
 
 | | a log line | 64 KB of logs | 1 MB of JSON | slowest hostile 64 KB |
 |---|---:|---:|---:|---:|
-| **redact** | **0.13 µs** | **0.06 ms** | **0.4 ms** | 4 ms |
-| [goredact](https://github.com/baum-ai/goredact) | 0.62 µs | 0.19 ms | 2.7 ms | 0.8 ms |
-| [mask-go](https://github.com/koki-develop/mask-go) | 0.65 µs | 0.67 ms | 2.3 ms | **0.2 ms** |
-| [portcullis](https://github.com/docker/portcullis) | 3.4 µs | 6.8 ms | 1.2 ms | 6 ms |
-| [betterleaks](https://github.com/betterleaks/betterleaks) | 6.5 µs | 17 ms | 132 ms | over 5 s |
-| [flare-redact](https://github.com/flare-collection/flare-redact) | 600 µs | 292 ms | 4.6 s | 307 ms |
+| **redact** | **0.13 µs** | **0.06 ms** | **1.9 ms** | 4 ms |
+| [goredact](https://github.com/baum-ai/goredact) | 0.62 µs | 0.19 ms | 2.9 ms | 0.8 ms |
+| [mask-go](https://github.com/koki-develop/mask-go) | 0.65 µs | 0.67 ms | 6.2 ms | **0.2 ms** |
+| [portcullis](https://github.com/docker/portcullis) | 3.4 µs | 6.8 ms | 76 ms | 6 ms |
+| [betterleaks](https://github.com/betterleaks/betterleaks) | 6.5 µs | 17 ms | 157 ms | over 5 s |
+| [flare-redact](https://github.com/flare-collection/flare-redact) | 600 µs | 290 ms | 4.7 s | 307 ms |
 
 All of them as text, goredact with its default profile and flare-redact with its default mask. Hostile input is made to be slow, such as `key=` thousands of times over. There `mask-go` and `goredact` are quicker. What matters is that time grows with the length of the input and no faster, which a test checks for every rule.
 
@@ -82,11 +82,11 @@ All of them as text, goredact with its default profile and flare-redact with its
 
 | Cases from | Secrets | redact | betterleaks | flare-redact¹ | goredact² | mask-go | portcullis |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| this project | 1,110 | **1,110** | 365 | 416 | 200 | 215 | 222 |
+| this project | 1,135 | **1,135** | 366 | 422 | 201 | 215 | 223 |
 | betterleaks | 1,164 | 1,059 | **1,164** | 831 | 435 | 249 | 379 |
-| flare-redact | 162 | 135 | 64 | **162** | 14 | 46 | 49 |
+| flare-redact | 162 | 137 | 64 | **162** | 14 | 46 | 49 |
 | goredact | 192 | 184 | 154 | 170 | **192** | 82 | 70 |
-| mask-go | 1,387 | 1,308 | 318 | 686 | 42 | **1,387** | 490 |
+| mask-go | 1,387 | 1,305 | 318 | 686 | 42 | **1,387** | 490 |
 | portcullis | 211 | 183 | 10 | 115 | 11 | 68 | **211** |
 
 <sub>¹ With a fixed mask. By default it shows the start of a token, and the numbers are lower. ² Its deep profile. goredact and portcullis don't say where the secret is in their own cases, so we count what the library itself finds there, and it can only get all of them.</sub>
@@ -96,7 +96,7 @@ Each library does best on its own cases, this one too, so look at the other rows
 False alarms are harder to compare:
 
 - On 66,691 lines of logs from real clusters, which we can't publish, it changed none. Neither did `mask-go`, `betterleaks` and `goredact`; `goredact`'s deep profile changed 458, `flare-redact` 2 and `portcullis` 3,678.
-- Of 3,167 cases that the other libraries' tests call harmless, it changes 678, more than any of them; `flare-redact` follows with 673. In 325 of ours, the value stands beside a name such as `API_KEY`. Each library changes almost none of its own, as we leave out those it does, so this favors the ones with many cases. Many cases are there to show that a scanner reports only valid keys, not one with a character too few. We hide such a key on purpose: it may be a real one, cut off.
+- Of 3,167 cases that the other libraries' tests call harmless, it changes 676, more than any of them; `flare-redact` follows with 673. In 325 of ours, the value stands beside a name such as `API_KEY`. Each library changes almost none of its own, as we leave out those it does, so this favors the ones with many cases. Many cases are there to show that a scanner reports only valid keys, not one with a character too few. We hide such a key on purpose: it may be a real one, cut off.
 
 Other tools are the better choice if you need
 

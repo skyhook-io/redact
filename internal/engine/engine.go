@@ -64,7 +64,7 @@ type detector struct {
 }
 
 // maxDetectors bounds the resume marks kept on the stack.
-const maxDetectors = 512
+const maxDetectors = 320
 
 var std = sync.OnceValue(func() *index {
 	return newIndex(slices.Concat(commandDetectors(), manifestDetectors(), contextDetectors(), tokenDetectors(), pemDetectors()))
