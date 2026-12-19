@@ -79,6 +79,26 @@ func TestStreamLongList(t *testing.T) {
 	}
 }
 
+// The command must not show a Secret of a list that is longer than what Stream
+// holds back, as kubectl get secrets -o json prints it.
+func TestStreamLongJSONList(t *testing.T) {
+	for _, size := range []int{maxManifest / 5, maxManifest / 3, maxManifest/2 + 1} {
+		item := "        {\n            \"apiVersion\": \"v1\",\n            \"data\": {\n                \"a\": \"" + strings.Repeat("QUJD", size/4) +
+			"\",\n                \"b\": \"QUJE\"\n            },\n            \"kind\": \"Secret\",\n            \"metadata\": {\n                \"ownerReferences\": [\n" +
+			"                    {\n                        \"apiVersion\": \"v1\"\n                    }\n                ]\n            }\n        }"
+		text := "{\n    \"apiVersion\": \"v1\",\n    \"items\": [\n" + strings.Repeat(item+",\n", 6) + item + "\n    ],\n    \"kind\": \"List\"\n}\n"
+		var s Stream
+		var b strings.Builder
+		for line := range strings.Lines(text) {
+			b.WriteString(s.Text(s.Next(line)))
+		}
+		b.WriteString(s.Text(s.Rest()))
+		if got := b.String(); strings.Contains(got, "QUJ") || got != Text(text) {
+			t.Errorf("items of %d bytes: a Secret is shown, or the result is not that of Text", size)
+		}
+	}
+}
+
 // What a name holds must not get in the way of the value.
 func TestObjectSecretInName(t *testing.T) {
 	name := "BUNDLE_AKIA" + strings.Repeat("Q7", 8) + "__COM"

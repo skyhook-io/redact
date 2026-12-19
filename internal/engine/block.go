@@ -32,6 +32,13 @@ type block struct {
 	// on after it.
 	manifest   manifest
 	inManifest bool
+	// budget is how many bytes may still be read again to find what is above a
+	// kind: Secret. Objects in objects could make that all of them, many times.
+	budget int
+
+	// field is what is before each line of a private key if a log has them as
+	// strings, such as "msg":".
+	field string
 
 	// For a private key: whether it is a PGP key, whether a header was before,
 	// after which the blank line is part of it, and which lines were.
@@ -41,7 +48,7 @@ type block struct {
 
 // start opens a block at line[at:], where a private key's header is.
 func (b *block) start(line string, kind opens, at int) {
-	*b = block{kind: kind, left: 1, indent: -1, manifest: b.manifest, inManifest: b.inManifest || b.kind == opensManifest}
+	*b = block{kind: kind, left: 1, indent: -1, manifest: b.manifest, inManifest: b.inManifest || b.kind == opensManifest, budget: b.budget}
 	if kind == opensPair {
 		b.name = name{start: at, end: at}
 		for b.name.start > 0 && isNameByte(line[b.name.start-1]) {
@@ -57,11 +64,7 @@ func (b *block) start(line string, kind opens, at int) {
 	}
 	if kind == opensManifest {
 		value, _, _ := strings.Cut(line[at:], "#")
-		m := manifest{indent: at, list: strings.Contains(value, "SecretList"), key: -1}
-		if at < b.manifest.indent {
-			m.inner = b.manifest.inner + 1
-		}
-		b.manifest = m
+		b.manifest = manifest{indent: at, list: strings.Contains(value, "SecretList"), key: -1}
 	}
 	if kind == opensPuTTY {
 		b.rule = "putty-key"
@@ -71,7 +74,7 @@ func (b *block) start(line string, kind opens, at int) {
 		b.width = trimEOL(line) - at
 	}
 	if kind == opensText || kind == opensValue || kind == opensQuoted {
-		b.indent = len(line) - len(strings.TrimLeft(line, " -"))
+		b.indent = len(line) - len(strings.TrimLeft(line[lineStart(line):], " -"))
 	}
 	if kind == opensText || kind == opensValue {
 		for b.name.start = at; b.name.start > 0 && isNameByte(line[b.name.start-1]); {
@@ -82,7 +85,7 @@ func (b *block) start(line string, kind opens, at int) {
 		b.list = strings.HasSuffix(strings.TrimRight(line, " \t"), "[")
 	}
 	if kind == opensItem {
-		b.indent = skipHSpace(line, 0)
+		b.indent = lineStart(line)
 	}
 	if kind == opensQuoted {
 		b.quote = line[at-1]
@@ -90,6 +93,7 @@ func (b *block) start(line string, kind opens, at int) {
 	if kind == opensKey {
 		label, _, _ := parsePEMHeader(line[at:])
 		b.pgp = strings.Contains(label, "PGP")
+		b.field = keyField(line, at)
 		b.afterHeader = b.pgp // its headers are optional, the blank line is not
 	}
 }
@@ -137,7 +141,7 @@ func (b *block) next(line string, offset int, out []Finding) ([]Finding, bool) {
 // before.
 func (b *block) headerValue(content string, offset int, out []Finding) []Finding {
 	b.kind = opensNothing
-	at, ok := valueField(content, skipHSpace(content, 0))
+	at, ok := valueField(content, lineStart(content))
 	if !ok {
 		return out
 	}
@@ -164,7 +168,7 @@ func (b *block) line(line string) (f Finding, skip bool) {
 	bodyEnd := trimEOL(line)
 	content := line[:bodyEnd]
 	if b.kind == opensText {
-		start := skipHSpace(content, 0)
+		start := lineStart(content)
 		if start == len(content) {
 			return f, true
 		}
@@ -179,7 +183,7 @@ func (b *block) line(line string) (f Finding, skip bool) {
 		return f, false
 	}
 	if b.kind == opensValue {
-		if key, col, _ := manifestField(content); len(key) < 2 || col <= b.indent || content[skipHSpace(content, 0)] == '-' || b.name.class != classStrong {
+		if key, col, _ := manifestField(content); len(key) < 2 || col <= b.indent || content[lineStart(content)] == '-' || b.name.class != classStrong {
 			return b.value(content), false
 		}
 		// db_password:
@@ -189,7 +193,7 @@ func (b *block) line(line string) (f Finding, skip bool) {
 	}
 	if b.kind == opensItem {
 		b.kind = opensNothing
-		at := skipHSpace(content, 0)
+		at := lineStart(content)
 		if at != b.indent || at == len(content) {
 			return f, false
 		}
@@ -203,7 +207,7 @@ func (b *block) line(line string) (f Finding, skip bool) {
 		return Finding{Rule: "named-value", Start: v.start, End: v.end}, false
 	}
 	if b.kind == opensQuoted {
-		start := skipHSpace(content, 0)
+		start := lineStart(content)
 		if start == len(content) {
 			return f, false
 		}
@@ -218,16 +222,16 @@ func (b *block) line(line string) (f Finding, skip bool) {
 		return Finding{Rule: "named-value", Start: start, End: end}, after == end
 	}
 	if b.kind == opensPair {
-		if rest := strings.TrimLeft(content, " \t"); rest == "" || rest[0] == '#' {
+		if at := lineStart(content); at == len(content) || content[at] == '#' {
 			return f, false
-		} else if len(content)-len(rest) <= b.indent {
+		} else if at <= b.indent {
 			b.kind = opensNothing
 			return f, false
 		}
 		if b.left--; b.left == 0 || strings.IndexByte(content, '}') >= 0 {
 			b.kind = opensNothing
 		}
-		at, ok := valueField(content, skipHSpace(content, 0))
+		at, ok := valueField(content, lineStart(content))
 		if at > 0 && (at == len(content) || isComment(content, at)) && !b.name.weak {
 			b.start(content, opensValue, at)
 			b.name.class = classStrong
@@ -248,6 +252,9 @@ func (b *block) line(line string) (f Finding, skip bool) {
 			if fs, _ := hideValue(content, at, formPair, name{class: b.name.class, plural: b.name.plural, weak: b.name.weak, env: b.name.env}, buf[:0], 0); len(fs) > 0 {
 				f = fs[0]
 				f.Rule = "named-value"
+				if b.name.class == classStrong && !b.name.weak && content[at-1] == ' ' {
+					f.End = wholeWord(content, f.End)
+				}
 			}
 		}
 		return f, false
@@ -275,7 +282,7 @@ func (b *block) line(line string) (f Finding, skip bool) {
 // value looks for the value of a field in the lines after it: one word or a
 // string in quotes, and nothing else, or a list of them.
 func (b *block) value(content string) (f Finding) {
-	start := skipHSpace(content, 0)
+	start := lineStart(content)
 	if start == len(content) || content[start] == '#' {
 		return f
 	}

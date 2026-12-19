@@ -51,3 +51,7 @@ postgres://user:«MarbleHorse55»@%2Fvar%2Frun%2Fpostgresql/dbname
 postgres://app:«abc'!def»@db:5432/app
 ['http://a:80',foo@example.com]
 postgres://user:%PASS%@host.example.com/db
+[http://localhost:8080](mailto:a@example.com)
+http://localhost:8080,a@example.com
+http://localhost:8080;a@example.com
+http://demo:«80,maple»@example.com/

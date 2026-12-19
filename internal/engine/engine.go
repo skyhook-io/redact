@@ -97,9 +97,13 @@ type Stream struct {
 	held   []byte
 	indent int
 	field  string
-	// item is the column of the fields of a list's items, or -1. An apiVersion
-	// there starts an object of its own, one further to the right does not.
+	// item is the column of a list's items, or -1. An apiVersion there starts an
+	// object of its own, one further to the right does not.
 	item int
+	// last is where the last of these others starts in held, and lastIndent and
+	// lastField are its indent and field. lastIndent is -1 if there is none.
+	last, lastIndent int
+	lastField        string
 }
 
 // Next takes the next line, with its line break if it has one, and returns the
@@ -111,23 +115,37 @@ func (s *Stream) Next(line string) string {
 	if holding && !blank && s.item < 0 && s.field == "items" && col >= s.indent && key != "kind" {
 		s.item = col
 	}
-	if key == "apiVersion" && !(holding && col > s.indent && (holdsFields(s.field) || s.field == "items" && col > s.item)) {
+	inItem := holding && s.field == "items" && col > max(s.indent, s.item)
+	if key == "apiVersion" && !inItem && !(holding && col > s.indent && holdsFields(s.field)) ||
+		(!holding || col < s.indent) && startsData(line, key) {
 		before := s.Rest()
 		s.held = append(s.held, line...)
-		s.indent, s.field, s.item = col, key, -1
+		s.indent, s.field, s.item, s.lastIndent = col, strings.Clone(key), -1, -1
 		return before
 	}
 	if !holding {
 		return line
 	}
+	if key == "apiVersion" && inItem && (s.lastIndent < 0 || col <= s.lastIndent) {
+		s.last, s.lastIndent = len(s.held), col
+	}
 	s.held = append(s.held, line...)
 	if !blank && col == s.indent {
 		s.field = strings.Clone(key)
+	} else if !blank && col == s.lastIndent {
+		s.lastField = strings.Clone(key)
+	}
+	before := ""
+	if len(s.held) > maxManifest && s.lastIndent > 0 {
+		// The list is too long, but its last object need not be.
+		before = string(s.held[:s.last])
+		s.held = append(s.held[:0], s.held[s.last:]...)
+		s.indent, s.field, s.item, s.lastIndent = s.lastIndent, s.lastField, -1, -1
 	}
 	if len(s.held) <= maxManifest && (blank || col > s.indent || col == s.indent && key != "kind" && isSecretField(key)) {
-		return ""
+		return before
 	}
-	return s.Rest()
+	return before + s.Rest()
 }
 
 // Rest returns the lines still held back.
@@ -148,6 +166,7 @@ func (s *Stream) Find(lines string) []Finding { return std().find(lines, &s.b, n
 // find appends the findings of text, which starts at a line's start, to out.
 // b carries an unfinished block from one call to the next.
 func (x *index) find(text string, b *block, out []Finding) []Finding {
+	b.budget = 8*len(text) + 1<<20
 	for i := 0; i < len(text); {
 		limit := len(text)
 		if b.kind != opensNothing {
@@ -235,9 +254,9 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 			}
 			opened = true
 			b.start(line, f.opens, f.Start-bol)
-			limit = lineEnd(text, at)
+			limit = min(limit, eol+1)
 			if f.opens == opensManifest {
-				out = b.manifest.above(text, bol, out)
+				out = b.manifest.above(text, bol, &b.budget, out)
 			}
 		}
 	}

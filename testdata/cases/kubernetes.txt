@@ -648,3 +648,36 @@ metadata:
 data:
   db: [REDACTED]
 --- end
+--- input
+data:
+  foo: «Qmx1ZU90dGVyNyE=»
+kind: Secret
+apiVersion: v1
+--- end
+--- input
+data:
+  foo: Qmx1ZU90dGVyNyE=
+kind: ConfigMap
+apiVersion: v1
+--- end
+--- input
+ apiVersion: v1
+ kind: Secret
+-data:
++data:
+-  foo: «Qmx1ZU90dGVyNyE=»
++  foo: «Qmx1ZU90dGVyNyI=»
+   bar: «Qmx1ZU90dGVyNyM=»
+ metadata:
+-  name: a
++  name: b
+--- end
+--- input
+apiVersion: v1
+kind: Secret
+stringData:
+  a: "«first»
+«second»
+  «third»"
+  b: «Qmx1ZU90dGVyNyE=»
+--- end

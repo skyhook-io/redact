@@ -60,7 +60,14 @@ func matchURLPassword(line string, from, at int, out []Finding) ([]Finding, int)
 			if skipColor(line, i+1, n) > i+1 {
 				goto done
 			}
+		case ')', ']':
+			if lastAt < 0 && firstColon >= 0 && i-firstColon <= len(":65535") && isHostPort(line[authStart:i]) {
+				goto done // [http://localhost:8080](mailto:a@example.com)
+			}
 		case ';', '&', ',':
+			if lastAt < 0 && firstColon >= 0 && i-firstColon <= len(":65535") && isHostPort(line[authStart:i]) {
+				goto done
+			}
 			// host:80,name=… goes on after the URL, user:pa,ss=word@ does not.
 			inPassword := lastAt < 0 && firstColon >= 0 && !isNumeric(line[firstColon+1:min(i, firstColon+8)])
 			if !inPassword && hasNameEqAfter(line, i+1, c == ';') {
@@ -104,6 +111,13 @@ done:
 	}
 	out = append(out, Finding{Start: pass.start, End: pass.end})
 	return out, max(resume, authStart)
+}
+
+// isHostPort reports whether s is a host with its port, and not a user with the
+// start of a password.
+func isHostPort(s string) bool {
+	host, port, _ := strings.Cut(s, ":")
+	return port != "" && isNumeric(port) && (host == "localhost" || strings.IndexByte(host, '.') > 0)
 }
 
 func isValidHostStart(host string) bool {

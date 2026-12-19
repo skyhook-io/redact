@@ -40,7 +40,7 @@ func slowScan(ds []detector, text string, start, limit int, b *block, out []Find
 			b.start(eol[bol:], f.opens, f.Start)
 			limit = lineEnd(text, at)
 			if f.opens == opensManifest {
-				out = b.manifest.above(text, bol, out)
+				out = b.manifest.above(text, bol, &b.budget, out)
 			}
 		}
 	}

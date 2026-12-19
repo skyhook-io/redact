@@ -62,7 +62,7 @@ func skipEscape(line string, i, end int) int {
 		j--
 		if j > 0 && line[j-1] == '\x1b' || j >= 4 && (eqFold(line[j-4:j], `\x1b`) || eqFold(line[j-4:j], `\033`)) ||
 			j >= 6 && eqFold(line[j-6:j], `\u001b`) {
-			return skipColor(line, j, end)
+			return max(i, skipColor(line, j, end))
 		}
 	}
 	return i

@@ -119,12 +119,13 @@ func classify(name string) (c class, plural bool) {
 		if prev == "" {
 			return classToken, plural
 		}
+		strong := strongTokens.has(prev)
 		for _, b := range before {
-			if countWords.has(b) || settingWords.has(b) {
-				return classNone, false
+			if countWords.has(b) && (!strong || plural) || settingWords.has(b) {
+				return classNone, false // and not INPUT_API_TOKEN
 			}
 		}
-		if strongTokens.has(prev) {
+		if strong || hasPrefixFold(name, "x-") {
 			return classStrong, plural
 		}
 		return classToken, plural

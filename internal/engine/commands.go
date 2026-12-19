@@ -75,6 +75,11 @@ func commandDetectors() []detector {
 			match:   matchFromLiteral,
 		},
 		{
+			id:      "password-stdin",
+			anchors: []string{"--password-stdin"},
+			match:   matchPasswordStdin,
+		},
+		{
 			id:      "openssl-password",
 			anchors: []string{"-passin pass:", "-passout pass:", "-pass pass:"},
 			match: func(line string, from, at int, out []Finding) ([]Finding, int) {
@@ -101,8 +106,8 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 		v := unquote(line, i, end)
 		switch arg := line[v.start:v.end]; {
 		case !inSub:
-			if isKnownCommand(arg) && line[end:min(end+1, len(line))] == " " {
-				return out, i // docker run redis redis-cli -a …
+			if isKnownCommand(arg) && line[end:min(end+1, len(line))] == " " || strings.IndexByte(arg, ' ') > 0 {
+				return out, i // docker run redis redis-cli -a …, or sh -c "redis-cli -a …"
 			}
 			inSub = arg == c.sub
 		case c.flag == "" && !strings.HasPrefix(arg, "-"):
@@ -309,10 +314,16 @@ func hideArgument(line string, i int, out []Finding) ([]Finding, int) {
 	return hideTail(line, max(after, end), append(out, Finding{Start: v.start, End: v.end}))
 }
 
+// isConfigMap reports whether the command before --from-literal, if it is on the
+// same line, makes a ConfigMap.
+func isConfigMap(before string) bool {
+	return strings.Contains(before, " configmap ") || strings.Contains(before, " cm ")
+}
+
 // matchFromLiteral reads kubectl create secret generic app --from-literal=name=value.
 func matchFromLiteral(line string, from, at int, out []Finding) ([]Finding, int) {
 	end := at + len("--from-literal")
-	if end == len(line) || line[end] != '=' && line[end] != ' ' || !strings.Contains(line[max(0, at-4*maxHarmlessLen):at], " secret ") {
+	if end == len(line) || line[end] != '=' && line[end] != ' ' || isConfigMap(line[max(0, at-4*maxHarmlessLen):at]) {
 		return out, end
 	}
 	start := skipHSpace(line, end+1)
@@ -333,6 +344,34 @@ func matchFromLiteral(line string, from, at int, out []Finding) ([]Finding, int)
 		return out, after
 	}
 	return hideArgument(line, i+1, out)
+}
+
+// matchPasswordStdin reads echo PASSWORD | docker login --password-stdin, and
+// the same with <<< PASSWORD at the end.
+func matchPasswordStdin(line string, from, at int, out []Finding) ([]Finding, int) {
+	end := at + len("--password-stdin")
+	if i := skipHSpace(line, end); strings.HasPrefix(line[i:], "<<<") {
+		return hideArgument(line, skipHSpace(line, i+3), out)
+	}
+	first := max(from, at-4*maxHarmlessLen)
+	pipe := strings.LastIndexByte(line[first:at], '|')
+	if pipe < 0 {
+		return out, end
+	}
+	before := line[:first+pipe]
+	i := max(strings.LastIndex(before[first:], "echo "), strings.LastIndex(before[first:], "printf "))
+	if i < 0 || first+i > 0 && isNameByte(line[first+i-1]) {
+		return out, end
+	}
+	for i += first; i < len(before); {
+		if i = skipHSpace(before, argumentEnd(before, i)); i == len(before) || strings.IndexByte("|;&)`", before[i]) >= 0 {
+			break
+		}
+		if !isOption(before[i:]) && before[i:min(i+3, len(before))] != "'%s" {
+			out, _ = hideArgument(before, i, out)
+		}
+	}
+	return out, end
 }
 
 // matchSQLPassword reads IDENTIFIED BY 'x' and IDENTIFIED WITH plugin BY 'x'.

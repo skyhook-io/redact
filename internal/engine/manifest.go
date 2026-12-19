@@ -275,8 +275,6 @@ type manifest struct {
 	key   int
 	shown bool
 	quote byte
-	// inner counts how often an object around the one before was found.
-	inner int
 }
 
 // endsAt reports whether a block of the kind, found at a column while the
@@ -294,13 +292,13 @@ func (m *manifest) endsAt(kind opens, col int) bool {
 func (m *manifest) next(line string, offset int, out []Finding) (_ []Finding, inside, data bool) {
 	content := line[:trimEOL(line)]
 	name, field, blank := manifestField(content)
-	col := skipHSpace(content, 0)
+	col := lineStart(content)
 	switch {
 	case col == len(content):
 		return out, true, m.inData
 	case content[col] == '#' && !(m.inData && m.key >= 0 && col > m.key):
 		return out, true, false
-	case m.inData && col > m.field:
+	case m.inData && (col > m.field || m.quote != 0 && content != "---"):
 		n := len(out)
 		out = m.datum(line, content, col, offset, out)
 		return out, true, len(out) > n || !m.flow // a number, in JSON
@@ -405,24 +403,29 @@ func fieldName(line string, i int) (string, int) {
 	return line[i:end], end
 }
 
-// above hides the data between the line with apiVersion and the one with
-// kind: Secret or kind: SecretList, which starts at end.
-func (m manifest) above(text string, end int, out []Finding) []Finding {
-	if m.inner > 8 {
-		return out // objects in objects, each of which would be read again
-	}
-	start := end
+// above hides the data between the line with apiVersion, or the first one of
+// the data if that is further down, and the one with kind: Secret or
+// kind: SecretList, which starts at end. It reads no more than budget.
+func (m manifest) above(text string, end int, budget *int, out []Finding) []Finding {
+	start, data := end, -1
+	defer func() { *budget -= end - start }()
 	// nested is the column of an apiVersion further to the right, or -1, and item
 	// that of the line below.
 	nested, item := -1, 0
 	for {
-		if start == 0 {
+		if end-start > min(maxManifest, *budget) {
 			return out
+		}
+		if start == 0 {
+			break
 		}
 		start = strings.LastIndexByte(text[:start-1], '\n') + 1
 		key, col, blank := manifestField(text[start:])
-		if end-start > maxManifest || !blank && (col < m.indent || col == m.indent && (key == "kind" || !isSecretField(key))) {
+		if !blank && col == m.indent && key == "kind" {
 			return out
+		}
+		if !blank && (col < m.indent || col == m.indent && !isSecretField(key)) {
+			break
 		}
 		if blank {
 			continue
@@ -438,16 +441,42 @@ func (m manifest) above(text string, end int, out []Finding) []Finding {
 			return out
 		}
 		nested, item = -1, col
+		if startsData(text[start:lineEnd(text, start)], key) {
+			data = start
+		}
 		if key == "apiVersion" {
+			data = lineEnd(text, start)
 			break
 		}
 	}
-	for start = lineEnd(text, start); start < end; {
-		eol := lineEnd(text, start)
-		out, _, _ = m.next(text[start:eol], start, out)
-		start = eol
+	if data < 0 {
+		return out
+	}
+	for i := data; i < end; {
+		eol := lineEnd(text, i)
+		out, _, _ = m.next(text[i:eol], i, out)
+		i = eol
 	}
 	return out
+}
+
+// startsData reports whether line has only the field key, which is data or
+// stringData: its values are in the next lines.
+func startsData(line, key string) bool {
+	if key != "data" && key != "stringData" {
+		return false
+	}
+	line = strings.TrimRight(line, " \t\r\n{")
+	return line[len(line)-1] == ':'
+}
+
+// lineStart returns where the text of a line starts, after its indentation and
+// the + or - of a diff.
+func lineStart(line string) int {
+	if len(line) > 1 && (line[0] == '+' || line[0] == '-' && line[1] != '-' && (line[1] != ' ' || strings.HasPrefix(line[2:], " "))) {
+		return skipHSpace(line, 1)
+	}
+	return skipHSpace(line, 0)
 }
 
 // manifestField returns the name of the field on the first line of text and its
@@ -456,7 +485,7 @@ func (m manifest) above(text string, end int, out []Finding) []Finding {
 func manifestField(text string) (key string, col int, blank bool) {
 	line := text[:lineEnd(text, 0)]
 	line = line[:trimEOL(line)]
-	col = skipHSpace(line, 0)
+	col = lineStart(line)
 	for strings.HasPrefix(line[col:], "- ") || line[col:] == "-" {
 		col = skipHSpace(line, col+1)
 	}

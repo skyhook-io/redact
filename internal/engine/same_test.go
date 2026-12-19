@@ -14,21 +14,20 @@ import (
 // textShows are the object cases that Text does not hide completely, and why.
 // Give Object what is structured.
 var textShows = map[string]string{
-	"command_and_args":                       "args and command are two lists",
-	"command_after_a_wrapper":                "-a in a list tells nothing without the command",
-	"default_in_an_argument":                 "-p in a list tells nothing without the command",
-	"http_headers":                           "a header with its value in the next line as a list item",
-	"lists_under_weak_names":                 "-a in a list tells nothing without the command",
-	"command_in_a_command":                   "-a in a list tells nothing without the command",
-	"command_lists":                          "-u and -a in a list tell nothing without the command",
-	"command_name_as_argument":               "-p in a list tells nothing without the command",
-	"helm_values":                            "users and their passwords under passwords:",
-	"lists_of_descriptions":                  "the name is that of the list",
-	"numbers_after_secret_names":             "the name is that of the list",
-	"bundler_and_described_secret":           "db_secret: in text is often the name of one",
-	"pairs_in_other_languages":               "other languages are read only right before the value",
-	"secret_data_and_stringdata":             "no Secret has objects in its data",
-	"secret_with_keys_of_an_external_secret": "data before kind without apiVersion",
+	"command_and_args":             "args and command are two lists",
+	"command_after_a_wrapper":      "-a in a list tells nothing without the command",
+	"default_in_an_argument":       "-p in a list tells nothing without the command",
+	"http_headers":                 "a header with its value in the next line as a list item",
+	"lists_under_weak_names":       "-a in a list tells nothing without the command",
+	"command_in_a_command":         "-a in a list tells nothing without the command",
+	"command_lists":                "-u and -a in a list tell nothing without the command",
+	"command_name_as_argument":     "-p in a list tells nothing without the command",
+	"helm_values":                  "users and their passwords under passwords:",
+	"lists_of_descriptions":        "the name is that of the list",
+	"numbers_after_secret_names":   "the name is that of the list",
+	"bundler_and_described_secret": "db_secret: in text is often the name of one",
+	"pairs_in_other_languages":     "other languages are read only right before the value",
+	"secret_data_and_stringdata":   "no Secret has objects in its data",
 }
 
 // TestSameAsObject writes the object cases as JSON and as the YAML that kubectl

@@ -21,6 +21,22 @@ func pemDetectors() []detector {
 // source code every line can have something before and after the key.
 func (b *block) keyLine(line string) (f Finding, skip bool) {
 	f.Rule = "private-key"
+	if field := b.field; field != "" {
+		i := strings.Index(line, field)
+		if i < 0 {
+			b.kind = opensNothing
+			return Finding{}, false
+		}
+		start := i + len(field)
+		end, _ := scanQuoted(line, start, '"', 0)
+		value := strings.TrimSuffix(strings.TrimSuffix(line[start:end], `\n`), `\r`)
+		b.field = ""
+		if hidden, _ := b.keyLine(value); hidden.Start < hidden.End {
+			f.Start, f.End = start, start+len(value)
+		}
+		b.field = field
+		return f, false
+	}
 	content := line[:trimEOL(line)]
 	lead := trimPEMLead(content)
 	// hide hides content[start:end], and the line with it if nothing is left.
@@ -124,11 +140,46 @@ func matchPEM(line string, from, at int, out []Finding) ([]Finding, int) {
 	if isHorizSpaceOrCR(rest) {
 		return append(out, Finding{Start: at, End: hdrEnd, opens: opensKey}), hdrEnd
 	}
+	if keyField(line, at) != "" {
+		// It can also be a program that looks for one, so the header stays.
+		return append(out, Finding{Start: at, End: at, opens: opensKey}), hdrEnd
+	}
 	end, read, found := scanInlinePEM(line, hdrEnd, strings.Contains(label, "PGP"))
 	if !found {
 		return out, read
 	}
 	return append(out, Finding{Start: at, End: end}), read
+}
+
+// keyField returns what is before the private key's header at i if the header is
+// all there is in a string of a log, such as "msg":" or msg=". The lines of the
+// key can follow in the same field of the next lines.
+func keyField(line string, i int) string {
+	_, n, _ := parsePEMHeader(line[i:])
+	rest, inQuotes := strings.CutPrefix(strings.TrimPrefix(strings.TrimPrefix(line[i+n:], `\r`), `\n`), `"`)
+	if rest = strings.TrimLeft(rest, " \t\r\n"); !inQuotes || i < 4 || line[i-1] != '"' || rest != "" && !isWord(rest[0]) && rest[0] != ',' && rest[0] != '}' {
+		return ""
+	}
+	end := i - 1
+	for end > 0 && line[end-1] == ' ' {
+		end--
+	}
+	if end == 0 || line[end-1] != ':' && line[end-1] != '=' {
+		return ""
+	}
+	start := end - 1
+	if line[start] == ':' {
+		if start--; start < 0 || line[start] != '"' {
+			return ""
+		}
+	}
+	for start > 0 && isNameByte(line[start-1]) {
+		start--
+	}
+	if line[end-1] == ':' && (start == 0 || line[start-1] != '"') {
+		return ""
+	}
+	return line[start:i]
 }
 
 // scanInlinePEM scans a single-line PEM private key starting right after the

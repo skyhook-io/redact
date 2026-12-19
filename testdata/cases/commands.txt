@@ -78,3 +78,21 @@ kubectl create secret generic app --from-literal=user=«demoRose42» --from-lite
 kubectl -n prod create secret generic app --from-literal 'user=«demo Rose 42»' --dry-run=client
 kubectl create secret generic app --from-literal=user="«demo Rose»" --from-literal=b="$DB_PASS"
 kubectl create configmap app --from-literal=user=demoRose42
+kubectl create configmap app -n prod --from-literal user=demoRose42
+--- input
+kubectl create secret generic app \
+  --from-literal=session=«mapleRiver99»
+--- end
+
+# password-stdin
+echo '«mapleRiver99»' | docker login -u demo --password-stdin
+echo -n «mapleRiver99» | helm registry login -u demo --password-stdin registry.example
+printf '%s' «mapleRiver99» | docker login -u demo --password-stdin
+docker login -u demo --password-stdin <<< '«mapleRiver99»'
+echo "$REGISTRY_PASS" | docker login -u demo --password-stdin
+aws ecr get-login-password | docker login -u AWS --password-stdin registry.example
+echo "log in" && docker login --password-stdin
+
+# command-password
+docker run --rm mysql:8 sh -c "mysql -h db -u root -p«mapleRiver99» -e 'SELECT 1'"
+docker exec -i redis sh -c "redis-cli -a «mapleRiver99» ping"

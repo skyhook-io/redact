@@ -850,3 +850,39 @@ PASSWORD=""«'BlueOtter7!'»
 WARNING! Using --password via the CLI is insecure. Use --password-stdin.
 PASSWORD='«Blue"Otter"»' USER='app'
 password=%DB_PASS%
+docker run -e "DB_PASSWORD=«blue river99»" alpine
+helm upgrade --set 'db.password=«blue river99»' app ./chart
+curl --data-urlencode 'password=«blue river99»' https://example.com
+--- input
+- name: DB_PASSWORD
+  value: «blue"river99»
+- name: DB_PASSWORD
+  value: «blue&x=river99» # note
+--- end
+password: «blue]@river99»
+X-Token: «my-demo-token»
+X-Custom-Token: «mapleRiver99»
+Environment:  DB_USER:  demo
+      DB_PASSWORD:  «!blueRiver99»
+      DB_PASSWORD:  «*blueRiver99»
+password: *default
+image: ghcr.io/example/access-token:v1.2.3@sha256:{{hex 64}}
+image: ghcr.io/example/db-password:latest
+INPUT_API_TOKEN=«mapleRiver99»
+NEXT_PUBLIC_AUTH_TOKEN=«mapleRiver99»
+next_page_token=mapleRiver99
+password = os.environ["DB_PASSWORD"]
+password = process.env['DB_PASSWORD']
+api_key = config["api_key"]
+password = lookup(var.secrets, "db")
+  secretKey: password
+--- input
++password: «blueRiver99»
++- name: DB_PASSWORD
++  value: «blueRiver99»
+--- end
+--- input
+password=\u001b[;password=demo42
+--- want
+password=[REDACTED];password=[REDACTED]
+--- end

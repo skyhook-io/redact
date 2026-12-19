@@ -117,8 +117,8 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if f == formFlag && n.quote == 0 && isUsage(line, start, end, val) {
 		return out, next
 	}
-	if f == formColon && isURLUser(line, start) {
-		return out, next // https://x-access-token:…@host
+	if f == formColon && (isURLUser(line, start) || val == end+1 && start > 1 && line[start-1] == '/' && isWord(line[start-2])) {
+		return out, next // https://x-access-token:…@host, image: example/access-token:v1
 	}
 	if !n.holdsSecret(line, f, val) {
 		// "API key: …": the words before it complete the name.
@@ -484,7 +484,9 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		}
 		n.long = true
 	}
-	if f == formColon || f == formPair {
+	// kubectl describe prints two spaces and then the value, which is not YAML.
+	described := f == formColon && strings.HasSuffix(line[:at], "  ") && strings.IndexByte("!&*", line[at]) >= 0 && isAllUpperName(line[n.start:n.end])
+	if (f == formColon || f == formPair) && !described {
 		at = skipYAMLProperty(line, at)
 	}
 	if f == formAssign { // Terraform, for a value that is new
@@ -535,7 +537,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		return out, after
 	}
 
-	if n.quote != 0 && f == formFlag || f == formFlag && isOption(line[at:]) || isNonScalarStart(line, at, f) || isPlaceholder(line, at) {
+	if n.quote != 0 && f == formFlag || f == formFlag && isOption(line[at:]) || !described && isNonScalarStart(line, at, f) || isPlaceholder(line, at) {
 		return out, next
 	}
 	if isCall(line, at) {
@@ -576,7 +578,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			}
 		}
 	}
-	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && strings.ContainsAny(v, "-_") {
+	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && isKeyName(v) {
 		return out, next
 	}
 	if f == formColon && messageWords.has(v) && end+1 < len(line) && line[end] == ' ' && (isLower(line[end+1]) || isDigit(line[end+1])) {
@@ -591,6 +593,12 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		}
 	} else if f == formColon && !n.unsure {
 		end = restOfValue(line, end)
+		if line[at-1] == ' ' {
+			end = wholeWord(line, end)
+		}
+	}
+	if f == formAssign && end < len(line) && line[end] == ' ' && isQuotedArgument(line, n.start) {
+		end, _ = scanQuoted(line, end, line[n.start-1], 0)
 	}
 	if f == formField && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
 		return append(out, Finding{Start: at, End: end, with: quotedMarker(n.quote, n.escape), hasWith: true}), end
@@ -798,8 +806,20 @@ func isCall(line string, at int) bool {
 	for i < len(line) && (isWord(line[i]) || line[i] == '.') {
 		i++
 	}
-	if i+1 >= len(line) || i == at || isDigit(line[at]) || line[i] != '(' {
+	if i+1 >= len(line) || i == at || isDigit(line[at]) {
 		return false
+	}
+	if line[i] == '[' { // os.environ["DB_PASSWORD"]
+		v, after, ok := quoted(line[:min(len(line), i+maxNameLen)], i+1)
+		return ok && v.start < v.end && after < len(line) && line[after] == ']'
+	}
+	if line[i] != '(' {
+		return false
+	}
+	for _, terraform := range []string{"var.", "local.", "data.", "module."} {
+		if strings.HasPrefix(line[i+1:], terraform) {
+			return true
+		}
 	}
 	return strings.IndexByte(`"')&`, line[i+1]) >= 0 || strings.IndexByte(line[at:i], '.') > 0 || sqlTypes.has(line[at:i])
 }
@@ -839,7 +859,7 @@ func startsLine(line string, i int) bool {
 	for i > 0 && (line[i-1] == ' ' || line[i-1] == '\t' || line[i-1] == '-') {
 		i--
 	}
-	return i == 0
+	return i == 0 || i == 1 && line[0] == '+' // of a diff
 }
 
 // restOfValue extends an unquoted YAML value that ends at end to the rest of
@@ -854,6 +874,37 @@ func restOfValue(line string, end int) int {
 		return end
 	}
 	return end + len(rest)
+}
+
+// isKeyName reports whether v, which is in lower case, can be the name of a key,
+// as after secretKey: in an ExternalSecret.
+func isKeyName(v string) bool {
+	c, _ := classify(v)
+	return c != classNone || v == "username" || strings.ContainsAny(v, "-_")
+}
+
+// wholeWord returns the end of the word that goes on at end if it is the last one
+// on the line, such as the rest of blue&x=river in YAML, and end otherwise.
+func wholeWord(line string, end int) int {
+	rest := strings.TrimRight(line[end:], " \t\r")
+	if i := strings.Index(rest, " #"); i >= 0 {
+		rest = strings.TrimRight(rest[:i], " \t")
+	}
+	rest = strings.TrimRight(rest, ",;:)]}>\"'`")
+	if len(rest) > maxHarmlessLen || strings.ContainsAny(rest, " \t\\\x1b") {
+		return end
+	}
+	return end + len(rest)
+}
+
+// isQuotedArgument reports whether the quote before start opens the argument of
+// an option, as in docker run -e "PASSWORD=…".
+func isQuotedArgument(line string, start int) bool {
+	if start < 4 || line[start-1] != '"' && line[start-1] != '\'' || line[start-2] != ' ' {
+		return false
+	}
+	before := line[max(0, start-maxNameLen) : start-2]
+	return isOption(before[strings.LastIndexByte(before, ' ')+1:])
 }
 
 // restOfLine returns up to maxHarmlessLen of line[i:] without spaces at the end.

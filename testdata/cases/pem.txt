@@ -204,3 +204,24 @@ Done
 
 Done
 --- end
+--- input
+{"level":"info","msg":"-----BEGIN RSA PRIVATE KEY-----"}
+{"level":"info","msg":"«{{base64 64}}»"}
+{"level":"info","msg":"«{{base64 20}}»"}
+{"level":"info","msg":"«-----END RSA PRIVATE KEY-----»"}
+{"level":"info","msg":"ready"}
+--- end
+--- input
+{"log":"-----BEGIN PRIVATE KEY-----\n","stream":"stdout","time":"2026-01-02T03:04:05Z"}
+{"log":"«{{base64 64}}»\n","stream":"stdout","time":"2026-01-02T03:04:05Z"}
+{"log":"«-----END PRIVATE KEY-----»\n","stream":"stdout","time":"2026-01-02T03:04:05Z"}
+--- end
+--- input
+level=info msg="-----BEGIN PRIVATE KEY-----"
+level=info msg="«{{base64 64}}»"
+level=info msg="«-----END PRIVATE KEY-----»"
+--- end
+--- input
+{"pattern":"-----BEGIN PRIVATE KEY-----","name":"keys"}
+{"pattern":"AKIA","name":"aws"}
+--- end

@@ -67,6 +67,9 @@ type walkCtx struct {
 	header string
 	// hide is what to hide in a string, when the list it is in says so.
 	hide []Finding
+	// inList says that the value is an element of a list, all of which is one
+	// argument or variable.
+	inList bool
 	// command is the prefix of a known command that an args list belongs to.
 	command []string
 	// weak is the class of a name that only may hold a secret, or classNone.
@@ -255,6 +258,9 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 				w.record(f.Rule)
 			}
 			f.Start, f.End = max(f.Start-n, 0), f.End-n
+			if ctx.inList && f.Start > 0 && strings.IndexAny(s, "= ") == f.Start-1 && strings.IndexAny(s[f.End:], "=\n") < 0 {
+				f.End = len(s) // --password=blue river
+			}
 			fs = append(fs, f)
 		}
 	}
@@ -583,6 +589,7 @@ func (ctx walkCtx) element(elem any) walkCtx {
 		inSecretList: ctx.inSecretList,
 		pluralStrong: ctx.pluralStrong && !isContainer(elem),
 		strong:       ctx.strong,
+		inList:       true,
 	}
 	if !isContainer(elem) {
 		e.weak, e.env = ctx.weak, ctx.env
