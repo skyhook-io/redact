@@ -8,6 +8,22 @@ cd compare && go run ./cmd/compare
 
 Without more flags this leaves out detect-secrets and the cases of flare-redact, which need a checkout of those projects. [compare/README.md](../compare/README.md) says how to add them.
 
+## At a glance
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/accuracy-dark.svg">
+  <img src="img/accuracy-light.svg" alt="Secrets hidden, real log lines changed and harmless test cases changed, for eight tools. redact hides 91 percent and changes no log line. PII-Shield hides 89 percent and changes 34 percent of the log lines. The others hide 59 percent or less. redact changes 19 percent of the harmless test cases, PII-Shield 70 percent, goredact 2.3 percent. The tables below have all numbers.">
+</picture>
+
+The first column counts secrets in the _other_ projects' tests: each tool is left out for its own, and ours are left out for all. What a bar lacks to the full width are the secrets that stay readable, the false negatives. The other two columns are false positives. Each tool has one setting here, the one that hides most.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/speed-dark.svg">
+  <img src="img/speed-light.svg" alt="Megabytes of logs per second on one core: redact 982, goredact 340, mask-go 92, PII-Shield 20, portcullis 9.2, betterleaks 3.7, detect-secrets 0.4, flare-redact 0.2.">
+</picture>
+
+Measured on pieces of 64 KB, with the default settings of goredact and flare-redact.
+
 ## Secrets hidden
 
 | Cases from | Secrets | redact | PII-Shield | betterleaks | flare-redact¹ | portcullis | goredact² | mask-go | detect-secrets |

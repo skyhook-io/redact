@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 296" width="860" height="296" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif"><title>Logs per second, by tool</title>
+<text x="0.0" y="64.0" fill="#efefef" font-size="14" font-weight="700">redact</text>
+<text x="0.0" y="94.0" fill="#efefef" font-size="14" font-weight="400">goredact</text>
+<text x="0.0" y="124.0" fill="#efefef" font-size="14" font-weight="400">mask-go</text>
+<text x="0.0" y="154.0" fill="#efefef" font-size="14" font-weight="400">PII-Shield</text>
+<text x="0.0" y="184.0" fill="#efefef" font-size="14" font-weight="400">portcullis</text>
+<text x="0.0" y="214.0" fill="#efefef" font-size="14" font-weight="400">betterleaks</text>
+<text x="0.0" y="244.0" fill="#efefef" font-size="14" font-weight="400">detect-secrets</text>
+<text x="0.0" y="274.0" fill="#efefef" font-size="14" font-weight="400">flare-redact</text>
+<text x="116.0" y="14.0" fill="#efefef" font-size="14" font-weight="600">Logs per second on one core</text>
+<text x="116.0" y="33.0" fill="#9198a1" font-size="13" font-weight="400">more is better</text>
+<path d="M116.0 52h678.0q4 0 4 4v6q0 4 -4 4h-678.0z" fill="#338ced"/>
+<text x="806.0" y="64.0" fill="#efefef" font-size="14" font-weight="700">982 MB</text>
+<path d="M116.0 82h232.1q4 0 4 4v6q0 4 -4 4h-232.1z" fill="#69717b"/>
+<text x="360.1" y="94.0" fill="#efefef" font-size="14" font-weight="400">340 MB</text>
+<path d="M116.0 112h59.9q4 0 4 4v6q0 4 -4 4h-59.9z" fill="#69717b"/>
+<text x="187.9" y="124.0" fill="#efefef" font-size="14" font-weight="400">92 MB</text>
+<path d="M116.0 142h9.9q4 0 4 4v6q0 4 -4 4h-9.9z" fill="#69717b"/>
+<text x="137.9" y="154.0" fill="#efefef" font-size="14" font-weight="400">20 MB</text>
+<path d="M116.0 172h3.2q3.1947046843177187 0 3.1947046843177187 3.1947046843177187v7.610590631364563q0 3.1947046843177187 -3.1947046843177187 3.1947046843177187h-3.2z" fill="#69717b"/>
+<text x="130.4" y="184.0" fill="#efefef" font-size="14" font-weight="400">9.2 MB</text>
+<path d="M116.0 202h1.3q1.284826883910387 0 1.284826883910387 1.284826883910387v11.430346232179225q0 1.284826883910387 -1.284826883910387 1.284826883910387h-1.3z" fill="#69717b"/>
+<text x="126.6" y="214.0" fill="#efefef" font-size="14" font-weight="400">3.7 MB</text>
+<path d="M116.0 232h0.8q0.75 0 0.75 0.75v12.5q0 0.75 -0.75 0.75h-0.8z" fill="#69717b"/>
+<text x="125.5" y="244.0" fill="#efefef" font-size="14" font-weight="400">0.4 MB</text>
+<path d="M116.0 262h0.8q0.75 0 0.75 0.75v12.5q0 0.75 -0.75 0.75h-0.8z" fill="#69717b"/>
+<text x="125.5" y="274.0" fill="#efefef" font-size="14" font-weight="400">0.2 MB</text>
+</svg>

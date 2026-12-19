@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 296" width="860" height="296" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif"><title>Secrets hidden and harmless text changed, by tool</title>
+<text x="0.0" y="64.0" fill="#191919" font-size="14" font-weight="700">redact</text>
+<text x="0.0" y="94.0" fill="#191919" font-size="14" font-weight="400">PII-Shield</text>
+<text x="0.0" y="124.0" fill="#191919" font-size="14" font-weight="400">flare-redact</text>
+<text x="0.0" y="154.0" fill="#191919" font-size="14" font-weight="400">portcullis</text>
+<text x="0.0" y="184.0" fill="#191919" font-size="14" font-weight="400">detect-secrets</text>
+<text x="0.0" y="214.0" fill="#191919" font-size="14" font-weight="400">betterleaks</text>
+<text x="0.0" y="244.0" fill="#191919" font-size="14" font-weight="400">mask-go</text>
+<text x="0.0" y="274.0" fill="#191919" font-size="14" font-weight="400">goredact</text>
+<text x="116.0" y="14.0" fill="#191919" font-size="14" font-weight="600">Secrets hidden</text>
+<text x="116.0" y="33.0" fill="#59636e" font-size="13" font-weight="400">more is better</text>
+<rect x="116.0" y="52" width="163.3" height="14" fill="#eef0f2"/><path d="M116.0 52h144.6q4 0 4 4v6q0 4 -4 4h-144.6z" fill="#257de0"/>
+<text x="287.3" y="64.0" fill="#191919" font-size="14" font-weight="700">91%</text>
+<rect x="116.0" y="82" width="163.3" height="14" fill="#eef0f2"/><path d="M116.0 82h141.4q4 0 4 4v6q0 4 -4 4h-141.4z" fill="#9aa2ab"/>
+<text x="287.3" y="94.0" fill="#191919" font-size="14" font-weight="400">89%</text>
+<rect x="116.0" y="112" width="163.3" height="14" fill="#eef0f2"/><path d="M116.0 112h92.4q4 0 4 4v6q0 4 -4 4h-92.4z" fill="#9aa2ab"/>
+<text x="287.3" y="124.0" fill="#191919" font-size="14" font-weight="400">59%</text>
+<rect x="116.0" y="142" width="163.3" height="14" fill="#eef0f2"/><path d="M116.0 142h46.6q4 0 4 4v6q0 4 -4 4h-46.6z" fill="#9aa2ab"/>
+<text x="287.3" y="154.0" fill="#191919" font-size="14" font-weight="400">31%</text>
+<rect x="116.0" y="172" width="163.3" height="14" fill="#eef0f2"/><path d="M116.0 172h41.7q4 0 4 4v6q0 4 -4 4h-41.7z" fill="#9aa2ab"/>
+<text x="287.3" y="184.0" fill="#191919" font-size="14" font-weight="400">28%</text>
+<rect x="116.0" y="202" width="163.3" height="14" fill="#eef0f2"/><path d="M116.0 202h40.1q4 0 4 4v6q0 4 -4 4h-40.1z" fill="#9aa2ab"/>
+<text x="287.3" y="214.0" fill="#191919" font-size="14" font-weight="400">27%</text>
+<rect x="116.0" y="232" width="163.3" height="14" fill="#eef0f2"/><path d="M116.0 232h33.6q4 0 4 4v6q0 4 -4 4h-33.6z" fill="#9aa2ab"/>
+<text x="287.3" y="244.0" fill="#191919" font-size="14" font-weight="400">23%</text>
+<rect x="116.0" y="262" width="163.3" height="14" fill="#eef0f2"/><path d="M116.0 262h23.8q4 0 4 4v6q0 4 -4 4h-23.8z" fill="#9aa2ab"/>
+<text x="287.3" y="274.0" fill="#191919" font-size="14" font-weight="400">17%</text>
+<text x="375.3" y="14.0" fill="#191919" font-size="14" font-weight="600">Real log lines changed</text>
+<text x="375.3" y="33.0" fill="#59636e" font-size="13" font-weight="400">false positives, less is better</text>
+<rect x="375.3" y="52" width="163.3" height="14" fill="#eef0f2"/>
+<text x="546.7" y="64.0" fill="#191919" font-size="14" font-weight="700">0</text>
+<rect x="375.3" y="82" width="163.3" height="14" fill="#eef0f2"/><path d="M375.3 82h51.4q4 0 4 4v6q0 4 -4 4h-51.4z" fill="#9aa2ab"/>
+<text x="546.7" y="94.0" fill="#191919" font-size="14" font-weight="400">34%</text>
+<rect x="375.3" y="112" width="163.3" height="14" fill="#eef0f2"/><path d="M375.3 112h0.8q0.75 0 0.75 0.75v12.5q0 0.75 -0.75 0.75h-0.8z" fill="#9aa2ab"/>
+<text x="546.7" y="124.0" fill="#191919" font-size="14" font-weight="400">&lt;0.1%</text>
+<rect x="375.3" y="142" width="163.3" height="14" fill="#eef0f2"/><path d="M375.3 142h1.7q1.7362273423311136 0 1.7362273423311136 1.7362273423311136v10.527545315337772q0 1.7362273423311136 -1.7362273423311136 1.7362273423311136h-1.7z" fill="#9aa2ab"/>
+<text x="546.7" y="154.0" fill="#191919" font-size="14" font-weight="400">2.1%</text>
+<rect x="375.3" y="172" width="163.3" height="14" fill="#eef0f2"/><path d="M375.3 172h0.8q0.75 0 0.75 0.75v12.5q0 0.75 -0.75 0.75h-0.8z" fill="#9aa2ab"/>
+<text x="546.7" y="184.0" fill="#191919" font-size="14" font-weight="400">&lt;0.1%</text>
+<rect x="375.3" y="202" width="163.3" height="14" fill="#eef0f2"/>
+<text x="546.7" y="214.0" fill="#191919" font-size="14" font-weight="400">0</text>
+<rect x="375.3" y="232" width="163.3" height="14" fill="#eef0f2"/>
+<text x="546.7" y="244.0" fill="#191919" font-size="14" font-weight="400">0</text>
+<rect x="375.3" y="262" width="163.3" height="14" fill="#eef0f2"/><path d="M375.3 262h0.8q0.75 0 0.75 0.75v12.5q0 0.75 -0.75 0.75h-0.8z" fill="#9aa2ab"/>
+<text x="546.7" y="274.0" fill="#191919" font-size="14" font-weight="400">0.2%</text>
+<text x="634.7" y="14.0" fill="#191919" font-size="14" font-weight="600">Harmless test cases changed</text>
+<text x="634.7" y="33.0" fill="#59636e" font-size="13" font-weight="400">false positives, less is better</text>
+<rect x="634.7" y="52" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 52h27.1q4 0 4 4v6q0 4 -4 4h-27.1z" fill="#257de0"/>
+<text x="806.0" y="64.0" fill="#191919" font-size="14" font-weight="700">19%</text>
+<rect x="634.7" y="82" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 82h109.7q4 0 4 4v6q0 4 -4 4h-109.7z" fill="#9aa2ab"/>
+<text x="806.0" y="94.0" fill="#191919" font-size="14" font-weight="400">70%</text>
+<rect x="634.7" y="112" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 112h27.0q4 0 4 4v6q0 4 -4 4h-27.0z" fill="#9aa2ab"/>
+<text x="806.0" y="124.0" fill="#191919" font-size="14" font-weight="400">19%</text>
+<rect x="634.7" y="142" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 142h7.3q4 0 4 4v6q0 4 -4 4h-7.3z" fill="#9aa2ab"/>
+<text x="806.0" y="154.0" fill="#191919" font-size="14" font-weight="400">6.9%</text>
+<rect x="634.7" y="172" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 172h15.0q4 0 4 4v6q0 4 -4 4h-15.0z" fill="#9aa2ab"/>
+<text x="806.0" y="184.0" fill="#191919" font-size="14" font-weight="400">12%</text>
+<rect x="634.7" y="202" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 202h2.8q2.8496261423428413 0 2.8496261423428413 2.8496261423428413v8.300747715314317q0 2.8496261423428413 -2.8496261423428413 2.8496261423428413h-2.8z" fill="#9aa2ab"/>
+<text x="806.0" y="214.0" fill="#191919" font-size="14" font-weight="400">3.5%</text>
+<rect x="634.7" y="232" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 232h2.8q2.8043939813532726 0 2.8043939813532726 2.8043939813532726v8.391212037293455q0 2.8043939813532726 -2.8043939813532726 2.8043939813532726h-2.8z" fill="#9aa2ab"/>
+<text x="806.0" y="244.0" fill="#191919" font-size="14" font-weight="400">3.4%</text>
+<rect x="634.7" y="262" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 262h1.9q1.87713468106711 0 1.87713468106711 1.87713468106711v10.24573063786578q0 1.87713468106711 -1.87713468106711 1.87713468106711h-1.9z" fill="#9aa2ab"/>
+<text x="806.0" y="274.0" fill="#191919" font-size="14" font-weight="400">2.3%</text>
+</svg>
