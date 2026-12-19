@@ -204,6 +204,9 @@ func gradeText(input string, secrets []Span, output string, trackChanged bool) (
 	inUnmarked := func(sec string) bool {
 		return slices.ContainsFunc(unmarked, func(u string) bool { return strings.Contains(u, sec) })
 	}
+	// extra says that the output has more than the replaced input: the secret may
+	// have moved there.
+	extra := uStart[0] > 0 || uEnd[k] < len(output)
 	grades := make([]SecretGrade, k)
 	for i := 0; i < k; {
 		// Group touching secrets (empty unmarked text between them) into one
@@ -225,7 +228,7 @@ func gradeText(input string, secrets []Span, output string, trackChanged bool) (
 		for m := i; m <= j; m++ {
 			sec := input[spans[m].Start:spans[m].End]
 			status := classifySecret(sec, rep)
-			gone := kept[i] < len(unmarked[i]) || kept[j+1] < len(unmarked[j+1])
+			gone := extra || kept[i] < len(unmarked[i]) || kept[j+1] < len(unmarked[j+1])
 			if gone && status != StatusShown && len(sec) >= minFound && strings.Contains(output, sec) && !inUnmarked(sec) {
 				// The text around it is gone, but the secret may not be.
 				status = StatusShown

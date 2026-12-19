@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -26,6 +27,9 @@ func TestClassify(t *testing.T) {
 		for _, n := range strings.Fields(names) {
 			if got, _ := classify(n); got != want {
 				t.Errorf("classify(%q) = %d, want %d", n, got, want)
+			}
+			if want.maybe() && !slices.ContainsFunc(nameAnchors, func(a string) bool { return strings.Contains(strings.ToLower(n), a) }) {
+				t.Errorf("%q holds none of nameAnchors, so it is never looked at", n)
 			}
 		}
 	}

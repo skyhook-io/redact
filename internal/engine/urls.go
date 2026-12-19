@@ -92,23 +92,22 @@ done:
 		return out, max(resume, authStart)
 	}
 	host := line[lastAt+1 : authEnd]
-	if len(host) == 0 || !isValidHostStart(host[0]) || isImageDigest(host) {
+	if host == "" && (authEnd == n || line[authEnd] != '/') || host != "" && !isValidHostStart(host) || isImageDigest(host) {
 		return out, max(resume, authStart)
 	}
 	if firstColon+1 == lastAt {
 		return out, max(resume, authStart)
 	}
-	passStart, passEnd := inDefault(line, firstColon+1, lastAt)
-	pass := line[passStart:passEnd]
-	if pass == Marker || (len(pass) <= maxHarmlessLen && harmless(pass)) {
+	pass, isHarmless := literal(line, span{firstColon + 1, lastAt})
+	if isHarmless {
 		return out, max(resume, authStart)
 	}
-	out = append(out, Finding{Start: passStart, End: passEnd})
+	out = append(out, Finding{Start: pass.start, End: pass.end})
 	return out, max(resume, authStart)
 }
 
-func isValidHostStart(c byte) bool {
-	return isAlnum(c) || c == '[' || c == '$' || c == '{'
+func isValidHostStart(host string) bool {
+	return isAlnum(host[0]) || strings.IndexByte("[${", host[0]) >= 0 || hasPrefixFold(host, "%2f") // a socket
 }
 
 func isImageDigest(host string) bool {

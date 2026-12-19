@@ -63,6 +63,10 @@ func matchForeignName(line string, from, at int, out []Finding) ([]Finding, int)
 	if val >= len(line) || f == formNone || f == formSpace {
 		return out, n.end
 	}
-	n.unsure = f == formColon // "wachtwoord: verlopen" is a message
+	if f == formColon { // "wachtwoord: verlopen" is a message
+		outer, _ := n.outer()
+		v := restOfLine(line, val)
+		n.unsure = !startsLine(line, outer) || strings.Contains(v, " ") || !strings.ContainsAny(v, "0123456789")
+	}
 	return hideValue(line, val, f, n, out, n.end)
 }

@@ -102,7 +102,8 @@ func cookies(line string, i int, set, list bool, out []Finding) ([]Finding, int)
 				}
 				after = v.end
 			}
-			if i = after; !cookieAttributes.has(name) && isCookieSecret(name, line[v.start:v.end]) {
+			i = after
+			if v, isHarmless := literal(line, v); !isHarmless && !cookieAttributes.has(name) && isCookieSecret(name, line[v.start:v.end]) {
 				out = append(out, Finding{Start: v.start, End: v.end})
 			}
 		} else if !set && !list {
@@ -127,7 +128,7 @@ func cookies(line string, i int, set, list bool, out []Finding) ([]Finding, int)
 }
 
 func isCookieSecret(name, v string) bool {
-	if len(v) < 6 || len(v) <= maxHarmlessLen && harmless(v) {
+	if len(v) < 6 {
 		return false
 	}
 	if c, _ := classify(name); c.likely() || hasSuffixFold(name, "session") || hasSuffixFold(name, "sessionid") || hasSuffixFold(name, "sessid") {
@@ -222,6 +223,9 @@ func argumentEnd(line string, i int) int {
 			if i += k; i == len(line) || line[i] == 'n' || line[i] == 'r' {
 				return i - 1 // a line break, also when escaped
 			}
+			if k%2 == 1 && line[i] == ' ' && i+1 < len(line) && isWord(line[i+1]) {
+				i++
+			}
 			continue
 		}
 		if !isSpace(line[i]) {
@@ -256,6 +260,7 @@ func hideUser(line string, i, end int, numeric bool, out []Finding) []Finding {
 	if v.start >= v.end {
 		v = user
 	}
+	literal = literal || v.start > 0 && line[v.start-1] == '\''
 	v.start, v.end = inDefault(line, v.start, max(v.start, v.end))
 	s := line[v.start:v.end]
 	if strings.ContainsAny(s, `"'`) {
@@ -310,7 +315,8 @@ func matchBundler(line string, from, at int, out []Finding) ([]Finding, int) {
 	if !ok {
 		v = span{i, scanUnquoted(line, i)}
 	}
-	if v.end <= v.start || v.end-v.start <= maxHarmlessLen && harmless(line[v.start:v.end]) || isPlaceholder(line, v.start) {
+	v, isHarmless := literal(line, span{v.start, max(v.start, v.end)})
+	if isHarmless || isPlaceholder(line, v.start) {
 		return out, n.end
 	}
 	return append(out, Finding{Start: v.start, End: v.end}), v.end
@@ -330,11 +336,11 @@ func matchMySQLDSN(line string, from, at int, out []Finding) ([]Finding, int) {
 	if colon < 1 {
 		return out, at + 1
 	}
-	start += colon + 1
-	if v := line[start:at]; v == "" || v == Marker || harmless(v) {
+	v, isHarmless := literal(line, span{start + colon + 1, at})
+	if isHarmless {
 		return out, at + 1
 	}
-	return append(out, Finding{Start: start, End: at}), at + 1
+	return append(out, Finding{Start: v.start, End: v.end}), at + 1
 }
 
 // webhooks are addresses at which anyone who has them can post.
@@ -604,7 +610,7 @@ func matchPuTTY(line string, from, at int, out []Finding) ([]Finding, int) {
 	if i == start || line[start] == '0' {
 		return out, i
 	}
-	if strings.Trim(line[i:], " \t\r") == "" {
+	if isBlank(line[i:]) {
 		return append(out, Finding{Start: at, End: at, opens: opensPuTTY}), len(line)
 	}
 	first, last := -1, -1

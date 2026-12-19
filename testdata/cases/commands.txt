@@ -61,3 +61,10 @@ openssl enc -d -aes256 -pass pass:«{{alnum 8}}» -in a
 openssl rsa -passin env:KEY_PASS -in k.pem
 openssl rsa -passin pass:$KEY_PASS -in k.pem
 openssl rsa -passin pass: -in k.pem
+
+# command-password
+docker login -p "${DB:-«MarbleHorse55»}" -u test example.com
+mysql -p"${DB:-«MarbleHorse55»}"
+docker exec -it db mysql -uroot -p«MarbleHorse55»
+docker run --rm redis redis-cli -a «MarbleHorse55» ping
+docker run mysql

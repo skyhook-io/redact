@@ -49,6 +49,10 @@ func (b *block) keyLine(line string) (f Finding, skip bool) {
 		b.afterHeader = false
 		return hide(lead, lead)
 	}
+	if lead == len(content) {
+		b.seenShort = b.seenLine // a word after it is no longer part of the key
+		return Finding{}, false
+	}
 	if i := armorHeader(content, b.pgp); i >= 0 {
 		b.afterHeader = true
 		return hide(i, len(content))
@@ -115,7 +119,7 @@ func matchPEM(line string, from, at int, out []Finding) ([]Finding, int) {
 	hdrEnd := at + hdrLen
 	rest := line[hdrEnd:]
 	if strings.HasPrefix(rest, `\n`) {
-		rest = strings.Trim(rest[2:], "\"' +\\\r") // "-----BEGIN …\n" + in source code
+		rest = strings.TrimLeft(rest[2:], "\"' +\\\t") // "-----BEGIN …\n" + in source code
 	}
 	if isHorizSpaceOrCR(rest) {
 		return append(out, Finding{Start: at, End: hdrEnd, opens: opensKey}), hdrEnd

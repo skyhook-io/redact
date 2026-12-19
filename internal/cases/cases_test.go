@@ -29,7 +29,7 @@ func TestParseText(t *testing.T) {
 	if c := got[3]; c.Input != "in\r" || c.Want != "out" {
 		t.Errorf("%+v", c)
 	}
-	for _, bad := range []string{"no heading", "# h\na «b", "# h\na » b", "# h\n{{nope 3}}", "# h\n--- input\nx"} {
+	for _, bad := range []string{"no heading", "# h\na «b", "# h\na » b", "# h\n{{nope 3}}", "# h\n--- input\nx", "# h\n--- input\n«a» b\n--- want\n[REDACTED]\n--- end"} {
 		if _, err := ParseText(bad); err == nil {
 			t.Errorf("no error for %q", bad)
 		}

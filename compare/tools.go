@@ -250,7 +250,7 @@ func OutsideModuleCount(dir, pkg string) int {
 	if pkg == "" {
 		return -1
 	}
-	ownCmd := exec.Command("go", "list", "-f", "{{.Module.Path}}", pkg)
+	ownCmd := exec.Command("go", "list", "-mod=readonly", "-f", "{{.Module.Path}}", pkg)
 	ownCmd.Dir = dir
 	ownOut, err := ownCmd.Output()
 	if err != nil {
@@ -258,7 +258,7 @@ func OutsideModuleCount(dir, pkg string) int {
 	}
 	own := strings.TrimSpace(string(ownOut))
 
-	depsCmd := exec.Command("go", "list", "-deps", "-f", "{{if .Module}}{{.Module.Path}}{{end}}", pkg)
+	depsCmd := exec.Command("go", "list", "-mod=readonly", "-deps", "-f", "{{if .Module}}{{.Module.Path}}{{end}}", pkg)
 	depsCmd.Dir = dir
 	depsOut, err := depsCmd.Output()
 	if err != nil {

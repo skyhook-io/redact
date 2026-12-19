@@ -155,10 +155,8 @@ func parseCredentials(line string, pos int, out []Finding) ([]Finding, int) {
 	if !hide {
 		hide = isOpaque(line[pos:end])
 	}
-	start, stop := inDefault(line, pos, end)
-	v := line[start:stop]
-	if hide && v != "" && v != Marker && (len(v) > maxHarmlessLen || !harmless(v)) {
-		out = append(out, Finding{Start: start, End: stop})
+	if v, isHarmless := literal(line, span{pos, end}); hide && !isHarmless && !isMessage(line, v) {
+		out = append(out, Finding{Start: v.start, End: v.end})
 	}
 	return out, end
 }
@@ -182,6 +180,14 @@ func isAuthScheme(s string) bool {
 		}
 	}
 	return s != ""
+}
+
+// isMessage reports whether the credential v is a word of a message, as in
+// Authorization: Bearer token expired.
+func isMessage(line string, v span) bool {
+	s := line[v.start:v.end]
+	return (messageWords.has(s) || eqFold(s, "token") || eqFold(s, "credentials") || eqFold(s, "header")) &&
+		v.end+1 < len(line) && line[v.end] == ' ' && isLower(line[v.end+1])
 }
 
 func isCommonAuthScheme(s string) bool {

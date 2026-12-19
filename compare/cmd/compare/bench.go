@@ -341,6 +341,10 @@ func runWorstCaseChild(toolName, caseName string) error {
 	if err != nil {
 		return err
 	}
+	// Some tools compile their rules when a text first needs them.
+	if _, err := callTextSafe(tool, wc.Text[:min(len(wc.Text), 1024)]); err != nil {
+		return err
+	}
 	runtime.GC()
 
 	if _, err := proto.WriteString("READY\n"); err != nil {

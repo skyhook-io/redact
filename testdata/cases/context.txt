@@ -298,3 +298,13 @@ curl https://api.example.com \
 
 # cookie
 Cookie: cookie_consent=v2_accepted; timezone=America/New_York; sid=«abcdef123456»
+
+# cookie
+Cookie: session=${OTHER:-«MarbleHorse55»}
+Cookie: session=${OTHER}
+
+# curl-credentials
+curl -u user:'«$MarbleHorse55»' https://example.test
+curl -u alice:«Marble\ Horse55» https://example.test
+curl -u «my-secret-token-12345»: https://api.example.com
+curl --user "«my-secret-token-12345»:" https://api.example.com

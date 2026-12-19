@@ -94,6 +94,7 @@ type ObjectStats struct {
 	HarmlessChanged int    `json:"harmlessChanged"`
 	Keys            int    `json:"keys"`
 	KeysLost        int    `json:"keysLost"`
+	ShapeErrors     int    `json:"shapeErrors"` // added keys, added or lost elements, other types
 	Errors          int    `json:"errors"`
 }
 
@@ -171,15 +172,15 @@ func renderMarkdown(rep Report) string {
 		}
 		if len(s.ObjectRows) > 0 {
 			fmt.Fprintf(&b, "### Objects (%s)\n\n", s.Name)
-			b.WriteString("| Tool | Input | Secrets | Hidden | Partly | Shown | Lost | Not graded | Harmless values | Changed | Keys lost | Errors |\n")
-			b.WriteString("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
+			b.WriteString("| Tool | Input | Secrets | Hidden | Partly | Shown | Lost | Not graded | Harmless values | Changed | Keys lost | Other changes | Errors |\n")
+			b.WriteString("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
 			for _, row := range s.ObjectRows {
 				input := "JSON as text"
 				if row.Offered {
 					input = "object"
 				}
-				fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d |\n",
-					row.Tool, input, row.Secrets, row.Hidden, row.Partly, row.Shown, row.Lost, row.NotGraded, row.Harmless, row.HarmlessChanged, row.KeysLost, row.Errors)
+				fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d |\n",
+					row.Tool, input, row.Secrets, row.Hidden, row.Partly, row.Shown, row.Lost, row.NotGraded, row.Harmless, row.HarmlessChanged, row.KeysLost, row.ShapeErrors, row.Errors)
 			}
 			b.WriteString("\n")
 		}

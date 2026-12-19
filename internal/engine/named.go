@@ -59,8 +59,20 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		return hideValue(line, after, formPair, n, out, next)
 	}
 	f, val := n.separator(line)
-	if f == formNone || val >= len(line) {
-		if outer, _ := n.outer(); c == classStrong && (f == formColon || f == formField) && startsLine(line, outer) {
+	if c == classPass && f == formAssign && val == end+1 && start > 0 && line[start-1] == ';' && val < len(line) && strings.IndexByte("/$", line[val]) < 0 {
+		c, n.class = classStrong, classStrong // Server=db;Uid=app;Pwd=…
+	}
+	if f == formNone || val >= len(line) || (f == formColon || f == formField) && isComment(line, val) {
+		outer, _ := n.outer()
+		if i := outer; f == formField { // {"password":
+			for i > 0 && isSpace(line[i-1]) {
+				i--
+			}
+			if i > 0 && (line[i-1] == '{' || line[i-1] == ',') {
+				outer = 0
+			}
+		}
+		if c == classStrong && (f == formColon || f == formField) && startsLine(line, outer) {
 			return append(out, Finding{Start: end, End: end, opens: opensValue}), next
 		}
 		return out, next
@@ -84,7 +96,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if outer, _ := n.outer(); c == classStrong && (f == formColon || f == formField) && startsLine(line, outer) && isBlockScalar(line[skipYAMLProperty(line, val):]) {
 		return append(out, Finding{Start: end, End: end, opens: opensText}), next
 	}
-	if n.quote == 0 && start > 0 && line[start-1] == '$' && f == formColon {
+	if before := strings.TrimRight(line[max(from, n.start-2):n.start], `"'`); f == formColon && (n.quote == 0 && strings.HasSuffix(before, "$") || isUserFlag(line[:n.start])) {
 		return out, next // curl -u "$TOKEN:"
 	}
 	if start > 1 && line[start-2:start] == "${" && line[end] == ':' {
@@ -96,7 +108,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if f == formColon && line[start:end] == "PASS" || f == formAssign && isProtoField(line, start, val) {
 		return out, next // PASS: TestLogin, string password = 3;
 	}
-	if f == formFlag && n.quote == 0 && isUsage(line, end, val) {
+	if f == formFlag && n.quote == 0 && isUsage(line, start, end, val) {
 		return out, next
 	}
 	if f == formColon && isURLUser(line, start) {
@@ -104,10 +116,10 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	}
 	if !n.holdsSecret(line, f) {
 		// "API key: …": the words before it complete the name.
-		if n.quote == 0 && (f != formSpace || isAlpha(line[n.start])) && n.joined(line, from) {
+		if n.quote == 0 && f != formFlag && (f != formSpace || isAlpha(line[n.start])) && n.joined(line, from) {
 			n.unsure = true
 			n.weak = f == formSpace
-		} else if f == formAssign || f == formField || f == formColon {
+		} else if f != formSpace {
 			n.unsure = true
 			n.weak = true
 			n.env = n.start < n.end-4 && isAllUpperName(line[n.start:n.end])
@@ -127,16 +139,23 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 	if n.unsure { // it may be read again for the next name
 		line = line[:min(len(line), at+2*maxHarmlessLen)]
 	}
+	plural := n.plural
 	glued := line[at-1] == ':' || line[at-1] == '='
 	bare := glued || f == formAssign // whether strings can be without quotes
+	if n.class == classStrong {
+		n.plural = false // in a list, a number is a value and not a count
+	}
 	if f == formColon && !glued {
 		outer, _ := n.outer()
-		bare = n.plural && startsLine(line, outer)
+		bare = plural && startsLine(line, outer)
 	}
 	for i := at + 1; ; {
 		i = skipHSpace(line, i)
 		v, after, ok := quoted(line, i)
-		if !ok {
+		if !ok && strings.HasPrefix(line[i:], Marker) {
+			v = span{i, i}
+			after = i + len(Marker)
+		} else if !ok {
 			for after = i; bare && after < len(line) && line[after] != ',' && line[after] != ']' && !isSpace(line[after]); {
 				after++
 			}
@@ -146,9 +165,6 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 			}
 		}
 		s := line[v.start:v.end]
-		if strings.HasPrefix(s, Marker[:len(Marker)-1]) {
-			return out, next
-		}
 		if s != "" && !n.keeps(s, f) {
 			out = append(out, Finding{Start: v.start, End: v.end})
 		}
@@ -170,13 +186,13 @@ func isProtoField(line string, start, val int) bool {
 	for i < len(line) && i-val < 6 && isDigit(line[i]) {
 		i++
 	}
-	return i > val && i < len(line) && (line[i] == ';' || strings.HasPrefix(line[i:], " [")) &&
+	return i > val && i < len(line) && (line[i] == ';' || strings.HasPrefix(line[i:], " [")) && line[val-1] == ' ' &&
 		start > 1 && line[start-1] == ' ' && isWord(line[start-2])
 }
 
 // isUsage reports whether a flag that ends at end is in a help text, where a
 // placeholder or a description follows: --token TOKEN, --token     API token.
-func isUsage(line string, end, val int) bool {
+func isUsage(line string, start, end, val int) bool {
 	i := val
 	for i < len(line) && (isUpper(line[i]) || line[i] == '_') {
 		i++
@@ -188,7 +204,17 @@ func isUsage(line string, end, val int) bool {
 	for i < len(line) && i-val < maxPrefix && !isSpace(line[i]) {
 		i++
 	}
-	return val > end+1 && i+1 < len(line) && line[i] == ' ' && isWord(line[i+1])
+	return val > end+1 && i+1 < len(line) && line[i] == ' ' && isWord(line[i+1]) && startsOption(line[:start])
+}
+
+// startsOption reports whether a flag after before is the first thing on its
+// line, but for a short form of it: -t, --token.
+func startsOption(before string) bool {
+	if len(before) > maxHarmlessLen {
+		return false
+	}
+	i := skipHSpace(before, 0)
+	return i == len(before) || len(before)-i == len("-t, ") && before[i] == '-' && before[i+2] == ','
 }
 
 // isURLUser reports whether the name at start is in the user part of a URL.
@@ -413,7 +439,7 @@ func valueField(line string, i int) (int, bool) {
 // hideValue appends the value at line[at:], if it is one to hide, and returns
 // the first position after it, or next if nothing was hidden.
 func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]Finding, int) {
-	if limit := at + maxHarmlessLen/2; n.unsure && limit < len(line) {
+	if limit := at + maxHarmlessLen/2; (n.unsure || n.weak) && limit < len(line) {
 		// Decide on the start of a long value. Reading to its end for each of
 		// the names in it would take forever.
 		if fs, _ := hideValue(line[:limit], at, f, n, out, next); len(fs) == len(out) {
@@ -442,12 +468,17 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		if n.opensQuoted(line, f, end, after, k) && line[start:end] == "" {
 			return append(out, Finding{Start: start, End: end, opens: opensQuoted}), after
 		}
-		start, end = inDefault(line, start, end)
+		if end < after { // the quote ends on this line
+			start, end = inDefault(line, start, end)
+		}
 		v := line[start:end]
+		if tail := wordTail(line, after); tail-after >= 4 && k == 0 && isTemplate(v) && !n.weak && (f == formAssign || f == formFlag) {
+			return append(out, Finding{Start: after, End: tail}), tail // "$USER"hunter2
+		}
 		if v == "" || v == Marker {
 			return out, after
 		}
-		if f == formFlag && v[0] == '-' || n.keeps(v, f) {
+		if f == formFlag && v[0] == '-' || n.keeps(v, f) && !(isTemplate(v) && n.opensQuoted(line, f, end, after, k)) {
 			return out, next
 		}
 		if n.opensQuoted(line, f, end, after, k) {
@@ -536,7 +567,7 @@ func hideTail(line string, i int, out []Finding) ([]Finding, int) {
 // wordTail returns the end of what follows the quote at or before i without a
 // space, which to a shell is the same word, or i if that is something else.
 func wordTail(line string, i int) int {
-	if i+1 < len(line) && strings.IndexByte("!@#%^*~+", line[i]) >= 0 && isWord(line[i+1]) {
+	if i+1 < len(line) && strings.IndexByte("!@#%^*~+-", line[i]) >= 0 && isWord(line[i+1]) {
 		i++
 	} else if i == len(line) || !isWord(line[i]) {
 		v, after, ok := quoted(line, i)
@@ -753,6 +784,17 @@ func restOfValue(line string, end int) int {
 // restOfLine returns up to maxHarmlessLen of line[i:] without spaces at the end.
 func restOfLine(line string, i int) string {
 	return strings.TrimRight(line[i:min(len(line), i+maxHarmlessLen)], " \t\r")
+}
+
+// isUserFlag reports whether before ends with curl's -u, which takes user:password.
+func isUserFlag(before string) bool {
+	before = strings.TrimRight(before[max(0, len(before)-8):], `"' `)
+	return strings.HasSuffix(before, " -u") || strings.HasSuffix(before, "--user")
+}
+
+// isComment reports whether a YAML comment starts at i.
+func isComment(line string, i int) bool {
+	return i > 0 && i < len(line) && line[i] == '#' && isSpace(line[i-1]) && (i+1 == len(line) || isSpace(line[i+1]))
 }
 
 func isLongFlag(name string) bool {

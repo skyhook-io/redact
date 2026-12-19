@@ -11,6 +11,7 @@ import (
 // detector is tried at every position.
 func slowScan(ds []detector, text string, start, limit int, b *block, out []Finding) (int, []Finding) {
 	resume := make([]int, len(ds))
+	opened := false
 	for at := start; at < limit; at++ {
 		for i, d := range ds {
 			if at < resume[i] || !slices.ContainsFunc(d.anchors, func(a string) bool {
@@ -19,7 +20,7 @@ func slowScan(ds []detector, text string, start, limit int, b *block, out []Find
 				continue
 			}
 			bol := start + strings.LastIndexByte(text[start:at], '\n') + 1
-			eol := strings.TrimSuffix(text[:min(lineEnd(text, at), limit)], "\n")
+			eol := strings.TrimSuffix(strings.TrimSuffix(text[:min(lineEnd(text, at), limit)], "\n"), "\r")
 			fs, r := d.match(eol[bol:], max(resume[i]-bol, 0), at-bol, nil)
 			resume[i] = bol + r
 			for _, f := range fs {
@@ -32,9 +33,10 @@ func slowScan(ds []detector, text string, start, limit int, b *block, out []Find
 				continue
 			}
 			f := fs[len(fs)-1]
-			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start) {
+			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start) || opened && b.kind != opensPair && b.kind != opensManifest {
 				continue
 			}
+			opened = true
 			b.start(eol[bol:], f.opens, f.Start)
 			limit = lineEnd(text, at)
 			if f.opens == opensManifest {

@@ -95,6 +95,8 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 		}
 		v := unquote(line, i, end)
 		switch arg := line[v.start:v.end]; {
+		case isKnownCommand(arg) && line[end:min(end+1, len(line))] == " ":
+			return out, i // docker run redis redis-cli -a …
 		case !inSub:
 			inSub = arg == c.sub
 		case c.flag == "" && !strings.HasPrefix(arg, "-"):
@@ -120,26 +122,35 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 // commandArguments returns what to hide in the arguments of a command given as a
 // list, such as ["mysql", "-psecret"], by position in the list.
 func commandArguments(args []string) map[int][]Finding {
-	if len(args) < 2 {
+	first := 0
+	for i, arg := range args {
+		if isKnownCommand(arg) {
+			first = i // docker run redis redis-cli -a …
+		}
+	}
+	if len(args)-first < 2 {
 		return nil
 	}
-	first := args[0][strings.LastIndexByte(args[0], '/')+1:]
-	if first == "curl" {
-		return curlArguments(args)
+	if commandName(args[first]) == "curl" {
+		return curlArguments(args, first+1)
 	}
-	j := slices.IndexFunc(commands, func(c command) bool { return c.name == first })
+	j := slices.IndexFunc(commands, func(c command) bool { return c.name == commandName(args[first]) })
 	if j < 0 {
 		return nil
 	}
 	c := commands[j]
 	inSub := c.sub == ""
 	hide := func(i, start int) map[int][]Finding {
-		if i >= len(args) || harmless(args[i][start:]) {
+		if i >= len(args) {
 			return nil
 		}
-		return map[int][]Finding{i: {{Start: start, End: len(args[i])}}}
+		v, isHarmless := literal(args[i], span{start, len(args[i])})
+		if isHarmless {
+			return nil
+		}
+		return map[int][]Finding{i: {{Start: v.start, End: v.end}}}
 	}
-	for i := 1; i < len(args); i++ {
+	for i := first + 1; i < len(args); i++ {
 		switch arg := args[i]; {
 		case !inSub:
 			inSub = arg == c.sub
@@ -160,10 +171,18 @@ func commandArguments(args []string) map[int][]Finding {
 	return nil
 }
 
-// curlArguments is commandArguments for curl.
-func curlArguments(args []string) map[int][]Finding {
+// commandName returns the name of the program that arg starts.
+func commandName(arg string) string { return arg[strings.LastIndexByte(arg, '/')+1:] }
+
+func isKnownCommand(arg string) bool {
+	name := commandName(arg)
+	return name == "curl" || slices.ContainsFunc(commands, func(c command) bool { return c.name == name })
+}
+
+// curlArguments is commandArguments for curl, whose arguments start at i.
+func curlArguments(args []string, i int) map[int][]Finding {
 	found := map[int][]Finding{}
-	for i := 1; i < len(args); i++ {
+	for ; i < len(args); i++ {
 		option, value := curlOption(args[i])
 		if option == 0 {
 			continue
@@ -179,8 +198,8 @@ func curlArguments(args []string) map[int][]Finding {
 		case 'b':
 			fs, _ = cookies(arg, value, false, false, nil)
 		case 't':
-			if !harmless(arg[value:]) {
-				fs = []Finding{{Start: value, End: len(arg)}}
+			if v, isHarmless := literal(arg, span{value, len(arg)}); !isHarmless {
+				fs = []Finding{{Start: v.start, End: v.end}}
 			}
 		default:
 			fs = hideUser(arg, value, len(arg), false, nil)
@@ -243,10 +262,11 @@ func hideArgument(line string, i int, out []Finding) ([]Finding, int) {
 		end = scanUnquoted(line, i)
 		after = end
 	}
-	if end <= i || len(line[i:end]) <= maxHarmlessLen && harmless(line[i:end]) {
+	v, isHarmless := literal(line, span{i, max(i, end)})
+	if isHarmless {
 		return out, max(after, i)
 	}
-	return hideTail(line, max(after, end), append(out, Finding{Start: i, End: end}))
+	return hideTail(line, max(after, end), append(out, Finding{Start: v.start, End: v.end}))
 }
 
 // matchSQLPassword reads IDENTIFIED BY 'x' and IDENTIFIED WITH plugin BY 'x'.

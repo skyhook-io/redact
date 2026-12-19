@@ -66,3 +66,7 @@ The bearer https://example.com/auth/docs1 explains it.
 Authorization: SSWS «hunter2-prod»
 Authorization: OAuth «hunter2-prod»
 Authorization: OAuth realm="photos"
+
+# authorization-header
+Authorization: Basic authentication failed
+Authorization: Bearer token expired

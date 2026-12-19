@@ -124,7 +124,9 @@ func main() {
 	setReports := runCorporaParallel(sets, tools, *missesFlag)
 
 	if *missesFlag != "" {
-		printMisses(setReports, *missesFlag)
+		if !printMisses(setReports, *missesFlag) {
+			fatalf("no set could be tried")
+		}
 		return
 	}
 
@@ -378,6 +380,7 @@ func runCorporaParallel(sets []corpus.Set, tools []compare.Tool, missesTool stri
 						osStat.Lost += res.Lost
 						osStat.HarmlessChanged += res.HarmlessChanged
 						osStat.KeysLost += res.KeysLost
+						osStat.ShapeErrors += res.ExtraKeys + res.ExtraElements + res.ElementsLost + res.KindMismatch
 					}
 					if missesTool == tool.Name && res.Failed() {
 						outBytes, _ := json.Marshal(got)
@@ -528,9 +531,16 @@ func summarizeTextFailure(r grade.TextResult) string {
 	return strings.Join(parts, ",")
 }
 
-func printMisses(reports []SetReport, toolName string) {
+// printMisses reports whether any case was tried.
+func printMisses(reports []SetReport, toolName string) bool {
 	total := 0
+	tried := false
 	for _, sr := range reports {
+		if sr.Skipped {
+			fmt.Printf("Skipped %s: %s\n", sr.Name, sr.SkipReason)
+			continue
+		}
+		tried = true
 		misses := sr.Misses[toolName]
 		for _, m := range misses {
 			total++
@@ -539,6 +549,7 @@ func printMisses(reports []SetReport, toolName string) {
 		}
 	}
 	fmt.Printf("Total misses for %s: %d\n", toolName, total)
+	return tried
 }
 
 // runPrivateLogs scans every regular file under dir line by line with each tool

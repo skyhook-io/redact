@@ -18,7 +18,8 @@
 //	...
 //	--- end
 //
-// The want part is optional when the input has marks. The last line break of
+// The want part is optional when the input has marks, and may then differ from
+// them only in quotes. The last line break of
 // each part is not in the text; end it with an empty line to have one.
 //
 // No token-shaped text is stored: {{...}} placeholders are replaced by values
@@ -134,6 +135,8 @@ func ParseText(file string) ([]Text, error) {
 			c.Want = Replace(c.Input, c.Secrets)
 		} else if c.Want, err = Expand(*want, c.ID); err != nil {
 			return fmt.Errorf("line %d: %w", n, err)
+		} else if noQuotes := strings.NewReplacer(`"`, "", `\`, ""); len(c.Secrets) > 0 && noQuotes.Replace(c.Want) != noQuotes.Replace(Replace(c.Input, c.Secrets)) {
+			return fmt.Errorf("line %d: the marks say something else than the want part: use one of them", n)
 		}
 		out = append(out, c)
 		return nil

@@ -130,6 +130,9 @@ func matchGitHubAppToken(line string, from, at int, out []Finding) ([]Finding, i
 	}
 	end, ok := jwtEnd(line, j)
 	if !ok {
+		for j < len(line) && isBase64URL(line[j]) { // as in matchJWT
+			j++
+		}
 		return out, j
 	}
 	return append(out, Finding{Start: at, End: end}), end

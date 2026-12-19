@@ -57,3 +57,39 @@ func TestStreamGoesOn(t *testing.T) {
 		}
 	}
 }
+
+// A list can be longer than what Stream holds back. Wherever that runs out, the
+// Secret in it stays whole.
+func TestStreamLongList(t *testing.T) {
+	const secret = "- apiVersion: v1\n  data:\n    foo: c2VjcmV0LXZhbHVl\n  kind: Secret\n  metadata:\n    name: s\n"
+	head := "apiVersion: v1\nitems:\n- apiVersion: v1\n  data:\n    log: |\n"
+	for before := 0; before <= len(secret)+20; before += 5 {
+		rest := maxManifest - len(head) - before
+		text := head + strings.Repeat("      "+strings.Repeat("x", 1000)+"\n", rest/1007) + "      " + strings.Repeat("x", rest%1007) + "\n  kind: ConfigMap\n" + secret + "kind: List\n"
+		var s Stream
+		var b strings.Builder
+		for line := range strings.Lines(text) {
+			b.WriteString(s.Text(s.Next(line)))
+		}
+		b.WriteString(s.Text(s.Rest()))
+		if got := b.String(); strings.Contains(got, "c2Vj") || got != Text(text) {
+			t.Errorf("%d bytes before the limit: the Secret is shown, or the result is not that of Text", before)
+		}
+	}
+}
+
+// What a name holds must not get in the way of the value.
+func TestObjectSecretInName(t *testing.T) {
+	name := "BUNDLE_AKIA" + strings.Repeat("Q7", 8) + "__COM"
+	for value, want := range map[string]string{"": "", "user:hunter2": Marker} {
+		got, err := Object(map[string]any{name: value})
+		if err != nil || len(got.(map[string]any)) != 1 {
+			t.Fatal(got, err)
+		}
+		for _, v := range got.(map[string]any) {
+			if v != want {
+				t.Errorf("%q: got %q, want %q", value, v, want)
+			}
+		}
+	}
+}

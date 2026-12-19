@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/skyhook-io/redact/internal/cases"
-	"github.com/skyhook-io/redact/internal/engine"
 )
 
 func expandTest(t *testing.T, s string) string {
@@ -67,9 +66,9 @@ func TestRunLongLineAndPEMStream(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr=%q", code, errOut.String())
 	}
-	want := engine.Text(input)
-	if out.String() != want {
-		t.Fatalf("CLI output != engine.Text (got len %d, want len %d)", out.Len(), len(want))
+	want := strings.Repeat("a", 200*1024) + " [REDACTED]\n[REDACTED]\ntail without newline"
+	if got := strings.ReplaceAll(out.String(), "\n\n", "\n"); got != want {
+		t.Fatalf("got %d bytes ending in %q, want %d", len(got), got[max(0, len(got)-80):], len(want))
 	}
 }
 

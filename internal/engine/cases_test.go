@@ -201,7 +201,7 @@ func TestHostile(t *testing.T) {
 	units := []string{
 		`pass`, `password='`, `password="a\"b `, `\"password\":\"a `, `password='a" `, `password=a;`, `password=a,b `,
 		`password=${`, `password=a.b(`, `${password:-`, `password=[`, `key=[`, `key=["`, `password:[abc] `, `password:[ `, `BUNDLE_A__B=ENC[`, "/key=" + base64.StdEncoding.EncodeToString([]byte("aaaa:"+strings.Repeat("a", 91))), `"kind": Secret `, `"kind":"Secret","data":{"a":"b"},`, `{"kind":"Secret","data":{`, `password='",`, `cookie: a;`, `curl -s`, `${a:-`, `password="a"b`, `"password":["a",`, `"password":{"value":`, `"name":"password","value":`, `--password `, `Authorization: Digest a=1,`, `authorization:[`, `://`, `://a:b`, `http://a:b`, `http://a:b@`,
-		`-----BEGIN PRIVATE KEY----- aaaaa bbbbb `, `-----BEGIN PRIVATE KEY-----\n`, `\`, `'`, `"`,
+		`-----BEGIN PRIVATE KEY----- aaaaa bbbbb `, `-----BEGIN PRIVATE KEY-----\n`, `name:key,value:`, `ghs_eyJ-`, `\`, `'`, `"`,
 	}
 	// Each input is head, then body over and over.
 	seen := map[hostileUnit]bool{}
@@ -224,6 +224,8 @@ func TestHostile(t *testing.T) {
 		for _, run := range hostileRuns {
 			add(s, run)
 			add(strings.Repeat(run, size), s)
+			add(strings.Repeat(s, size/len(s)+1), run)
+			add(strings.Repeat(s+"1 ", size/len(s)+1), run)
 		}
 	}
 	for _, u := range units {
@@ -259,12 +261,14 @@ func TestHostile(t *testing.T) {
 				n := size/len(in.body) + 1
 				small := in.head + strings.Repeat(in.body, n)
 				large := strings.Repeat(in.head, min(len(in.head)/size*factor, factor)) + in.head + strings.Repeat(in.body, n*factor)
-				var ratio float64
 				// Another program can slow down one measurement, but not all of them.
+				ratio := float64(limit)
+				s, l := min(measure(small), measure(small), measure(small)), measure(large)
 				for range 8 {
-					if ratio = float64(min(measure(large), measure(large))) / float64(min(measure(small), measure(small))); ratio < limit {
+					if ratio = float64(l) / float64(s); ratio < limit {
 						break
 					}
+					s, l = min(s, measure(small)), min(l, measure(large))
 				}
 				if ratio >= limit {
 					t.Errorf("%d times as much of %.60q and %q takes %.0f times as long", factor, in.head, in.body, ratio)

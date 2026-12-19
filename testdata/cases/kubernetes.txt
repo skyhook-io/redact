@@ -210,7 +210,7 @@ kind: Secret
 stringData:
   text: "a long value that
     goes on here"
-  other: «{{alnum 8}}»
+  other: {{alnum 8}}
 --- want
 apiVersion: v1
 kind: Secret
@@ -549,4 +549,18 @@ stringData:
   "three": |
     «line»
   "four": "«x»"
+--- end
+
+# kubernetes-secret
+--- input
+kind: Secret
+stringData:
+  password: ${OTHER:-«MarbleHorse55»}
+  ref: ${OTHER}
+--- end
+
+--- input
+kind: Secret
+stringData: { admin: "«MarbleHorse55»",
+  editor: "«PonyHeel91»", guest: "«Leaf8291»" }
 --- end

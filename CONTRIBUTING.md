@@ -37,7 +37,7 @@ You don't need to say what a placeholder looks like: `acme_xxxxxxxx`, `acme_****
 
 ## Adding a name
 
-Names such as `clientSecret` or `DB_PASSWORD` are read by `internal/engine/names.go`, one vocabulary for text, JSON, environment variables and Kubernetes objects. Add the word to the right list there, and a name to `TestClassify`. Think of the names it must not match: `nextPageToken`, `secretName`, `publicKey`.
+Names such as `clientSecret` or `DB_PASSWORD` are read by `internal/engine/names.go`, one vocabulary for text, JSON, environment variables and Kubernetes objects. Add the word to the right list there, and a name to `TestClassify`. A name that holds none of the words in `nameAnchors` is never looked at; `TestClassify` says so, and then the word goes there too. Think of the names it must not match: `nextPageToken`, `secretName`, `publicKey`.
 
 ## Where the rest is
 

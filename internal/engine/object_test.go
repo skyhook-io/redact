@@ -134,6 +134,11 @@ func TestObjectAllSupportedTypesAndNoSharing(t *testing.T) {
 	if got["password"] != Marker {
 		t.Errorf("hidden number = %#v, want %q", got["password"], Marker)
 	}
+	for k, v := range in {
+		if k != "password" && (v == nil || v == true || isNumber(v)) && got[k] != v {
+			t.Errorf("%s = %#v, want %#v", k, got[k], v)
+		}
+	}
 	if _, ok := got["strMap"].(map[string]string); !ok {
 		t.Errorf("strMap type = %T, want map[string]string", got["strMap"])
 	}
@@ -642,7 +647,7 @@ func TestObjectCommandArgsFlags(t *testing.T) {
 				"args":    []any{"registry"},
 			},
 			want: map[string]any{
-				"command": []any{"app", "--password", 42},
+				"command": []any{"app", "--password", Marker},
 				"args":    []any{"registry"},
 			},
 		},

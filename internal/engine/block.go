@@ -142,7 +142,7 @@ func (b *block) line(line string) (f Finding, skip bool) {
 			b.kind = opensNothing
 		}
 		at, ok := valueField(content, skipHSpace(content, 0))
-		if at == len(content) && at > 0 && !b.name.weak {
+		if at > 0 && (at == len(content) || isComment(content, at)) && !b.name.weak {
 			b.start(content, opensValue, at)
 			return f, false
 		}
@@ -208,7 +208,11 @@ func (b *block) value(content string) (f Finding) {
 		v = span{start, after}
 	}
 	s := content[v.start:v.end]
-	if rest := strings.Trim(content[after:], " \t,"); rest != "" && rest[0] != '#' ||
+	closing := " \t,"
+	if ok {
+		closing = " \t,]}" // of JSON
+	}
+	if rest := strings.Trim(content[after:], closing); rest != "" && rest[0] != '#' ||
 		!ok && (strings.IndexByte("-[{<(&*!|>", s[0]) >= 0 || s[len(s)-1] == ':') {
 		return f
 	}

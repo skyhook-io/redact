@@ -165,6 +165,14 @@ func (w *walker) walk(v any, ctx walkCtx) (any, bool, *walkError) {
 	}
 }
 
+func isNumber(v any) bool {
+	switch v.(type) {
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, uintptr, float32, float64, json.Number:
+		return true
+	}
+	return false
+}
+
 func (w *walker) walkNumber(v any, ctx walkCtx) (any, bool, *walkError) {
 	if ctx.secretData {
 		w.record("kubernetes-secret")
@@ -201,7 +209,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 	}
 	if len(ctx.hide) > 0 {
 		w.record("command-password")
-		return render(s, ctx.hide), true
+		return render(s, append(Find(s), ctx.hide...)), true
 	}
 	if ctx.weak.maybe() && (ctx.weak.fits(s) || ctx.env && isRandom(s, false)) {
 		w.record("named-value")
@@ -228,14 +236,18 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 			w.findings = w.findings[:nFindings]
 		}
 	}
-	line := ctx.header + s
-	if w.collect {
-		for _, f := range Find(line) {
+	var fs []Finding
+	for _, f := range Find(ctx.header + s) {
+		if n := len(ctx.header); f.End > n {
 			w.record(f.Rule)
+			f.Start, f.End = max(f.Start-n, 0), f.End-n
+			fs = append(fs, f)
 		}
+	}
+	if w.collect || len(fs) == 0 {
 		return s, false
 	}
-	out := Text(line)[len(ctx.header):]
+	out := render(s, fs)
 	return out, out != s
 }
 
@@ -356,7 +368,7 @@ func headerLine(name string) string {
 	case eqFold(name, "set-cookie"):
 		return "Set-Cookie: "
 	case strings.HasPrefix(name, "BUNDLE_") && strings.Contains(name, "__"): // user:password for a host
-		return name + "="
+		return "BUNDLE_A__B="
 	}
 	return ""
 }
@@ -429,8 +441,8 @@ func (w *walker) walkSlice(s []any, ctx walkCtx) ([]any, bool, *walkError) {
 			elemCtx.hide = arguments[len(ctx.command)+i]
 		}
 		str, ok := elem.(string)
-		if hideNextFlag && ok && !strings.HasPrefix(str, "-") {
-			elemCtx.directHide = true
+		if hideNextFlag && (ok && !strings.HasPrefix(str, "-") || isNumber(elem)) {
+			elemCtx.directHide, elemCtx.directNoNum = true, false
 			if elemCtx.directRule == "" {
 				elemCtx.directRule = "named-value"
 			}
@@ -560,24 +572,12 @@ func (ctx walkCtx) element(elem any) walkCtx {
 	}
 	if !isMap(elem) || ctx.strong {
 		e.directHide, e.directNoNum, e.directRule = ctx.directHide, ctx.directNoNum, ctx.directRule
-		if !isMap(elem) && ctx.strong {
-			// A number in a list under a strong secret name is a value, not a count.
-			e.directNoNum = false
+		if ctx.strong {
+			e.directNoNum = false // in a list, a number is a value and not a count
 		}
 		e.header = ctx.header
 	}
 	return e
-}
-
-func isKnownCommand(arg string) bool {
-	if arg == "" || arg[0] == '-' {
-		return false
-	}
-	first := arg[strings.LastIndexByte(arg, '/')+1:]
-	if first == "curl" {
-		return true
-	}
-	return slices.ContainsFunc(commands, func(c command) bool { return c.name == first })
 }
 
 func knownCommandList(v any) []string {

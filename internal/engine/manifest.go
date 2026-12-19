@@ -222,6 +222,7 @@ func quotedWith(line string, i, k int) (v span, after int, ok bool) {
 }
 
 func hideDatum(line string, v span, inQuotes bool, offset int, out []Finding) []Finding {
+	v.start, v.end = inDefault(line, v.start, v.end)
 	s := line[v.start:v.end]
 	if s == "" || s == Marker || len(s) <= maxHarmlessLen && isTemplate(s) || !inQuotes && (s == "~" || eqFold(s, "null")) {
 		return out
@@ -236,13 +237,13 @@ const maxManifest = 2 << 20
 // holdsFields reports whether a field called apiVersion below key, a field of
 // the object, can be anything but the start of another object.
 func holdsFields(key string) bool {
-	return key == "data" || key == "stringData" || key == "metadata" || key == "items"
+	return key == "data" || key == "stringData" || key == "metadata"
 }
 
 // isSecretField reports whether a Secret or SecretList can have a field called
 // key, or a line that is only a bracket.
 func isSecretField(key string) bool {
-	return holdsFields(key) || key == "apiVersion" || key == "kind" || key == "type" || key == "immutable" || key == "]" || key == "}"
+	return holdsFields(key) || key == "items" || key == "apiVersion" || key == "kind" || key == "type" || key == "immutable" || key == "]" || key == "}"
 }
 
 // manifest reads the lines of a Kubernetes Secret or SecretList one by one.
@@ -256,6 +257,8 @@ type manifest struct {
 	// column of it.
 	inData bool
 	field  int
+	// flow says that the data is between braces.
+	flow bool
 	// key is the column of the last key under data, or -1. Lines further to the
 	// right belong to its value. shown says that the value's marker is written.
 	key   int
@@ -296,7 +299,7 @@ func (m *manifest) next(line string, offset int, out []Finding) (_ []Finding, in
 		m.inItems = m.list && name == "items"
 	}
 	if (name == "data" || name == "stringData") && (m.inItems || !m.list && col == m.indent) {
-		m.inData, m.field, m.key = true, field, -1
+		m.inData, m.field, m.flow, m.key = true, field, false, -1
 		out, data = m.dataField(content, offset, out)
 		return out, true, data
 	}
@@ -315,7 +318,7 @@ func (m *manifest) dataField(content string, offset int, out []Finding) ([]Findi
 		return out, false
 	}
 	out, i := hideMembers(content, start, 0, offset, out)
-	if i == len(content) || content[i] == '#' {
+	if m.flow = true; i == len(content) || content[i] == '#' {
 		return out, true // the rest is on the next lines
 	}
 	m.inData = false
@@ -341,8 +344,8 @@ func (m *manifest) datum(line, content string, col, offset int, out []Finding) [
 	}
 	m.key, m.shown = col, true
 	n := len(out)
-	if content[col] == '"' {
-		// JSON can have several on a line.
+	if content[col] == '"' || m.flow {
+		// There can be several on a line.
 		var i int
 		if out, i = hideMembers(content, col, 0, offset, out); i == len(content) || content[i] == '#' || content[i] == '}' {
 			m.inData = i == len(content) || content[i] != '}'

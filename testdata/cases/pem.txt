@@ -188,3 +188,19 @@ after
 [REDACTED]
 after
 --- end
+
+# private-key
+--- input
+-----BEGIN PRIVATE KEY-----
+
+{{base64 64}}
+
+{{base64 64}}
+-----END PRIVATE KEY-----
+Done
+--- want
+[REDACTED]
+
+
+Done
+--- end

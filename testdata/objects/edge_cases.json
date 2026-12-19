@@ -344,5 +344,100 @@
         "value": "[REDACTED]"
       }
     }
+  },
+  {
+    "name": "secret_in_the_name_of_a_pair",
+    "input": {
+      "name": "BUNDLE_GEMS__EXAMPLE password=MarbleHorse55",
+      "value": "ok"
+    },
+    "want": {
+      "name": "BUNDLE_GEMS__EXAMPLE password=[REDACTED]",
+      "value": "ok"
+    }
+  },
+  {
+    "name": "default_in_an_argument",
+    "input": {
+      "command": [
+        "mysql",
+        "-p${DB:-MarbleHorse55}"
+      ]
+    },
+    "want": {
+      "command": [
+        "mysql",
+        "-p${DB:-[REDACTED]}"
+      ]
+    }
+  },
+  {
+    "name": "command_in_a_command",
+    "input": {
+      "command": [
+        "docker",
+        "run",
+        "redis",
+        "redis-cli",
+        "-a",
+        "MarbleHorse55"
+      ]
+    },
+    "want": {
+      "command": [
+        "docker",
+        "run",
+        "redis",
+        "redis-cli",
+        "-a",
+        "[REDACTED]"
+      ]
+    }
+  },
+  {
+    "name": "numbers_after_secret_names",
+    "input": {
+      "passwords": [
+        {
+          "name": "alice",
+          "value": 123456
+        }
+      ],
+      "args": [
+        "--password",
+        123456,
+        "--max-tokens",
+        5
+      ],
+      "n": {
+        "passwords": 3
+      }
+    },
+    "want": {
+      "passwords": [
+        {
+          "name": "alice",
+          "value": "[REDACTED]"
+        }
+      ],
+      "args": [
+        "--password",
+        "[REDACTED]",
+        "--max-tokens",
+        5
+      ],
+      "n": {
+        "passwords": 3
+      }
+    }
+  },
+  {
+    "name": "two_defaults",
+    "input": {
+      "password": "${A:-secret1} and ${HOST}"
+    },
+    "want": {
+      "password": "[REDACTED]"
+    }
   }
 ]

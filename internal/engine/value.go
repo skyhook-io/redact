@@ -64,7 +64,7 @@ var harmlessWords = wordSet{
 // password: reset email sent.
 var messageWords = wordSet{"reset", "authentication", "authenticating", "changed", "change", "changing", "updated", "update", "updating",
 	"minimum", "maximum", "mindestens", "validation", "verification", "checking", "check", "login", "policy", "length", "strength", "expires", "generated", "using",
-	"use", "enter", "new", "old", "same", "rotation", "rotating", "unable", "could", "there", "you", "your", "it", "no", "user"}
+	"field", "try", "use", "enter", "new", "old", "same", "rotation", "rotating", "unable", "could", "there", "you", "your", "it", "no", "user"}
 
 // shellDefault returns where the default in ${NAME:-default} is, the inner one
 // of ${A:-${B:-default}}. If there is none, start is 0.
@@ -82,7 +82,35 @@ func shellDefault(v string) (start, end int) {
 		}
 		start, end = k+1, j-1
 	}
+	if firstClosing(v[start:end]) < end-start {
+		return 0, 0 // ${A:-b} and ${C:-d}
+	}
 	return start, end
+}
+
+// firstClosing returns where the first closing brace without an opening one is
+// in v, or len(v).
+func firstClosing(v string) int {
+	depth := 0
+	for i := range len(v) {
+		if v[i] == '{' {
+			depth++
+		} else if v[i] == '}' {
+			if depth--; depth < 0 {
+				return i
+			}
+		}
+	}
+	return len(v)
+}
+
+// literal returns the part of v, the value of a name that holds a secret, that
+// is written out: all of it, or the default in ${NAME:-default}. It reports
+// whether that is plainly no secret. Long values never are.
+func literal(line string, v span) (_ span, isHarmless bool) {
+	v.start, v.end = inDefault(line, v.start, v.end)
+	s := line[v.start:v.end]
+	return v, s == "" || len(s) <= maxHarmlessLen && harmless(s)
 }
 
 // inDefault narrows line[start:end] to the default if it is ${NAME:-default}.
@@ -103,18 +131,7 @@ func isTemplate(v string) bool {
 	case '$':
 		// ${...}
 		if v[1] == '{' && v[n-1] == '}' && n >= 3 {
-			depth := 1
-			for i := 2; i < n; i++ {
-				if v[i] == '{' {
-					depth++
-				} else if v[i] == '}' {
-					depth--
-					if depth == 0 {
-						return i == n-1
-					}
-				}
-			}
-			return false
+			return firstClosing(v[2:]) == n-3
 		}
 		// $(...)
 		if v[1] == '(' && v[n-1] == ')' && n >= 3 {

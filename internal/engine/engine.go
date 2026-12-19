@@ -93,9 +93,14 @@ type Stream struct {
 	b block
 	// held are the first lines of a Kubernetes object whose kind is not known
 	// yet. indent is the column of its fields, and field the last one.
-	held   strings.Builder
+	held   []byte
 	indent int
 	field  string
+	// nested is where the last object in a list starts in held, or 0, and
+	// nestedIndent and nestedField are the other two for it.
+	nested       int
+	nestedIndent int
+	nestedField  string
 }
 
 // Next takes the next line, with its line break if it has one, and returns the
@@ -103,30 +108,45 @@ type Stream struct {
 // returns what is left at the end. Each result goes to Text or Find once.
 func (s *Stream) Next(line string) string {
 	key, col, blank := manifestField(line)
-	holding := s.held.Len() > 0
+	holding := len(s.held) > 0
 	if key == "apiVersion" && !(holding && col > s.indent && holdsFields(s.field)) {
 		before := s.Rest()
-		s.held.WriteString(line)
+		s.held = append(s.held, line...)
 		s.indent, s.field = col, key
 		return before
 	}
 	if !holding {
 		return line
 	}
-	s.held.WriteString(line)
+	if key == "apiVersion" && (s.nested == 0 || col <= s.nestedIndent) {
+		s.nested, s.nestedIndent, s.nestedField = len(s.held), col, key
+	} else if !blank && s.nested > 0 && col == s.nestedIndent {
+		s.nestedField = strings.Clone(key)
+	}
+	s.held = append(s.held, line...)
 	if !blank && col == s.indent {
 		s.field = strings.Clone(key)
 	}
-	if s.held.Len() <= maxManifest && (blank || col > s.indent || col == s.indent && key != "kind" && isSecretField(key)) {
+	if !blank && col <= s.indent && (col < s.indent || key == "kind" || !isSecretField(key)) {
+		return s.Rest()
+	}
+	if len(s.held) <= maxManifest {
 		return ""
 	}
-	return s.Rest()
+	// Too long to wait for the end of a list: go on with its last object.
+	before := string(s.held[:s.nested])
+	if s.nested == 0 || len(s.held)-s.nested > maxManifest/2 {
+		return s.Rest()
+	}
+	s.held = append(s.held[:0], s.held[s.nested:]...)
+	s.indent, s.field, s.nested = s.nestedIndent, s.nestedField, 0
+	return before
 }
 
 // Rest returns the lines still held back.
 func (s *Stream) Rest() string {
-	lines := s.held.String()
-	s.held.Reset()
+	lines := string(s.held)
+	s.held, s.nested = s.held[:0], 0
 	return lines
 }
 
@@ -181,6 +201,7 @@ func (x *index) scan(text string, start, limit int, b *block, out []Finding) (in
 // run is scan from the first anchor on, which is at i.
 func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (int, []Finding) {
 	var resume [maxDetectors]int
+	opened := false // a block, on this line
 	// The current line is text[bol:eol], found when its first anchor is.
 	bol, eol := start, -1
 	for ; i < limit; i = x.next(text, i+1, limit) {
@@ -201,9 +222,13 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 					eol = limit
 				}
 			}
+			line := text[bol:eol]
+			if n := len(line) - 1; line[n] == '\r' && bol+n > at {
+				line = line[:n]
+			}
 			n := len(out)
 			var r int
-			out, r = x.detectors[e.detector].match(text[bol:eol], max(resume[e.detector]-bol, 0), at-bol, out)
+			out, r = x.detectors[e.detector].match(line, max(resume[e.detector]-bol, 0), at-bol, out)
 			resume[e.detector] = bol + r
 			for j := n; j < len(out); j++ {
 				out[j].Rule = x.detectors[e.detector].id
@@ -217,10 +242,11 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 			if f.Start == f.End {
 				out = out[:len(out)-1]
 			}
-			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start-bol) {
-				continue
+			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start-bol) || opened && b.kind != opensPair && b.kind != opensManifest {
+				continue // password: | # key: password
 			}
-			b.start(text[bol:eol], f.opens, f.Start-bol)
+			opened = true
+			b.start(line, f.opens, f.Start-bol)
 			limit = lineEnd(text, at)
 			if f.opens == opensManifest {
 				out = b.manifest.above(text, bol, out)
