@@ -126,6 +126,9 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			return out, next
 		}
 	}
+	if f == formColon && isLogger(line, start, end, val) {
+		return out, next // INFO:app.tokens:Refreshing 3 tokens
+	}
 	if f == formColon && line[start:end] == "PASS" || f == formAssign && isProtoField(line, start, val) {
 		return out, next // PASS: TestLogin, string password = 3;
 	}
@@ -775,6 +778,12 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			}
 		}
 	}
+	if f == formColon && line[n.start:n.end] == "passwd" && startsLine(line, n.start) && isNameService(line, at) {
+		return out, next
+	}
+	if !isPasswordName(line[n.start:n.end]) && (f == formAssign && isVariable(line, at, end, n) || f == formColon && isKeyPage(v)) {
+		return out, next
+	}
 	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && (isKeyName(v) || strings.HasSuffix(line[:n.start], "- ")) {
 		return out, next
 	}
@@ -1089,6 +1098,69 @@ func isExpression(line string, at, end int, f form) bool {
 	c, _ := classify(line[at:end])
 	return c == classStrong
 }
+
+// isLogger reports whether line[start:end] is the dotted name of a logger, as
+// Python prints it by default, and a message and not a value is at val.
+func isLogger(line string, start, end, val int) bool {
+	level, ok := strings.CutSuffix(line[:min(start, len("CRITICAL:"))], ":")
+	if !ok || len(level)+1 != start || !logLevels.has(level) || strings.IndexByte(line[start:end], '.') < 0 || line[val-1] != ':' {
+		return false
+	}
+	i := val
+	for i < len(line) && isAlpha(line[i]) {
+		i++
+	}
+	return i > val && i+1 < len(line) && line[i] == ' ' && isWord(line[i+1])
+}
+
+var logLevels = wordSet{"debug", "info", "warning", "error", "critical"}
+
+// isVariable reports whether the unquoted value is a variable in source code or
+// in a template: api_key=api_key, token = this.token, token={token}. People
+// choose passwords like these, so this is not for the name of a password.
+func isVariable(line string, at, end int, n name) bool {
+	v := line[at:end]
+	if v[0] == '{' {
+		i := at + 1
+		for i < len(line) && i-at < maxHarmlessLen/4 && (isAlpha(line[i]) || line[i] == '_') {
+			i++
+		}
+		c, _ := classify(line[at+1 : i])
+		return c != classNone && i < len(line) && line[i] == '}'
+	}
+	if strings.HasPrefix(v, "this.") || strings.HasPrefix(v, "self.") {
+		return len(v) <= maxHarmlessLen/4
+	}
+	name := line[n.start:n.end]
+	return v == name[strings.LastIndexByte(name, '.')+1:]
+}
+
+// isKeyPage reports whether v is the address of a page about keys, as in
+// "API key: https://example.com/docs/api-keys", with nothing in it that could
+// be one.
+func isKeyPage(v string) bool {
+	rest, ok := strings.CutPrefix(v, "https://")
+	if !ok || len(v) > maxHarmlessLen || strings.Trim(rest, "abcdefghijklmnopqrstuvwxyz./-_") != "" {
+		return false
+	}
+	_, path, _ := strings.Cut(rest, "/")
+	return strings.Contains(path, "api-key") || strings.Contains(path, "tokens") || strings.HasPrefix(path, "docs/")
+}
+
+// isNameService reports whether line[at:], after passwd:, is of the file
+// /etc/nsswitch.conf, which lists where users are looked up.
+func isNameService(line string, at int) bool {
+	words := 0
+	for w := range strings.FieldsSeq(restOfLine(line, at)) {
+		if !nameServices.has(w) {
+			return false
+		}
+		words++
+	}
+	return words > 0
+}
+
+var nameServices = wordSet{"files", "compat", "systemd", "sss", "ldap", "nis", "db", "winbind", "altfiles", "cache"}
 
 // skipYAMLProperty skips the &anchor or !!type that can be before a value.
 func skipYAMLProperty(line string, at int) int {

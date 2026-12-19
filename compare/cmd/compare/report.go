@@ -81,8 +81,8 @@ type TextStats struct {
 	NamesLost     int     `json:"namesLost"`
 	HarmlessCases int     `json:"harmlessCases"`
 	Changed       int     `json:"changed"`
-	ChangedNamed  int     `json:"changedNamed"`
-	ChangedOther  int     `json:"changedOther"`
+	PlainCases    int     `json:"plainCases"`
+	ChangedPlain  int     `json:"changedPlain"`
 	UnmarkedBytes int     `json:"unmarkedBytes"`
 	UnmarkedKept  int     `json:"unmarkedKept"`
 	TextLostPct   float64 `json:"textLostPct"`
@@ -240,11 +240,11 @@ func renderMarkdown(rep Report) string {
 }
 
 func writeTextTable(b *strings.Builder, rows []TextStats) {
-	b.WriteString("| Tool | Secrets | Hidden | Partly | Shown | Not graded | Name beside it lost | Harmless cases | Changed | of these: value under a secret's name | of these: other | Text lost | Errors |\n")
+	b.WriteString("| Tool | Secrets | Hidden | Partly | Shown | Not graded | Name beside it lost | Harmless cases | Changed | Plain cases | Changed | Text lost | Errors |\n")
 	b.WriteString("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
 	for _, r := range rows {
 		fmt.Fprintf(b, "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d | %.2f%% | %d |\n",
-			r.Tool, r.Secrets, r.Hidden, r.Partly, r.Shown, r.NotGraded, r.NamesLost, r.HarmlessCases, r.Changed, r.ChangedNamed, r.ChangedOther, r.TextLostPct, r.Errors)
+			r.Tool, r.Secrets, r.Hidden, r.Partly, r.Shown, r.NotGraded, r.NamesLost, r.HarmlessCases, r.Changed, r.PlainCases, r.ChangedPlain, r.TextLostPct, r.Errors)
 	}
 	b.WriteString("\n")
 }

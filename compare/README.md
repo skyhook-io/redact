@@ -52,6 +52,13 @@ go run ./cmd/compare -sets goredact -misses redact
 
 # Measure false-alarm rate on private logs without printing content
 go run ./cmd/compare -logs /path/to/private/logs
+
+# The same on public logs, as in docs/comparison.md
+mkdir /path/to/loghub && cd /path/to/loghub
+for s in Android Apache BGL HDFS HPC Hadoop HealthApp Linux Mac OpenSSH OpenStack Proxifier Spark Thunderbird Windows Zookeeper; do
+  curl -fsSO https://raw.githubusercontent.com/logpai/loghub/dd61d0952749ee7963bde24220d1be5ede023033/$s/${s}_2k.log
+done
+cd - && go run ./cmd/compare -logs /path/to/loghub
 ```
 
 ### Tests
@@ -73,10 +80,10 @@ Set `FLARE_REDACT_DIR=/path/to/flare-redact` to also run the `flare-redact` conf
 - **Errors (`Not graded`):** Corpus secret and harmless counts are computed once so every tool shares the same totals. When a tool errors on a case, that case's secrets are counted in **Not graded** rather than dropped from the denominator.
 - **Name beside the secret:** When the unmarked text immediately before a secret ends with a key, header, or CLI flag name (`password=`, `"api_key":`, `Authorization: Bearer`, `--password`), the grader records whether that name survived in the aligned prefix.
 - **Surrounding text (`text lost`):** Share of all unmarked bytes across non-keep cases that did not survive in order. Tools that return empty output or mask the whole line get 100% text lost.
-- **Harmless cases (`keep` cases):** Inputs with no secrets are graded strictly as unchanged or changed, split into three columns:
-  - **Changed:** all changed harmless cases (the sum of the next two columns).
-  - **of these: value under a secret's name:** changed harmless cases that have a value under a secret-like name (such as `API_KEY=` with a character missing). Other projects use them to test that only valid keys are reported, and a redactor hides them either way. One plain expression decides which cases those are, the same for every tool.
-  - **of these: other:** all other changed harmless cases.
+- **Harmless cases (`keep` cases):** Inputs with no secrets are graded strictly as unchanged or changed. The report counts them twice:
+  - **Harmless cases / Changed:** all of them. Many look like a secret, such as a key with a character missing or `API_KEY=short`. Other projects use those to test that only valid keys are reported, and a redactor may well hide them.
+  - **Plain cases / Changed:** those with nothing in them like a credential, where a change is a mistake. [corpus/labels.txt](corpus/labels.txt) says which they are. Two AI models from different companies, GPT-6.3 and Gemini 4, labelled each distinct text in random order, without its project, its rule or any tool's output. They gave the same label to 3,299 of 3,474 texts, and where they differed the case is `unclear` and not plain. The file holds hashes and not the texts. After an update of a module, `TestLabels` lists the cases that need a label.
+  - A tool changes next to none of its own harmless cases, as the importers only take those that the source tool itself leaves alone. Leave a tool's own set out when you add up its numbers.
 - **Objects:** Graded by JSON path against the expected output. Values that differ between input and expected output must be hidden; all other values must remain equal, container kinds and list lengths must match, and no extra map keys are allowed. Missing secret elements or keys are counted as **Lost** (not hidden) and fail the case; a secret appearing in an extra element or key counts as **Shown**; harmless text removed from a partly-secret string is charged in **Text lost**. Tools without an object API get the object as indented JSON text, which is what their users would do.
 - **Speed and worst cases:** Corpora run in parallel across available cores; timing runs alone afterwards on a single goroutine on a seeded 2,000-line log sample (klog, logfmt, JSON, HTTP access logs, stack traces; 1 in 200 with a made-up secret), both line by line and in successive 64 KB pieces across the whole sample (cut at line ends, reported per 64 KB), followed by adversarial worst cases (64 KB of `pass`, of `eyJ…`, of `key=`, of passwords, and one 1 MB JSON line). Each worst case runs in a child process that measures inside itself (excluding process start and setup) and is killed at the 5 s limit so a timed-out tool does not disturb later measurements.
 
@@ -97,6 +104,7 @@ A tool that is not written in Go runs in a worker: a process that is started onc
 - **Same input, documented settings, no overall score.** Every tool sees the exact same inputs, versions come from `runtime/debug` build info, and settings are recorded in `tools.go` and printed in `RESULTS.md`. Results are never collapsed into a single ranking.
 - **Home-ground bias is real.** Our own `testdata/` cases favor our design choices (keeping secret names, Kubernetes objects, ordinary `password=` assignments). Each peer tool's imported cases favor that tool's rule catalog and conventions (for example, vendor-specific tokens, checksum rules, or multi-language keywords). Treat each table as evidence on that corpus, not an absolute score.
 - **Not a blind test.** We read what `redact` missed in the other tools' cases while we wrote it, and added the formats and names that made sense. The other tools had no such look at ours.
+- **Logs.** We fixed what `redact` got wrong on our own clusters' logs while we wrote it, so they are no fair test for the others. The public logs of [Loghub](https://github.com/logpai/loghub) are: we first ran `redact` on them when its rules were done, and changed none because of what it did there. When a rule is ever changed because of them, say so in docs/comparison.md or take other logs.
 - **Self-marked spans for `goredact` and `portcullis`.** Their upstream examples do not record exact secret spans, so the marked secrets come from running that tool itself (`goredact` in its deep profile, `portcullis.Find`) on its own examples. Each tool's score on its own set is therefore partly agreement with itself, and any example where the tool found nothing is left out rather than counted as a miss (0 examples left out for `goredact` `v0.5.0` and 0 for `portcullis` `v1.1.7`; the count is printed next to each set in `RESULTS.md`).
 - **Personal data excluded.** This library targets credentials, not personal data. Non-credential rules (email, phone, payment card, IBAN, SSN, national IDs, names, addresses) are excluded by each source's own rule ID (lists live in `compare/corpus/*.go`), and every exclusion is counted and reported. Note that `portcullis` has no option to turn off its card/IBAN/SSN rules, which is noted in its settings.
 - **PII-Shield** runs with its documented defaults. The salt is fixed, so that results repeat; in real use it should be secret.

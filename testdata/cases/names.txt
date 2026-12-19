@@ -486,6 +486,31 @@ pwd: C:\Users\app
 SNYK_KEY = "«{{hex 32}}»"
 BUILD_KEY = "linux-amd64-go1.27"
 TEAM_TOKEN ::= "«{{alnum 24}}»"
+password: "AES-256-GCM"
+cipher_key: aes/cbc/pkcs5padding
+password: «AES-256-hunter2»
+password: «AES»
+INFO:api.keys:Loaded 3 providers
+WARNING:app.auth.tokens:Refreshing 3 tokens
+INFO:api.keys:«hunter2»
+INFO:password:«Wintermonkey» is wrong
+passwd:         files systemd
+password: «files systemd»
+passwd: «files under my bed»
+client = Client(api_key=api_key, timeout=3)
+self.token = token
+login(password=«password»)
+secretKey = «superSecretKey»
+token = this.erc20ReturnFalseMock
+TOKEN=«superSecretToken»
+password = «mySecretPassword»
+GET /v1/users?token={token}&page=1
+token=«{abc123»}
+API_TOKEN=«{abcdef»}
+password=«{hunter»}
+api-key: https://developers.example.com/docs/api-keys
+api-key: «https://example.com/x/9f8e7d6c5b4a»
+api-key: «https://hooks.example.com/services/abcdefghijkl»
 
 # foreign-name
 密钥：«{{alnum 24}}»

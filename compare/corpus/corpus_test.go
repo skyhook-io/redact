@@ -469,3 +469,18 @@ func countKeep(cs []Case) int {
 func countNonKeep(cs []Case) int {
 	return len(cs) - countKeep(cs)
 }
+
+// When a module is updated, its new cases need labels: see labels.txt.
+func TestLabels(t *testing.T) {
+	sets, err := Load(Options{Sets: []string{"betterleaks", "goredact", "mask-go", "portcullis", "pii-shield"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range sets {
+		for _, c := range s.Text {
+			if c.Keep && c.Label == LabelNone {
+				t.Errorf("%s: %s has no label", s.Name, c.ID)
+			}
+		}
+	}
+}

@@ -65,6 +65,13 @@ The bearer TokenExchangeService returned 200 OK.
 The bearer https://example.com/auth/docs1 explains it.
 Authorization: SSWS «hunter2-prod»
 Authorization: OAuth «hunter2-prod»
+Authorization: Token based auth is optional
+Authorization: Basic realm=x
+Authorization: Basic «support»
+curl -H Authorization: Bearer --compressed https://example.com/api
+Authorization: Bearer «-{{url64 30}}»
+Authorization: Bearer «--{{alnum 30}}»
+Authorization: Bearer «hunter»
 Authorization: OAuth realm="photos"
 
 # authorization-header

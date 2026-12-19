@@ -177,6 +177,9 @@ func parseCredentials(line string, pos int, out []Finding) ([]Finding, int) {
 		if hide || !isCredential(scheme) {
 			pos, end = start, credEnd
 		}
+		if cred := line[pos:end]; cred == "-" || strings.HasPrefix(cred, "--") && isLowerWords(cred[2:]) || eqFold(scheme, "basic") && strings.HasPrefix(cred, "realm=") {
+			return out, end // a flag, or "Basic realm=…": what a server asks for
+		}
 	}
 	if !hide {
 		hide = isOpaque(line[pos:end])
@@ -212,7 +215,7 @@ func isAuthScheme(s string) bool {
 // Authorization: Bearer token expired.
 func isMessage(line string, v span) bool {
 	s := line[v.start:v.end]
-	return (messageWords.has(s) || eqFold(s, "token") || eqFold(s, "credentials") || eqFold(s, "header")) &&
+	return (messageWords.has(s) || eqFold(s, "token") || eqFold(s, "credentials") || eqFold(s, "header") || s == "based") &&
 		v.end+1 < len(line) && line[v.end] == ' ' && isLower(line[v.end+1])
 }
 

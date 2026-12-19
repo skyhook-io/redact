@@ -28,6 +28,7 @@ type Case struct {
 	Text     string
 	Secrets  []Span // empty when Keep is true
 	Keep     bool
+	Label    Label // what a kept text of another project looks like
 }
 
 // ObjectCase is one JSON object input/want pair.
@@ -128,6 +129,11 @@ func Load(opts Options) ([]Set, error) {
 		s, err := l.fn(opts)
 		if err != nil {
 			return nil, fmt.Errorf("load corpus %s: %w", l.name, err)
+		}
+		for i := range s.Text {
+			if c := &s.Text[i]; c.Keep && s.Name != "ours" {
+				c.Label = labelOf(c.Text)
+			}
 		}
 		sets = append(sets, s)
 	}

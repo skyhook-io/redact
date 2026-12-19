@@ -6,19 +6,19 @@ them here too and run: python3 docs/img/charts.py
 """
 import pathlib
 
-# Secrets hidden in the other projects' tests (%), lines changed of 56,162 in
-# real logs, harmless cases changed of 3,611.
+# Secrets hidden in the other projects' tests (%), lines changed of 32,000 in
+# public logs, harmless test cases changed (%).
 ACCURACY = [
-    ("redact", 91, 0, 688),
-    ("PII-Shield", 89, 19042, 2513),
-    ("flare-redact", 59, 2, 686),
-    ("portcullis", 31, 1194, 249),
-    ("detect-secrets", 28, 6, 421),
-    ("betterleaks", 27, 0, 126),
-    ("mask-go", 23, 0, 124),
-    ("goredact", 17, 119, 83),
+    ("redact", 91, 5, 2.8),
+    ("PII-Shield", 89, 12833, 45),
+    ("flare-redact", 59, 57, 10),
+    ("portcullis", 31, 238, 2.6),
+    ("detect-secrets", 28, 1, 6.2),
+    ("betterleaks", 27, 0, 0.7),
+    ("mask-go", 23, 0, 1.2),
+    ("goredact", 17, 5, 1.4),
 ]
-LINES, HARMLESS = 56162, 3611
+LINES = 32000
 
 # MB of logs per second, in pieces of 64 KB.
 SPEED = [
@@ -89,8 +89,8 @@ def main():
     for theme in THEMES:
         (here / f"accuracy-{theme}.svg").write_text(chart("Secrets hidden and harmless text changed, by tool", names, [
             ("Secrets hidden", "more is better", [a[1] / 100 for a in ACCURACY], [f"{a[1]}%" for a in ACCURACY], True),
-            ("Real log lines changed", "false positives, less is better", [a[2] / LINES for a in ACCURACY], [percent(a[2], LINES) for a in ACCURACY], True),
-            ("Harmless test cases changed", "false positives, less is better", [a[3] / HARMLESS for a in ACCURACY], [percent(a[3], HARMLESS) for a in ACCURACY], True),
+            ("Public log lines changed", "false positives, less is better", [a[2] / LINES for a in ACCURACY], [percent(a[2], LINES) for a in ACCURACY], True),
+            ("Harmless test cases changed", "false positives, less is better", [a[3] / 100 for a in ACCURACY], [f"{a[3]}%" for a in ACCURACY], True),
         ], theme), encoding="utf-8")
         fastest = SPEED[0][1]
         (here / f"speed-{theme}.svg").write_text(chart("Logs per second, by tool", [s[0] for s in SPEED], [

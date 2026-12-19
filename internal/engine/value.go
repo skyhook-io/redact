@@ -4,7 +4,7 @@ import "strings"
 
 // harmless reports whether v, the value of a name that holds a secret, is
 // plainly not one: empty, a boolean, a template, a mask, an env var name,
-// a file path, or a status word.
+// a file path, a cipher, or a status word.
 func harmless(v string) bool {
 	if v == "" || v == Marker || isBlank(v) {
 		return true
@@ -18,7 +18,7 @@ func harmless(v string) bool {
 	if len(v) > 3 && (v[0] == '^' || v[0] == '~') && strings.Trim(v[1:], "0123456789.") == "" && strings.Count(v, ".") == 2 {
 		return true // "generate-password": "~1.7.1"
 	}
-	return isReference(v) || isTemplate(v) || isMask(v) || isEnvVarName(v) || isFilePath(v)
+	return isReference(v) || isTemplate(v) || isMask(v) || isEnvVarName(v) || isFilePath(v) || isCipher(v)
 }
 
 // isReference reports whether v says where a secret is, as 1Password, AWS and
@@ -30,6 +30,31 @@ func isReference(v string) bool {
 
 // isEncrypted reports whether SOPS wrote v. It can be long.
 func isEncrypted(v string) bool { return len(v) > 5 && strings.HasPrefix(v, "ENC[") }
+
+// isCipher reports whether v names a cipher with its mode or key size, such as
+// AES-256-GCM or aes/cbc/pkcs5padding.
+func isCipher(v string) bool {
+	cipher, parts := false, 0
+	for rest, more := v, true; more; parts++ {
+		part := rest
+		i := strings.IndexAny(rest, "-_/")
+		if more = i >= 0; more {
+			part, rest = rest[:i], rest[i+1:]
+		}
+		switch {
+		case ciphers.has(part):
+			cipher = true
+		case !cipherModes.has(part):
+			return false
+		}
+	}
+	return cipher && parts > 1
+}
+
+var ciphers = wordSet{"aes", "aes128", "aes192", "aes256", "aria", "camellia", "chacha20", "xchacha20", "salsa20", "xsalsa20", "des", "3des", "sm4", "rsa"}
+
+var cipherModes = wordSet{"128", "192", "256", "2048", "4096", "cbc", "gcm", "ctr", "ccm", "ecb", "cfb", "ofb", "xts", "siv", "ede", "ede3", "hmac", "poly1305",
+	"sha", "sha1", "sha256", "sha384", "sha512", "oaep", "nopadding", "pkcs1padding", "pkcs5padding", "pkcs7padding"}
 
 func isBlank(s string) bool {
 	for i := 0; i < len(s); i++ {
