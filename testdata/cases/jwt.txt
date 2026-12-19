@@ -1,0 +1,12 @@
+# jwt
+seen «{{jwt}}» here
+received «{{jwt}}».
+{"v":"line1\n«{{jwt}}»"}
+https://example.com/?x%3D«{{jwt}}»
+{{esc}}[32m«{{jwt}}»{{esc}}[0m
+docs mention eyJheader.eyJpayload.sig as an example
+incomplete eyJ{{url64 16}}.eyJ{{url64 16}} ignored
+inside my{{jwt}} ignored
+session=«eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..{{url64 16}}.{{url64 60}}.{{url64 22}}»; Path=/
+sent «eyJhbGciOiJSU0EtT0FFUCJ9.{{url64 43}}.{{url64 16}}.{{url64 60}}.{{url64 22}}»
+eyJhbGciOiJIUzI1NiJ9.app.js.map.gz is not one

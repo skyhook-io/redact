@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.26.x", "1.27.x"]
+    env:
+      FUZZTIME: 15s
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: "**/go.sum"
+      - run: make check
+        env:
+          # The comparison needs the newer release; let the older one fetch it.
+          # Set here because setup-go sets it to local for the steps after it.
+          GOTOOLCHAIN: auto
+      - name: The library has no dependencies
+        run: test "$(go list -m all | wc -l)" -eq 1
+
+  # Reports speed against the base commit. It never fails on a slower result:
+  # shared machines are too noisy for that.
+  bench:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+      - name: Compare benchmarks with the base commit
+        run: scripts/bench-diff.sh "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"

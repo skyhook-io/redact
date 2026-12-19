@@ -1,0 +1,343 @@
+# cookie
+{"name":"Cookie","value":"sid=«{{alnum 24}}»; theme=dark"}
+
+Cookie: _session=«{{alpha 24}}»; theme=solarized-dark
+
+// --- Hide cases ---
+Cookie: sid=«{{alnum 20}}»
+Cookie: theme=dark; sid=«{{alnum 20}}»; csrf=«{{hex 16}}»
+Cookie: prefs=dark-mode; session=«{{base64 24}}==»
+Cookie: sid="«{{alnum 18}}»"; theme="dark"
+Set-Cookie: sid=«{{alnum 24}}»; Path=/; HttpOnly; Secure; SameSite=Strict
+Set-Cookie: sid=«{{alnum 20}}»; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Max-Age=3600; Domain=.example.com; Path=/
+{"cookie": "theme=dark; sid=«{{alnum 20}}»"}
+{"Cookie": ["theme=compact_view; sid=«{{alnum 20}}»"]}
+{"headers":{"Set-Cookie":["sid=«{{alnum 20}}»; Path=/; HttpOnly", "csrf=«{{hex 16}}»; Secure"]}}
+{"msg":"{\"Cookie\":\"sid=«{{alnum 20}}»; theme=dark\"}"}
+{"msg":"{\"Cookie\":[\"sid=«{{alnum 20}}»\"]}"}
+{"msg":"{\"Set-Cookie\":\"sid=«{{alnum 20}}»; Path=/\"}"}
+{"cookie": "sid=\"«{{alnum 18}}»\"; theme=dark"}
+map[Cookie:[sid=«{{alnum 20}}»; theme=dark] User-Agent:[curl/8.0]]
+map[Set-Cookie:[sid=«{{alnum 20}}»; Path=/; HttpOnly] Content-Type:[text/html]]
+map[Set-Cookie:[sid=«{{alnum 18}}»; Path=/; HttpOnly csrf=«{{hex 16}}»; Path=/]]
+curl -H 'Cookie: sid=«{{alnum 20}}»; theme=dark' https://api.example.com
+curl -H "Cookie: sid=«{{alnum 20}}»" https://api.example.com
+{"cmd":"curl -H \"Cookie: sid=«{{alnum 20}}»\" https://api.example.com"}
+cookie="sid=«{{alnum 20}}»; theme=dark"
+{"raw":"GET / HTTP/1.1\r\nCookie: sid=«{{alnum 20}}»\r\nHost: example.com"}
+request Cookie: sid=«{{alnum 20}}» status=200
+
+// --- Keep cases ---
+cookie policy updated
+cookie: disabled
+{"cookie": "disabled"}
+cookieSecure=true
+Cookie name=session
+Cookie: theme=dark; lang=en-US
+Cookie: prefs=dark-mode; consent=necessary; view=DarkMode
+Cookie: sid=ab123
+Cookie: sid=[REDACTED]
+Cookie: sid=${SESSION_ID}
+Cookie: sid=<session>
+Set-Cookie: sid=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/
+Set-Cookie: theme=dark; Path=/; HttpOnly
+User-Agent: curl/8.0
+set_cookie_header=true
+
+# curl-credentials
+curl -u ":«{{alnum 12}}!»" https://localhost:9200
+
+// --- Hide cases ---
+curl -b 'sid=«{{alnum 20}}»; theme=dark' https://api.example.com
+curl -b "sid=«{{alnum 20}}»" https://api.example.com
+curl -b sid=«{{alnum 20}}» https://api.example.com
+curl -bsid=«{{alnum 20}}» https://api.example.com
+curl --cookie 'sid=«{{alnum 20}}»' https://api.example.com
+curl --cookie=sid=«{{alnum 20}}» https://api.example.com
+{"cmd":"curl -b 'sid=«{{alnum 20}}»' https://api.example.com"}
+curl -u alice:«{{alnum 16}}» https://api.example.com
+curl -s -u alice:«{{alnum 16}}» https://api.example.com
+curl --user alice:«{{alnum 16}}» https://api.example.com
+curl --user=alice:«{{alnum 16}}» https://api.example.com
+curl -ualice:«{{alnum 16}}» https://api.example.com
+curl -u'alice:«{{alnum 16}}»' https://api.example.com
+curl -u 'alice:«{{alnum 16}}»' https://api.example.com
+curl -u "alice:«{{alnum 16}}»" https://api.example.com
+curl -u alice:'«{{alnum 16}}»' https://api.example.com
+curl -u alice:"«{{alnum 16}}»" https://api.example.com
+curl -u 'alice':'«{{alnum 16}}»' https://api.example.com
+curl -u 'alice':«{{alnum 16}}» https://api.example.com
+curl -u «{{alnum 24}}»: https://api.example.com
+curl -u '«{{alnum 24}}»:' https://api.example.com
+curl -u '«{{alnum 24}}»': https://api.example.com
+curl -u :«{{alnum 16}}» https://api.example.com
+curl -u alice:'«p@ss word {{alnum 8}}»' https://api.example.com
+curl -U proxyuser:«{{alnum 16}}» -x http://proxy:8080 https://api.example.com
+curl -Uproxyuser:«{{alnum 16}}» -x http://proxy:8080 https://api.example.com
+curl --proxy-user proxyuser:«{{alnum 16}}» -x http://proxy:8080 https://api.example.com
+curl --proxy-user=proxyuser:«{{alnum 16}}» -x http://proxy:8080 https://api.example.com
+{"cmd":"curl -u \"alice:«{{alnum 16}}»\" https://api.example.com"}
+{"cmd":"curl -u alice:\"«{{alnum 16}}»\" https://api.example.com"}
+sh -c 'curl -u alice:«{{alnum 16}}»'
+cmd="curl -u alice:«{{alnum 16}}» https://api.example.com"
+  -u alice:«{{alnum 16}}» \
+  -u 'alice:«{{alnum 16}}»' \
+  --user alice:«{{alnum 16}}» \
+  --user=alice:«{{alnum 16}}» \
+{{tab}}-u alice:«{{alnum 16}}»
+
+// --- Keep cases ---
+curl -b cookies.txt https://api.example.com
+curl --cookie /tmp/cookies.txt https://api.example.com
+curl -u $USER:$PASS https://api.example.com
+curl -u "$USER:$PASS" https://api.example.com
+curl -u "${USER}:${PASS}" https://api.example.com
+curl -u user:"$PASS" https://api.example.com
+curl -u $user:$pass https://api.example.com
+curl -u "$API_USER:" https://api.example.com
+curl -u <user>:<password> https://api.example.com
+curl -u <user:password> https://api.example.com
+curl -u {{ .User }}:{{ .Pass }} https://api.example.com
+curl -u alice https://api.example.com
+curl -u alice:[REDACTED] https://api.example.com
+curl -u [REDACTED]: https://api.example.com
+curl --url https://api.example.com
+curl -H 'X-Note: -u alice:keep' https://api.example.com
+  -u 1000:1000 \
+  -u alice \
+  -u $USER:$PASS \
+  --user-agent Mozilla/5.0
+docker run -u 1000:1000 alpine
+git push -u origin main
+sudo -u postgres psql
+
+# encoded-secret
+
+// --- Hide cases ---
+GET /v1/import?key=«-----BEGIN%20RSA%20PRIVATE%20KEY-----%0A{{base64 60}}%0A-----END%20RSA%20PRIVATE%20KEY-----»&next=1
+key=«-----BEGIN+OPENSSH+PRIVATE+KEY-----%0A{{alnum 60}}%3D%0A-----END+OPENSSH+PRIVATE+KEY-----»&n=2
+client-key-data: «LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0t{{base64 60}}==»
+{"tls.key":"«LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQpN{{base64 56}}»"}
+{"key":"«LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0t{{base64 24}}\/{{base64 24}}==»"}
+KEY_B64=«LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0t{{url64 48}}»
+{"token":"«ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5{{base64 28}}==»"}
+jwt_b64=«ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5{{url64 28}}»
+{"jwt":"«ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5\/{{base64 24}}==»"}
+
+// --- Keep cases ---
+-----BEGIN%20CERTIFICATE-----%0A{{alnum 60}}
+certificate-authority-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t{{base64 60}}==
+{"tls.crt":"LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t{{base64 60}}=="}
+public-key-data: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0K{{base64 60}}==
+prefix LS0tLS1CRUdJTi alone is not a key
+short ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5 is under 60
+jwt «ZXlKNE5XTWlPbHNpVFVsSlJGRnFRME5CYVhGblFYZEpRa0ZuU1Vj{{base64 1400}}» with a certificate
+other JSON, encoded twice ZXlKdVlXMWxjM0JoWTJVaU9pSmtaV1poZFd4MElpd2libUZ0WlNJNkltMTVMV0Z3Y0MweE1qTTBOVFkzT0Rrd0luMD0=
+not a jwt ZXlK{{base64 72}}==
+wordZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5{{base64 28}}==
+
+# webhook-url
+
+// --- Hide cases ---
+https://hooks.slack.com/services/«T{{upper 8}}/B{{upper 8}}/{{alnum 24}}»
+https://hooks.slack.com/workflows/«T{{upper 8}}/A{{upper 8}}/{{digits 10}}/{{alnum 24}}»
+https://hooks.slack.com/triggers/«T{{upper 8}}/{{digits 10}}/{{alnum 24}}»
+{"webhook":"https:\/\/hooks.slack.com\/services\/«T{{upper 8}}\/B{{upper 8}}\/{{alnum 24}}»"}
+https://discord.com/api/webhooks/«{{digits 18}}/{{url64 64}}»
+https://discordapp.com/api/webhooks/«{{digits 18}}/{{url64 64}}»
+{"hook":"https:\/\/discord.com\/api\/webhooks\/«{{digits 18}}\/{{url64 64}}»"}
+https://contoso.webhook.office.com/webhookb2/«{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}@{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}/IncomingWebhook/{{hex 32}}/{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}»
+{"url":"https:\/\/contoso.webhook.office.com\/webhookb2\/«{{hex 8}}-{{hex 4}}\/IncomingWebhook\/{{hex 32}}»"}
+https://hooks.zapier.com/hooks/catch/«{{digits 7}}/{{alnum 7}}/»
+url=https://hooks.zapier.com/hooks/catch/«{{digits 7}}/{{alnum 8}}»
+https://my-tenant.tines.com/webhook/«{{lower 12}}/{{hex 32}}»
+https://chat.googleapis.com/v1/spaces/«A{{upper 10}}/messages?key=AIza{{url64 35}}&token={{url64 32}}»
+{"url":"https:\/\/chat.googleapis.com\/v1\/spaces\/«A{{upper 10}}\/messages?key=AIza{{url64 35}}\u0026token={{url64 32}}»"}
+curl -X POST https://hooks.slack.com/services/«T{{upper 8}}/B{{upper 8}}/{{alnum 24}}»
+
+// --- Keep cases ---
+https://hooks.slack.com/services/[REDACTED]
+https://hooks.slack.com/services/
+https://hooks.slack.com/services/${SLACK_PATH}
+https://hooks.slack.com/services/<team>/<bot>/<token>
+https://discord.com/api/webhooks/[REDACTED]
+https://discord.com/api/webhooks/123456789012345678
+https://notdiscord.com/api/webhooks/{{digits 18}}/{{url64 64}}
+https://contoso.webhook.office.com/webhookb2/[REDACTED]
+https://hooks.zapier.com/hooks/catch/[REDACTED]
+https://hooks.zapier.com/hooks/catch/123456/
+https://my-tenant.tines.com/webhook/[REDACTED]
+https://chat.googleapis.com/v1/spaces/AAAA1234567/messages
+https://chat.googleapis.com/v1/spaces/[REDACTED]
+
+# signed-url
+
+// --- Hide cases ---
+https://bucket.s3.amazonaws.com/key?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261219T000000Z&X-Amz-Expires=300&X-Amz-Signature=«{{hex 64}}»
+https://bucket.s3.amazonaws.com/key?X-Amz-Expires=300&X-Amz-Security-Token=«{{url64 48}}»
+https://bucket.s3.amazonaws.com/key?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Security-Token=«{{url64 48}}»&X-Amz-Signature=«{{hex 64}}»
+{"url":"https:\/\/bucket.s3.amazonaws.com\/key?X-Amz-Algorithm=AWS4-HMAC-SHA256\u0026X-Amz-Security-Token=«{{url64 40}}»\u0026X-Amz-Signature=«{{hex 64}}»"}
+<a href="https://bucket.s3.amazonaws.com/key?X-Amz-Algorithm=AWS4-HMAC-SHA256&amp;X-Amz-Signature=«{{hex 64}}»&amp;X-Amz-Expires=300">dl</a>
+https://storage.googleapis.com/bucket/obj?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Expires=600&X-Goog-Signature=«{{hex 64}}»
+{"url":"https://storage.googleapis.com/bucket/obj?X-Goog-Expires=600\u0026X-Goog-Signature=«{{hex 64}}»"}
+https://cdn.example.com/file.tar.gz?Expires=1766052000&Signature=«{{url64 44}}»&Key-Pair-Id=APKA{{upper 16}}
+https://bucket.s3.amazonaws.com/key?AWSAccessKeyId=DEMOACCESSKEY&Expires=1766052000&Signature=«{{url64 28}}»
+https://cdn.example.com/file.tar.gz?Signature=«{{url64 44}}»&amp;Expires=1766052000&amp;Key-Pair-Id=APKA{{upper 16}}
+https://acct.blob.core.windows.net/c/b?sv=2022-11-02&ss=b&srt=o&sp=r&se=2026-12-31T23:59:59Z&sig=«{{url64 44}}%3D»
+{"sas":"https://acct.blob.core.windows.net/c/b?sig=«{{url64 44}}»\u0026se=2026-12-31T23:59:59Z"}
+<a href="https://acct.blob.core.windows.net/c/b?sv=2022-11-02&amp;sig=«{{url64 44}}»">blob</a>
+url="https://bucket.s3.amazonaws.com/key?X-Amz-Signature=«{{hex 64}}»"
+
+// --- Keep cases ---
+https://example.com/verify?Signature={{url64 32}}
+https://example.com/check?sig={{alnum 20}}&mode=fast
+https://bucket.s3.amazonaws.com/key?X-Amz-Signature=[REDACTED]
+https://cdn.example.com/file?Expires=1766052000&Signature=[REDACTED]&Key-Pair-Id=APKA{{upper 16}}
+https://acct.blob.core.windows.net/c/b?sv=2022-11-02&sig=[REDACTED]
+https://bucket.s3.amazonaws.com/key?X-Amz-Signature=${SIG}
+process received sig=15 and exited
+Signature={{hex 32}} Expires=1766052000
+
+# encoded-url-password
+
+// --- Hide cases ---
+postgres%3A%2F%2Fapp%3A«{{alnum 14}}»%40db.internal%3A5432%2Fprod
+postgres%3a%2f%2fapp%3a«{{alnum 14}}»%40db.internal%3a5432%2fprod
+redirect=https%3A%2F%2Falice%3A«{{alnum 14}}»%40api.example.com%2Fv1&next=home
+{"url":"redis%3A%2F%2F%3A«{{alnum 14}}»%40redis.internal%3A6379%2F0"}
+next=https%3A%2F%2Fapp.example.com%2Fcb%3Fdb%3Dpostgres%253A%252F%252Fapp%253A«{{alnum 14}}»%2540db.internal%252Fprod%26ok%3D1
+postgres%253a%252f%252fapp%253a«{{alnum 14}}»%2540db.internal
+amqp%3A%2F%2Fguest%3A«p%2540ss{{alnum 8}}»%40rabbit.internal%3A5672
+http%3A%2F%2Fuser%3A«{{alnum 12}}»%40%5B%3A%3A1%5D%3A8080
+
+// --- Keep cases ---
+https%3A%2F%2Fapi.example.com%2Fv1%2Fitems
+https%3A%2F%2Fuser%40api.example.com%3A8080%2Fpath
+postgres%3A%2F%2Fuser%3A%40db.internal%3A5432%2Fprod
+postgres%3A%2F%2Fuser%3A[REDACTED]%40db.internal
+postgres%3A%2F%2Fuser%3A%5BREDACTED%5D%40db.internal
+postgres%3A%2F%2Fuser%3A%24%7BPASSWORD%7D%40db.internal
+postgres%3A%2F%2Fuser%3A%3Cpassword%3E%40db.internal
+docker-pullable%3A%2F%2Fnginx%3Alatest%40sha256%3A{{hex 64}}
+https%253A%252F%252Fapi.example.com%252Fv1
+
+# putty-key
+
+// --- Hide cases ---
+{"ppk":"PuTTY-User-Key-File-2: ssh-rsa\nEncryption: none\nComment: key\nPublic-Lines: 1\n{{base64 64}}\nPrivate-Lines: 2\n«{{base64 64}}\n{{base64 32}}==»\nPrivate-MAC: «{{hex 40}}»"}
+{"ppk":"PuTTY-User-Key-File-3: ssh-ed25519\r\nEncryption: none\r\nPrivate-Lines: 1\r\n«{{base64 64}}»\r\nPrivate-MAC: «{{hex 64}}»"}
+{"m":"{\"ppk\":\"PuTTY-User-Key-File-2: ssh-rsa\\nPrivate-Lines: 2\\n«{{base64 64}}\\n{{base64 24}}»\\nPrivate-MAC: «{{hex 40}}»\"}"}
+{"ppk":"PuTTY-User-Key-File-2: ssh-rsa\nPrivate-Lines: 4\n«{{base64 30}}\/{{base64 30}}\n{{base64 40}}»"}
+Private-MAC: «{{hex 40}}»
+
+// --- Keep cases ---
+{"ppk":"PuTTY-User-Key-File-2: ssh-rsa\nPublic-Lines: 2\n{{base64 64}}\n{{base64 32}}"}
+Private-Lines: 4
+{"ppk":"Private-Lines: 2\n[REDACTED]\nPrivate-MAC: [REDACTED]"}
+Private-MAC: <mac>
+Private-MAC: deadbeef
+Private-Lines: 0\n{{base64 64}}
+
+--- input
+PuTTY-User-Key-File-3: ssh-ed25519
+Public-Lines: 1
+{{base64 64}}
+Private-Lines: 2
+QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2
+QUJDREVGR0hJSktMTU5PUFE=
+Private-MAC: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+done
+--- want
+PuTTY-User-Key-File-3: ssh-ed25519
+Public-Lines: 1
+{{base64 64}}
+Private-Lines: 2
+[REDACTED]
+Private-MAC: [REDACTED]
+done
+--- end
+
+# bundler-credentials
+export BUNDLE_GEMS__EXAMPLE__COM="«deploy:{{alnum 20}}»"
+BUNDLE_GEM__FURY__IO=«{{alnum 20}}»
+BUNDLE_RUBYGEMS__PKG__GITHUB__COM: «ci-bot:{{lower 12}}»
+BUNDLE_PATH=/usr/local/bundle BUNDLE_WITHOUT=development:test BUNDLE_JOBS=4
+BUNDLE_GEMS__EXAMPLE__COM=${GEM_CREDENTIALS}
+BUNDLE_GEMS__EXAMPLE__COM is not set
+
+# mysql-dsn
+dsn=app:«{{alnum 14}}»@tcp(db.internal:3306)/orders?parseTime=true
+failed to open "app:«{{alnum 8}}:{{alnum 5}}»@unix(/tmp/mysql.sock)/orders": no such file
+using root:«hunter2»@tcp6([::1]:3306)/ for migrations
+DATABASE_URL="mysql://root:«hunter2»@tcp(db:3306)/app"
+app@tcp(db.internal:3306)/orders and app:${DB_PASSWORD}@tcp(db:3306)/orders
+
+# session-id
+GET /cart;jsessionid=«{{hex 32}}»?page=2 200
+JSESSIONID=«{{upper 26}}.node3» for user bob
+php PHPSESSID=«{{lower 26}}»
+missing jsessionid= in request
+
+# mysql-dsn
+dsn=app:«{{alnum 10}}==»@tcp(db:3306)/orders
+
+# cookie
+Cookie: my+pref=blue; session=«{{alnum 10}}»
+Cookie: flag; theme=darkmode; sessionid=«abcdefghi»
+
+# curl-credentials
+curl -su bob:«{{alnum 10}}» https://api.example.com
+curl -u 'bob:«$hunter2pw»' https://api.example.com
+curl --oauth2-bearer «{{alnum 12}}» https://api.example.com
+curl -sSfLo out.tar.gz https://example.com/bob:1
+
+curl -u "joe:${AUTH_VAR:-«madeUp42»}" https://example.test
+--- input
+curl https://api.example.com \
+  --proxy-user admin:«my-pass» \
+  --oauth2-bearer «my-secret-tok»
+--- end
+
+# cookie
+Cookie: cookie_consent=v2_accepted; timezone=America/New_York; sid=«abcdef123456»
+
+# cookie
+Cookie: session=${OTHER:-«MarbleHorse55»}
+Cookie: session=${OTHER}
+
+# curl-credentials
+curl -u user:'«$MarbleHorse55»' https://example.test
+curl -u alice:«Marble\ Horse55» https://example.test
+curl -u «my-secret-token-12345»: https://api.example.com
+curl --user "«my-secret-token-12345»:" https://api.example.com
+
+# cookie
+--- input
+{
+  "name": "Set-Cookie",
+  "value": "sid=«{{alnum 24}}»; Path=/"
+},
+--- end
+--- input
+- name: Cookie
+  value: theme=dark; session=«blueRose42»
+- name: Cookie
+  value: theme=dark
+--- end
+Cookie: _ga=GA1.2.123456789.1700000000; _gid=GA1.2.987654321.1700000000; lang=en
+
+# webhook-url
+See https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX
+
+# cookie
+--- input
+  "Cookie": [
+    "session=«Amber44x»"
+  ],
+--- end
+--- input
+Cookie:
+  theme: dark
+--- end
+# signed-url
+{"url":"https://bucket.s3.amazonaws.com/f?Expires=9999999999&Signature=«abc123\/def456ghij789»"}

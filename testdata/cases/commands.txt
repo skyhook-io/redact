@@ -1,0 +1,121 @@
+# command-password
+docker login -u "$USER" -p '«{{alnum 12}}!»' ghcr.io
+mysql -u 'root' -p«{{alnum 12}}!» orders
+redis-cli -h 'localhost' -a "«{{alnum 12}}»" ping
+sh -c "mysql -u root -p"
+
+sshpass -p «{{alnum 8}}» ssh root@10.0.0.1
+sshpass -p'«{{alnum 8}}»' ssh root@10.0.0.1
++ docker login -u bob -p «{{alnum 8}}» ghcr.io
+docker login -p "«{{alnum 8}} {{alnum 4}}»" -u bob ghcr.io
+helm registry login -u bob -p «{{alnum 8}}» ghcr.io
+az login --service-principal -u app -p «{{alnum 12}}» --tenant contoso
+mysql -uroot -p«{{alnum 8}}» -h db app
+/usr/bin/mysqldump -h db -p'«{{alnum 8}}»' app
+mariadb -p«{{alnum 8}}» app
+podman login -u bob -p «{{alnum 8}}» quay.io
+mongosh -u root -p «{{alnum 8}}» mongodb://db:27017
+redis-cli -h cache -a «{{alnum 8}}» ping
+{"cmd":"redis-cli -a «{{alnum 8}}» ping"}
+vault login «{{alnum 26}}»
+vault login -no-print «{{alnum 26}}»
+
+sshpass -e ssh root@10.0.0.1
+sshpass -p "$SSH_PASSWORD" ssh root@10.0.0.1
+docker run -p 8080:80 nginx
+docker login -u bob --password-stdin ghcr.io
+docker login ghcr.io && docker run -p 8080:80 nginx
+mysql -u root -p app
+mysql -P 3306 -h db app
+mkdir -p /data; docker login -u bob
+redis-cli -h cache ping
+vault login -method=oidc role=dev
+vault login command failed
+kubectl exec db -- mysql -p
+az aks list -p production
+
+# sql-password
+
+CREATE USER 'app'@'%' IDENTIFIED BY '«{{alnum 8}}»';
+alter user app identified by "«{{alnum 8}}»"
+{"sql":"ALTER USER 'app' IDENTIFIED BY '«{{alnum 8}}»'"}
+CREATE USER app IDENTIFIED WITH mysql_native_password BY '«{{alnum 8}}»';
+GRANT ALL ON app.* TO 'app' IDENTIFIED BY PASSWORD '«{{alnum 8}}»';
+
+CREATE USER app IDENTIFIED BY '';
+CREATE USER app IDENTIFIED WITH auth_socket;
+the pod is identified by its name
+CREATE USER app IDENTIFIED BY '${APP_PASSWORD}';
+
+# postgres-password
+ALTER USER app WITH PASSWORD '«hunter2»';
+create role app login encrypted password '«hunter2»'
+connect with password prompt
+
+# openssl-password
+
+openssl rsa -passin pass:«{{alnum 8}}» -in k.pem
+openssl pkcs12 -export -passout pass:"«{{alnum 8}}»" -in c.pem
+openssl enc -d -aes256 -pass pass:«{{alnum 8}}» -in a
+
+openssl rsa -passin env:KEY_PASS -in k.pem
+openssl rsa -passin pass:$KEY_PASS -in k.pem
+openssl rsa -passin pass: -in k.pem
+
+# command-password
+docker login -p "${DB:-«MarbleHorse55»}" -u test example.com
+mysql -p"${DB:-«MarbleHorse55»}"
+docker exec -it db mysql -uroot -p«MarbleHorse55»
+docker run --rm redis redis-cli -a «MarbleHorse55» ping
+docker run mysql
+
+# command-password
+docker login https://registry.example.com/vault -p «MySecretPass99»
+redis-cli -h mysql -a «MarbleHorse55»
+
+# kubectl-secret
+kubectl create secret generic app --from-literal=user=«demoRose42» --from-literal=b=«demoRose43»
+kubectl -n prod create secret generic app --from-literal 'user=«demo Rose 42»' --dry-run=client
+kubectl create secret generic app --from-literal=user="«demo Rose»" --from-literal=b="$DB_PASS"
+kubectl create configmap app --from-literal=user=demoRose42
+kubectl create configmap app -n prod --from-literal user=demoRose42
+--- input
+kubectl create secret generic app \
+  --from-literal=session=«mapleRiver99»
+--- end
+
+# password-stdin
+echo '«mapleRiver99»' | docker login -u demo --password-stdin
+echo -n «mapleRiver99» | helm registry login -u demo --password-stdin registry.example
+printf '%s' «mapleRiver99» | docker login -u demo --password-stdin
+docker login -u demo --password-stdin <<< '«mapleRiver99»'
+echo "$REGISTRY_PASS" | docker login -u demo --password-stdin
+printf "%s\n" "«mapleRiver99»" | docker login --password-stdin
+echo «mapleRiver99» | gh auth login --with-token
+echo "$GH" | gh auth login --with-token
+echo " " | docker login --password-stdin
+aws ecr get-login-password | docker login -u AWS --password-stdin registry.example
+echo "log in" && docker login --password-stdin
+
+# command-password
+docker run --rm mysql:8 sh -c "mysql -h db -u root -p«mapleRiver99» -e 'SELECT 1'"
+docker exec -i redis sh -c "redis-cli -a «mapleRiver99» ping"
+sshpass -e ssh -p 2222 demo@host
+sshpass -f pass.txt ssh -p 2222 demo@host
+sshpass -p «mapleRiver99» ssh -p 2222 demo@host
+
+# postgres-password
+ALTER USER demo PASSWORD '«Amber44»';
+CREATE ROLE demo LOGIN PASSWORD '«example-pass-42»';
+the user said the password 'sesame' to me
+# command-password
+redis-cli --pass «my-redis-pass» PING
+# password-stdin
+echo '«blue%river42»' | docker login -u demo --password-stdin
+printf '%s' '«blue%river42»' | docker login --password-stdin
+# kubectl-secret
+kubectl create configmap cfg --from-literal=host=abc && kubectl create secret generic db --from-literal=foo=«BlueHorse42»
+# command-password
+redis-cli --pass=«my-redis-pass» PING
+# kubectl-secret
+kubectl create configmap cfg --from-literal=url='http://a?x=1&y=2' --from-literal=host=abc

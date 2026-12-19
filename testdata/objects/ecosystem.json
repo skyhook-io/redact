@@ -1,0 +1,379 @@
+[
+  {
+    "name": "cert_manager_certificate",
+    "input": {
+      "apiVersion": "cert-manager.io/v1",
+      "kind": "Certificate",
+      "metadata": {
+        "name": "web-tls"
+      },
+      "spec": {
+        "secretName": "web-tls-secret",
+        "dnsNames": [
+          "app.example.com"
+        ],
+        "privateKey": {
+          "algorithm": "RSA",
+          "size": 2048
+        },
+        "issuerRef": {
+          "name": "letsencrypt-prod",
+          "kind": "ClusterIssuer"
+        }
+      }
+    },
+    "want": {
+      "apiVersion": "cert-manager.io/v1",
+      "kind": "Certificate",
+      "metadata": {
+        "name": "web-tls"
+      },
+      "spec": {
+        "secretName": "web-tls-secret",
+        "dnsNames": [
+          "app.example.com"
+        ],
+        "privateKey": {
+          "algorithm": "RSA",
+          "size": 2048
+        },
+        "issuerRef": {
+          "name": "letsencrypt-prod",
+          "kind": "ClusterIssuer"
+        }
+      }
+    }
+  },
+  {
+    "name": "external_secret_and_secret_store_refs",
+    "input": {
+      "items": [
+        {
+          "apiVersion": "external-secrets.io/v1beta1",
+          "kind": "ExternalSecret",
+          "metadata": {
+            "name": "db-sync"
+          },
+          "spec": {
+            "secretStoreRef": {
+              "name": "vault-backend",
+              "kind": "SecretStore"
+            },
+            "target": {
+              "name": "db-secret",
+              "creationPolicy": "Owner"
+            },
+            "dataFrom": [
+              {
+                "extract": {
+                  "key": "prod/database"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "external-secrets.io/v1beta1",
+          "kind": "SecretStore",
+          "metadata": {
+            "name": "vault-backend"
+          },
+          "spec": {
+            "provider": {
+              "vault": {
+                "server": "https://vault.internal:8200",
+                "path": "secret",
+                "auth": {
+                  "tokenSecretRef": {
+                    "name": "vault-token",
+                    "key": "token"
+                  }
+                }
+              },
+              "aws": {
+                "auth": {
+                  "secretRef": {
+                    "accessKeyIDSecretRef": {
+                      "name": "awssm-secret",
+                      "key": "access-key"
+                    },
+                    "secretAccessKeySecretRef": {
+                      "name": "awssm-secret",
+                      "key": "secret-access-key"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "want": {
+      "items": [
+        {
+          "apiVersion": "external-secrets.io/v1beta1",
+          "kind": "ExternalSecret",
+          "metadata": {
+            "name": "db-sync"
+          },
+          "spec": {
+            "secretStoreRef": {
+              "name": "vault-backend",
+              "kind": "SecretStore"
+            },
+            "target": {
+              "name": "db-secret",
+              "creationPolicy": "Owner"
+            },
+            "dataFrom": [
+              {
+                "extract": {
+                  "key": "prod/database"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "external-secrets.io/v1beta1",
+          "kind": "SecretStore",
+          "metadata": {
+            "name": "vault-backend"
+          },
+          "spec": {
+            "provider": {
+              "vault": {
+                "server": "https://vault.internal:8200",
+                "path": "secret",
+                "auth": {
+                  "tokenSecretRef": {
+                    "name": "vault-token",
+                    "key": "token"
+                  }
+                }
+              },
+              "aws": {
+                "auth": {
+                  "secretRef": {
+                    "accessKeyIDSecretRef": {
+                      "name": "awssm-secret",
+                      "key": "access-key"
+                    },
+                    "secretAccessKeySecretRef": {
+                      "name": "awssm-secret",
+                      "key": "secret-access-key"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "helm_values",
+    "input": {
+      "auth": {
+        "existingSecret": "pg-existing",
+        "password": "hunter2-pg",
+        "rootPassword": "hunter2-root",
+        "passwords": {
+          "admin": "hunter2-admin",
+          "reader": "hunter2-reader",
+          "secretName": "extra-ref",
+          "maxRetries": 5
+        }
+      },
+      "image": {
+        "repository": "bitnami/postgresql",
+        "tag": "16.2.0"
+      }
+    },
+    "want": {
+      "auth": {
+        "existingSecret": "pg-existing",
+        "password": "[REDACTED]",
+        "rootPassword": "[REDACTED]",
+        "passwords": {
+          "admin": "[REDACTED]",
+          "reader": "[REDACTED]",
+          "secretName": "extra-ref",
+          "maxRetries": 5
+        }
+      },
+      "image": {
+        "repository": "bitnami/postgresql",
+        "tag": "16.2.0"
+      }
+    }
+  },
+  {
+    "name": "argo_application_parameters",
+    "input": {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {
+        "name": "payments"
+      },
+      "spec": {
+        "source": {
+          "helm": {
+            "parameters": [
+              {
+                "name": "db.password",
+                "value": "hunter2-argo"
+              },
+              {
+                "name": "api.token",
+                "value": "hunter2-tok"
+              },
+              {
+                "name": "image.tag",
+                "value": "v2.4.1"
+              },
+              {
+                "name": "auth.existingSecret",
+                "value": "payments-secret"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "want": {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {
+        "name": "payments"
+      },
+      "spec": {
+        "source": {
+          "helm": {
+            "parameters": [
+              {
+                "name": "db.password",
+                "value": "[REDACTED]"
+              },
+              {
+                "name": "api.token",
+                "value": "[REDACTED]"
+              },
+              {
+                "name": "image.tag",
+                "value": "v2.4.1"
+              },
+              {
+                "name": "auth.existingSecret",
+                "value": "payments-secret"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "traefik_basic_auth_secret",
+    "input": {
+      "apiVersion": "traefik.io/v1alpha1",
+      "kind": "Middleware",
+      "metadata": {
+        "name": "dashboard-auth"
+      },
+      "spec": {
+        "basicAuth": {
+          "secret": "authsecret",
+          "removeHeader": true
+        }
+      }
+    },
+    "want": {
+      "apiVersion": "traefik.io/v1alpha1",
+      "kind": "Middleware",
+      "metadata": {
+        "name": "dashboard-auth"
+      },
+      "spec": {
+        "basicAuth": {
+          "secret": "authsecret",
+          "removeHeader": true
+        }
+      }
+    }
+  },
+  {
+    "name": "ecs_capitalized_pairs",
+    "input": {
+      "environment": [
+        {
+          "Name": "DB_PASSWORD",
+          "Value": "hunter2-ecs"
+        },
+        {
+          "Key": "SECRET",
+          "Value": "hunter2-ecs-weak"
+        },
+        {
+          "Name": "LOG_LEVEL",
+          "Value": "info"
+        },
+        {
+          "key": "API_KEY",
+          "value": "hunter2-kv"
+        }
+      ]
+    },
+    "want": {
+      "environment": [
+        {
+          "Name": "DB_PASSWORD",
+          "Value": "[REDACTED]"
+        },
+        {
+          "Key": "SECRET",
+          "Value": "[REDACTED]"
+        },
+        {
+          "Name": "LOG_LEVEL",
+          "Value": "info"
+        },
+        {
+          "key": "API_KEY",
+          "value": "[REDACTED]"
+        }
+      ]
+    }
+  },
+  {
+    "name": "terraform_outputs",
+    "input": {
+      "outputs": {
+        "db_password": {
+          "sensitive": true,
+          "type": "string",
+          "value": "hunter2"
+        },
+        "region": {
+          "type": "string",
+          "value": "eu-west-1"
+        }
+      }
+    },
+    "want": {
+      "outputs": {
+        "db_password": {
+          "sensitive": true,
+          "type": "string",
+          "value": "[REDACTED]"
+        },
+        "region": {
+          "type": "string",
+          "value": "eu-west-1"
+        }
+      }
+    }
+  }
+]

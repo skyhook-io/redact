@@ -1,0 +1,990 @@
+# named-value
+AWS Secret Access Key [None]: «{{alnum 20}}/{{alnum 19}}»
+Secret Access Key «{{alnum 20}}/{{alnum 19}}»
+AWS Secret Access Key [****************h1Xy]:
+Datenbank Passwort = «geheim-2026»
+seed_phrase: «legal winner thank year wave sausage»
+the secret access key rotation policy
+a catch phrase: hello
+if [ -z "${API_KEY:-}" ]; then deploy --token ${TUNNEL_TOKEN:?missing token}; echo "${API_KEY:0:4}…"; fi
+export DB_PASSWORD="${DB_PASSWORD:-«hunter2pw»}"
+{"db_password":{"sensitive":true,"type":"string","value":"«hunter2pw»"}}
+CREATE TABLE users (id INT, password VARCHAR(255) NOT NULL, api_key TEXT);
+password: ~
+level=info render_pass=shadow1 forward_pass=layer1 compiler_pass=inline2 CUR_PWD=/tmp
+API_KEY=«A1B2_C3D4_E5F6_G7H8» OTHER_API_KEY=MY_API_KEY_V2
+
+--- input
+- name: PWD
+  value: /app
+- name: KEY
+  value: us-east-1
+- name: STRIPE_KEY
+  value: «{{alnum 24}}»
+--- end
+{"headers":{"X-Api-Key":["«{{alnum 14}}»"],"X-Auth-Token":["«mytoken9»"],"Accept":["*/*"]}}
+map[Accept:[*/*] X-Api-Key:[«{{alnum 14}}»] X-Auth-Token:[«{{alnum 14}}»] Content-Type:[application/json]]
+{"passwords":["«hunter2»","«other2»"],"passwordFields":["old","new"]}
+{"allowedSecrets":["db-creds"],"secrets":["db-creds","tls"],"tokens":["the","cat"]}
+export DB_PASSWORD='«it'\''s {{alnum 8}}»' DB_HOST='db'
+REDISCLI_AUTH=«hunter2»
+
+--- input
+- name: DB_PASSWORD # from the vault
+  value: «{{alnum 12}}»
+- name: DB_HOST # plain
+  value: db.internal
+--- end
+
+--- input
+- name: DB_PASSWORD
+  # rotate monthly
+  value: «the quick brown fox»
+--- end
+
+--- input
+"password": |-
+  «first line»
+"user": bob
+--- end
+curl --header='X-Acme-Token: «1394-{{hex 32}}»'
+ZAPI_KEY=«1001.{{hex 32}}.{{hex 32}}»
+key=1001.7.4-build.12
+
+// --- Form 1: assignments (=, :=, =>) ---
+password=«{{alnum 12}}»
+DB_PASSWORD=«{{alnum 14}}»
+password = «x»
+password = «{{alnum 10}}»
+password := «{{alnum 10}}»
+password => «{{alnum 10}}»
+level=info msg="connected" db_password=«{{alnum 12}}» host=db.internal
+host=db.internal port=5432 user=app password=«{{alnum 14}}» dbname=prod
+host=db.internal port=5432 password='«my secret {{alnum 6}}»' dbname=prod
+Server=myServer;Database=myDB;User Id=sa;Password=«{{alnum 10}}»;Encrypt=True
+Password=«{{alnum 8}}»;User Id=sa
+password=«{{alnum 8}}»;password=«{{alnum 8}}»
+Password=«{{alnum 8}}»;Backup Password=«{{alnum 8}}»
+password=«p@ss;{{alnum 6}}»
+password=«p@ss&{{alnum 6}}»
+password=«p@ss,{{alnum 6}}»
+jdbc:mysql://localhost:3306/db?user=root&password=«{{alnum 12}}»&useSSL=false
+jdbc:sqlserver://host:1433;databaseName=db;user=sa;password=«{{alnum 12}}»;encrypt=true
+helm upgrade app ./chart --set db.password=«{{alnum 12}}»,db.user=app
+kubectl create secret generic my-sec --from-literal=password=«{{alnum 12}}»
+The password=«{{alnum 10}}». Please rotate it.
+(password=«{{alnum 10}}»)
+password=«p)ss{{alnum 6}}»
+`password=«{{alnum 10}}»`
+{"cmd":"DB_PASSWORD=«{{alnum 12}}»\nUSER=root"}
+{"url":"https://example.com?api_key=«{{alnum 14}}»\u0026mode=1"}
+{"cmd":"curl --password=\"«my\\\"{{alnum 8}}»\" https://example.com"}
+{{esc}}[31mpassword=«{{alnum 12}}»{{esc}}[0m
+\u001b[32mDB_PASSWORD=«{{alnum 12}}»\u001b[0m
+password=«[REDACTED]{{alnum 8}}»
+token=«{{alnum 14}}»
+tokens=«{{alnum 14}}»
+SECRET=«{{alnum 14}}»
+TOKEN=«{{alnum 14}}»
+MY_SECRET=«{{alnum 14}}»
+API_KEY=«{{alnum 16}}»
+client_secret=«{{alnum 16}}»
+access_token=«{{alnum 16}}»
+DB_PASS=«{{alnum 12}}»
+DB_PWD=«{{alnum 12}}»
+password=«/{{alnum 10}}»
+password=«/AbCdEf12/GhIjKl34»
+password=«/aB3cD4eF5/gH6iJ7kL8+mN9oP0==»
+"password" => "«{{alnum 12}}»"
+
+// --- Form 2: quoted names ("name":"value", escaped quotes, JSON numbers) ---
+{"user":"alice","password":"«{{alnum 12}}»"}
+{"api_key":"«{{alnum 16}}»","region":"us-east-1"}
+{"token":"«{{alnum 16}}»"}
+{"SECRET":"«{{alnum 14}}»"}
+{'user': 'alice', 'password': '«{{alnum 12}}»'}
+{"password":"«it's {{alnum 8}}»"}
+{"password":"«abc\"{{alnum 8}}»"}
+{"msg":"{\"password\":\"«{{alnum 12}}»\"}"}
+{"msg":"{\"password\":\"«abc\\\"{{alnum 8}}»\"}"}
+{"msg":"{\\\"password\\\":\\\"«{{alnum 12}}»\\\"}"}
+{"msg":"password='«{{alnum 10}}»", "other":"it's ok"}
+{"msg":"{\"password\":\"«{{alnum 10}}»", "other":"ok"}
+--- input
+{"password": «123456»}
+--- want
+{"password": "[REDACTED]"}
+--- end
+--- input
+{"msg":"{\"password\":«987654»,\"user\":\"bob\"}"}
+--- want
+{"msg":"{\"password\":\"[REDACTED]\",\"user\":\"bob\"}"}
+--- end
+--- input
+{"api_key": «-42.5e3», "ok": true}
+--- want
+{"api_key": "[REDACTED]", "ok": true}
+--- end
+
+// --- Form 3: unquoted name: value (YAML, Go %v maps) ---
+  db_password: «{{alnum 14}}»
+  api_key: "«{{alnum 16}}»"
+  client_secret: '«{{alnum 16}}»'
+map[host:db password:«{{alnum 12}}» user:alice]
+map[user:alice password:«{{alnum 12}}»]
+password: «[REDACTED]{{alnum 8}}»
+SECRET: «{{alnum 14}}»
+TOKEN: «{{alnum 14}}»
+DB_PASSWORD: «{{alnum 14}}»
+
+// --- Form 4: CLI flags (--name value, list form) ---
+myapp --password «{{alnum 12}}» --host db.internal
+myapp --api-key «{{alnum 16}}» --timeout 30s
+myapp --token «{{alnum 16}}»
+myapp --password "«my secret {{alnum 6}}»" --user root
+["myapp","--password","«{{alnum 12}}»","--user","alice"]
+{"args":["--api-key","«{{alnum 16}}»","--port","8080"]}
+{"cmd":"[\"--password\",\"«{{alnum 12}}»\"]"}
+
+// --- Keep cases: empty, ==, weak policy, references, non-secret names ---
+password= next=1
+password=
+password=""
+{"msg":"{\"password\":\"\"}"}
+password: 
+if password == expected_val
+if token==other_val
+secret=my-tls-secret
+secret: my-tls-secret
+key=value
+key=us-east-1
+KEY=us-east-1
+PASS=3
+pass=step1
+pwd=/home/app
+auth=basic
+credentials=default
+token: expired
+token: opaque_label
+secretName: app-tls
+secretName=app-tls
+{"secretName": "app-tls"}
+passwordFile=/run/secrets/db_password
+tokenSecretRef=my-token-secret
+existingSecret: db-credentials
+AWS_ACCESS_KEY_ID=example_id_ref
+max_tokens: 4096
+max_tokens=4096
+prompt_tokens=800
+tokens=1532
+{"tokens": 1532}
+{"tokens": "1532"}
+passwords=3
+API_KEYS=2
+author=alice
+authority=api.example.com
+publicKey=ssh-ed25519
+cacheKey=users:v2:42
+nextPageToken=page_cursor_123
+allowEmptyPassword=true
+tokenExpirationSeconds=3600
+passed=10
+
+// --- Keep cases: harmless values (booleans, statuses, templates, masks, env vars, paths) ---
+password=true
+password=false
+password=null
+password=nil
+password=none
+password=undefined
+password=yes
+password=no
+password=expired
+password=invalid
+password=missing
+password=required
+password=unset
+password=revoked
+password=disabled
+password=enabled
+password=unknown
+password=denied
+password=redacted
+password=rejected
+password=malformed
+password=failed
+password=${DB_PASSWORD}
+password=$(cat /run/secrets/pw)
+password={{ .Values.password }}
+password=%s
+password=%v
+password=<password>
+password=<YOUR_API_KEY>
+password=$DB_PASSWORD
+password=****
+password=xxxx
+password=••••••
+password=DB_PASSWORD
+password=API_KEY_PROD
+password=/etc/ssl/private.key
+password=/var/run/secrets/kubernetes.io/serviceaccount/token
+password=./secret.env
+password=../certs/tls.pem
+password=~/.ssh/id_rsa
+password=C:\certs\server.pem
+password=tls.crt
+password=config/app.yaml
+password=keystore.jks
+
+// --- Keep cases: already redacted (idempotent) ---
+password=[REDACTED]
+{"password":"[REDACTED]"}
+{"msg":"{\"password\":\"[REDACTED]\"}"}
+map[password:[REDACTED]]
+password: [REDACTED]
+
+// --- Keep cases: Form 3 non-scalars ---
+password: |
+password: >
+password: [item1, item2]
+password: {secretKeyRef: {name: db-creds, key: password}}
+password: *db_pw_alias
+password: &db_pw_anchor
+password: !vault secret/data/db
+
+// --- Keep cases: Form 4 flags without values and prose ---
+myapp --password --verbose
+myapp --token -v
+["myapp","--password","--verbose"]
+{"flag":"--password","user":"alice"}
+The --password flag is required for login
+Use --password or --token to authenticate
+The --api-key option must be set before starting
+Pass --password with --username to connect
+See --password. It configures the database credential.
+
+// --- Keep cases: prose, error messages, Kubernetes events ---
+invalid password for user alice
+password: must be at least 8 characters
+token expired during handshake
+missing api_key in request context
+Warning FailedMount pod/web: secret "app-tls" not found
+Normal Pulling pod/web: Pulling image "registry.example.com/app:v1"
+secretKeyRef: {name: db-creds, key: password}
+
+// --- Names written as separate words ---
+API key: «{{alnum 20}}»
+Client Auth Token: «{{alnum 24}}»
+AWS Secret Key = «{{base64 28}}»
+the secret key: used to sign requests
+API key: required
+See the access token: section below
+
+// --- A bare token, secret or key needs a value that looks generated ---
+token: "«{{alnum 37}}»"
+token: «3f2b8c1a-9d4e-4f6a-8b7c-1d2e3f4a5b6c»
+secret: «{{hex 32}}»
+{"credential": "«{{alnum 24}}»"}
+key = «{{alnum 32}}»
+{"auths":{"ghcr.io":{"auth":"«dXNlcjpwYXNzd29yZA==»"}}}
+secret: my-release-postgresql-7d8f9c4b5d-x2x4p
+nginx.ingress.kubernetes.io/auth-secret: basic-auth
+{"auth":"aHR0cHM="}
+key: registry.example.com/app:v1.2.3-rc4
+{"key":"users/42/avatar.png"}
+key: 8f14e45fceea167a5a36dedd4bea2543
+
+// --- Name and value with only a space between ---
+aws configure set aws_secret_access_key «{{base64 40}}»
+machine api.example.com login bob password «{{alnum 12}}»
+ALTER USER app WITH PASSWORD '«hunter2secret»';
+changed password successfully for user42
+password reset requested at 2026-01-01T00:00:00Z
+
+// --- Other ways to write a name and its value ---
+os.environ["DB_PASSWORD"] = "«{{alnum 10}}»"
+<password>«{{alnum 10}}»</password>
+<add key="DbPassword" value="«{{alnum 10}}»" />
+{"env":[{"name":"DB_PASSWORD","value":"«{{alnum 10}}»"},{"name":"HOST","value":"db"}]}
+{"msg":"{\"name\":\"API_KEY\",\"value\":\"«{{alnum 10}}»\"}"}
+passphrase: «correct horse battery staple»
+  password: «two words» # rotated in May
+password: &db «{{alnum 10}}»
+login -u <user> -p <password> [flags]
+{"name":"DB_PASSWORD","valueFrom":{"secretKeyRef":{"name":"db","key":"password"}}}
+{"name":"REPLICAS","value":"3"}
+- key: "password"
+--- input
+  - name: DB_PASSWORD
+    value: «{{alnum 10}}»
+  - name: HOST
+    value: db.internal
+--- want
+  - name: DB_PASSWORD
+    value: [REDACTED]
+  - name: HOST
+    value: db.internal
+--- end
+--- input
+      "name": "API_TOKEN",
+      "value": "«{{alnum 10}}»"
+--- want
+      "name": "API_TOKEN",
+      "value": "[REDACTED]"
+--- end
+--- input
+  - name: DB_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: db
+        key: password
+--- want
+  - name: DB_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: db
+        key: password
+--- end
+
+// --- Source code and schemas ---
+config.password = cfg.Password
+password := os.Getenv("DB_PASSWORD")
+password = getPassword()
+if err := checkPassword(password); err != nil {
+password: str = None
+"password": {"type": "string", "minLength": 8}
+"password": "string"
+password: ENC[AES256_GCM,data:abc,iv:def,tag:ghi,type:str]
+
+// --- What Kubernetes says about Secrets ---
+MountVolume.SetUp failed for volume "db-password" : secret "db-password" not found
+secrets "db-credentials" is forbidden: User "x" cannot get resource "secrets"
+
+// --- Printed in place of a value ---
+DB_PASSWORD:           <set to the key 'password' in secret 'db'>  Optional: false
+  + password             = (sensitive value)
+  ~ password             = (sensitive value)
+  + password             = (known after apply)
+  password = random_password.db.result
+  password = module.db.admin_password
+  db_password: {"type": "string"}
+password: |+x
+https://x-access-token:${GITHUB_TOKEN}@github.com/acme/api.git
+
+// --- Changes, objects and quotes ---
+  ~ master_password      = "«{{alnum 8}}»" -> "«{{alnum 8}}»"
+  ~ secret_string        = "«old {{alnum 8}}»" -> (sensitive value)
+  ~ password             = "«{{alnum 8}}»" -> null
+"password": {"value": "«{{alnum 8}}»", "type": "string"}
+password: '«it''s {{alnum 8}}»'
+PASSWORD='«{{alnum 8}}»' USER='app'
+
+--- input
+"db_password": {
+  "sensitive": true,
+  "type": "string",
+  "value": "Hunter2222"
+},
+"region": {
+  "value": "eu-west-1"
+}
+--- want
+"db_password": {
+  "sensitive": true,
+  "type": "string",
+  "value": "[REDACTED]"
+},
+"region": {
+  "value": "eu-west-1"
+}
+--- end
+
+--- input
+stringData:
+  password: |-
+    hunter2
+
+    second line
+  user: app
+env:
+  - name: DB_PASSWORD
+    value: >
+      hunter2
+  - name: MODE
+    value: |
+      fast
+--- want
+stringData:
+  password: |-
+    [REDACTED]
+
+  user: app
+env:
+  - name: DB_PASSWORD
+    value: >
+      [REDACTED]
+  - name: MODE
+    value: |
+      fast
+--- end
+
+// --- pass and pwd ---
+auth: { user: "app", pass: "«{{alnum 8}}»" }
+{"user":"app","pass":"«{{alnum 8}}»"}
+Server=db;Uid=sa;Pwd=«{{alnum 8}}»;
+{"suite":"api","pass":"first"}
+tests: pass=128 fail=0
+{"pass":"12/14","rate":"98.5%"}
+PWD=/home/app OLDPWD=/
+pwd=/home/app
+pwd: C:\Users\app
+
+// --- Names of several words, and make ---
+{"facebook access_token":"«{{alnum 24}}»"}
+{"Client Secret": "«{{alnum 24}}»"}
+{"the secret": "shared config"}
+SNYK_KEY = "«{{hex 32}}»"
+BUILD_KEY = "linux-amd64-go1.27"
+TEAM_TOKEN ::= "«{{alnum 24}}»"
+
+# foreign-name
+
+// --- Hide cases ---
+密码: «hunter2go»
+数据库密码="«mimi»"
+contraseña = «hunter2go»
+{"contraseña":"«secreta»","usuario":"ana"}
+db.senha=«segredo»
+Mot de passe: «hunter2go»
+пароль: «hunter2go»
+ПАРОЛЬ=«hunter2go»
+ŞİFRE: «hunter2go» şifrə='«gizli»'
+wachtwoord=«geheim»
+
+// --- Keep cases ---
+wachtwoord: verlopen
+La contraseña no es válida
+parola chiave
+{"senha":null,"senhas":3}
+密码错误: user 42
+
+# named-value
+requirepass «{{alnum 12}}»
+masterauth "«{{alnum 12}}»"
+rootpw=«sommer»
+bindpw: «sommer»
+LDAP_BIND_PW=«sommer»
+requirepass is not set
+no_pw_change=true
+
+# named-value
+--- input
+password:
+  «hunter2pw»
+next: 1
+--- end
+
+--- input
+{
+  "password":
+    "«hunter2pw»",
+  "host":
+    "db"
+}
+--- end
+
+--- input
+- name: DB_PASSWORD
+
+  value: «hunter2pw»
+- name: DB_HOST
+--- end
+
+--- input
+- name: DB_PASSWORD
+  # old password=«hunter1pw»
+  value: «hunter2pw»
+--- end
+
+--- input
+password: !!str |
+  «hunter2pw»
+next: 1
+--- end
+
+--- input
+db:
+  password: "«hunter2 and»
+    «some more»"
+  host: db
+--- end
+
+--- input
+passwords:
+  - name: admin
+password:
+  path: /etc/app
+Password:
+  required
+--- end
+
+export DB_PASSWORD="${FALLBACK:-«hunter2pw»}" A_PASSWORD=${OTHER} B_PASSWORD=${C:-${D}}
+password: '«abc",def123»'
+DB_PASSWORD= '«hunter2pw»' HOST= db
+DB_PASSWORD=[«hunter2pw»] tokens=[none]
+X-API-Key: «ABC_XYZ_123»
+password: DB_PASSWORD_2
+password: reset email sent
+password: authentication failed
+password: «correct horse battery»
+--- input
+DB_PASSWORD="hunter"2pw HOST=db
+DB_PORT=1
+--- want
+DB_PASSWORD="[REDACTED]" HOST=db
+DB_PORT=1
+--- end
+~ password = null -> "«hunter2-prod»"
+~ password = "" -> "«hunter2-prod»"
+
+--- input
+DB_PASSWORD=ab"tail42" HOST=db
+--- want
+DB_PASSWORD=[REDACTED] HOST=db
+--- end
+--- input
+DB_PASSWORD='ab'!tail42 HOST=db
+--- want
+DB_PASSWORD='[REDACTED]' HOST=db
+--- end
+DB_PASSWORD=«hello\ world42» HOST=db
+DB_PASSWORD= «madeUp42»
+password= next=1
+password= user logged in
+{"cmd":"x --password=«ab»","b":"c"}
+msg="x password=«ab»" next="y"
+DB_PASSWORD=${FOO:-${BAR:-«madeUp42»}}
+DB_PASSWORD=${FOO:-${BAR}}
+INFO password: authentication failed
+INFO password: reset required
+Password: minimum length is 12
+INFO password: «sommer» failed
+
+--- input
+- name: DB_PASSWORD
+  value: "«first42»
+    «second42»"
+- name: DB_PASSWORD
+  value:
+    «madeUp42»
+- name: DB_PASSWORD
+  value: &pw |
+    «madeUp42»
+- name: LOG_LEVEL
+  value:
+    debug
+password: "
+  «madeUp42»"
+other: x
+--- end
+
+# named-value
+--- PASS: TestHello (0.00s)
+    --- PASS: TestRunBasic/empty (0.00s)
+pass: «Sommer2024»
+machine api.example.com login octocat password «hunter2-prod»
+  --password PASSWORD   Database password
+  --client-secret     OAuth2 client secret
+run --password  «hunter2»
+string password = 3;
+Passwort: mindestens 8 Zeichen
+api_keys: ["«mysecretkey1»", "«mysecretkey2»"]
+passwords: [«hunter2-one», «hunter2-two»]
+passwords = ["«hunter2-one»", "«hunter2-two»"]
+passwords=["«hunter2-one»", "«hunter2-two»"]
+X-Api-Key:[«hunter2-one» «hunter2-two»]
+Password: [press enter]
+passwords: []
+--- input
+passwords:
+  - «hunter2-one»
+  - null
+  - "«hunter2-two»"
+other:
+  - one
+api_keys:
+- «hunter2-three»
+- name: x
+--- end
+
+# named-value
+export DB_PASSWORD=«123456»; ./server
+kubectl --token  «MarbleHorse55» get pods
+docker login --password  «MarbleHorse55» registry.test
+{"passwords":["[REDACTED]","«MarbleHorse55»"]}
+passwords: [«123456», «789012»]
+passwords: 3
+DB_PASSWORD="$USERNAME"«MarbleHorse55»
+Server=db;Database=prod;User Id=app;Pwd=«letmein»;
+Server=db;Database=prod;User Id=app;Pwd=«123456»;
+A=b;PWD=/app;x
+password: field is required
+Error: invalid password: try again later
+mytool --secret «Kx81mQzv72LpTr9d»
+--- input
+password: # generated by chart
+  «MarbleHorse55»
+- name: DB_PASSWORD
+  value: # comment
+    «MarbleHorse55»
+--- end
+--- input
+{"password":
+  "«MarbleHorse55»"}
+--- end
+--- input
+password:{{cr}}
+  «MarbleHorse55»{{cr}}
+key: x{{cr}}
+--- end
+--- input
+password: | # key: password
+  super-secret-line-1
+  super-secret-line-2
+done: 1
+--- want
+password: | # key: password
+  [REDACTED]
+done: 1
+--- end
+--- input
+passwords: # prod
+  - «secret-one»
+  - «secret-two»
+done: 1
+--- end
+--- input
+DB_PASSWORD='MarbleHorse55'-PonyHeel91
+--- want
+DB_PASSWORD='[REDACTED]'
+--- end
+
+# foreign-name
+senha: «hunter2»
+contraseña: «mi-clave-123»
+wachtwoord: verlopen
+
+# named-value
+spring.datasource.password=${DB_PASSWORD:«demoRose42»}
+password: ${vault:app/db}
+password: ${env:DB_PASSWORD}
+password: ${DB_PASSWORD:}
+password=${DB_PASSWORD:0:8}
+password: «garden.frost.cabin»
+password = random_password.db.result
+app --password "«-pineTree9»" --password -v --token --verbose --password "-x"
+docker login --password "$password" registry.example
+kubectl --token "$token" get ns
+  secretKey: db-password
+  secretKey: «minioadmin»
+--- input
+args:
+- --username
+- bob
+- --password
+- «demoRose42»
+- --token
+- "«demoRose43»"
+- --token
+- --verbose
+- --max-tokens
+- 5
+--- end
+--- input
+{
+    "password":
+    "«demoRose42»"
+}
+--- end
+--- input
+- name: PASSWORDS
+  value: 3
+- name: PASS
+  value: «my-bare-pass-99»
+--- end
+--- input
+token: |
+  «{{alnum 40}}»
+token:
+  «{{alnum 40}}»
+token: |
+  some words here
+--- end
+--- input
+kind: Secret
+metadata:
+  annotations:
+    password: |
+      my annotation
+data:
+  k: {{base64 8}}
+--- want
+kind: Secret
+metadata:
+  annotations:
+    password: |
+      [REDACTED]
+data:
+  k: [REDACTED]
+--- end
+--- input
+DB_PASSWORD="abc"'defg'"hijk"
+--- want
+DB_PASSWORD="[REDACTED]"
+--- end
+--- input
+PASSWORD=rose\"petal99
+--- want
+PASSWORD=[REDACTED]
+--- end
+--- input
+{
+  "args": [
+    "--password",
+    "«-pineTree9»",
+    "--password",
+    "--verbose",
+    "--token",
+    "«demoRose43»"
+  ],
+  "db_password": {
+    "sensitive": true,
+    "type": "string",
+    "value": "«hunter2»"
+  },
+  "passwords": []
+}
+--- end
+--- input
+{"passwords": [123456, null]}
+{
+  "passwords": [
+    123456,
+    "hunter2-a",
+    null,
+    "${X}"
+  ]
+}
+--- want
+{"passwords": ["[REDACTED]", null]}
+{
+  "passwords": [
+    "[REDACTED]",
+    "[REDACTED]",
+    null,
+    "${X}"
+  ]
+}
+--- end
+--- input
+outputs:
+  db_password:
+    sensitive: true
+    type: string
+    value: «hunter2»
+  region:
+    value: us-east
+password:
+  minLength: 8
+value: abc
+--- end
+app -password «hunter2» -host x
+app -password -v
+pre-password hunter2
+psw: «hunter2»
+userPsw=«hunter2»
+service-pw: «hunter2»
+--db-pw «hunter2»
+"generate-password": "~1.7.1",
+"generate-password": "^1.7.1"
+error checking password: connection refused
+failed to validate api_key: upstream timeout
+could not get access_token: dial tcp 10.0.0.1:443: i/o timeout
+reading private_key: permission denied
+parsing auth_token: unexpected EOF
+verifying webhook_secret: signature mismatch
+failed to decrypt password: cipher: message authentication failed
+cannot load password: open /run/secrets/db: no such file or directory
+login with password: «hunter2» failed
+client_secret:  48 bytes
+password:       8 bytes
+def connect(password: str, api_key: Optional[str] = None):
+struct Config { password: String, api_key: Option<String> }
+{"tokens": ["the", "quick", "«{{alnum 24}}»"]}
+--- input
+users:
+- name: demo
+  user:
+    token: "«BlueOtter7!»"
+--- end
+--- input
+token: "expired"
+token: "not found"
+token: «abcdef.0123456789abcdef»
+--- end
+--- input
+DB_PASSWORD= «BlueOtter7!» # staging
+DB_PASSWORD= «dGVzdDp0ZXN0YWE=»
+DB_PASSWORD= DB_HOST=db
+DB_PASSWORD= DB_HOST=
+--- end
+--- input
+{"password":
+  "«BlueOtter7!»", "username":"user"}
+--- end
+PASSWORD=${PREFIX}«"BlueOtter7!"»
+PASSWORD=""«'BlueOtter7!'»
+{"cmd": "PASSWORD=${PASSWORD}", "b": "c"}
+{"secrets": ["«{{alnum 24}}»", "db-creds"]}
+{"keys": ["a", "b", "«{{alnum 24}}»"]}
+WARNING! Using --password via the CLI is insecure. Use --password-stdin.
+PASSWORD='«Blue"Otter"»' USER='app'
+password=%DB_PASS%
+docker run -e "DB_PASSWORD=«blue river99»" alpine
+helm upgrade --set 'db.password=«blue river99»' app ./chart
+curl --data-urlencode 'password=«blue river99»' https://example.com
+--- input
+- name: DB_PASSWORD
+  value: «blue"river99»
+- name: DB_PASSWORD
+  value: «blue&x=river99» # note
+--- end
+password: «blue]@river99»
+X-Token: «my-demo-token»
+X-Custom-Token: «mapleRiver99»
+Environment:  DB_USER:  demo
+      DB_PASSWORD:  «!blueRiver99»
+      DB_PASSWORD:  «*blueRiver99»
+password: *default
+image: ghcr.io/example/access-token:v1.2.3@sha256:{{hex 64}}
+image: ghcr.io/example/db-password:latest
+INPUT_API_TOKEN=«mapleRiver99»
+NEXT_PUBLIC_AUTH_TOKEN=«mapleRiver99»
+next_page_token=mapleRiver99
+password = os.environ["DB_PASSWORD"]
+password = process.env['DB_PASSWORD']
+api_key = config["api_key"]
+password = lookup(var.secrets, "db")
+  secretKey: password
+--- input
++password: «blueRiver99»
++- name: DB_PASSWORD
++  value: «blueRiver99»
+--- end
+--- input
+password=\u001b[;password=demo42
+--- want
+password=[REDACTED];password=[REDACTED]
+--- end
+X-Hasura-Admin-Secret: «blueRiver99»
+X-Functions-Key: «my-func-key»
+password: ENC[AES256_GCM,data:{{base64 260}},type:str]
+let password = env::var("DB_PASSWORD")?;
+password = getattr(settings, "DB_PASSWORD", None)
+secret_key_base: <%= ENV["SECRET_KEY_BASE"] %>
+read failed: error: password: EOF
+password: op://Production/DB/password
+password: arn:aws:secretsmanager:us-east-1:123456789012:secret:db-pass
+password: ref+vault://secret/data/db#password
+    token: «abcdef0123456789»
+    token: my-token-name
+~ password = "********" -> "«Amber44»"
+~ password = "[REDACTED]" -> "«Amber44»"
+password: !unsafe «Amber44»
+PASSWORD="$1"
+DB_PASSWORD=$(cat "$PASSWORD_FILE")
+checksum/secret: {{hex 64}}
+error reading client_secret: file not found
+- secretKey: host
+PUBLIC_API_KEY=my-public-key-value-123
+NEXT_PUBLIC_API_KEY=aB3xK9mZ2qP8wL4vN7
+STRIPE_PUBLISHABLE_KEY=aB3xK9mZ2qP8wL4vN7
+publishableKey: aB3xK9mZ2qP8wL4vN7
+password=${secret:db-creds}
+password=${VAULT:secret/app/db}
+password=${aws.secretsmanager:prod/db}
+password=${DB_PASS:0:1000}
+password=${db.password:«hunter2»}
+error checking password: hash mismatch for user alice
+--- input
+env:
+- name: DB_PASSWORD
+  type: secret
+  value: «my-secret-pass»
+- name: DB_PASSWORD
+- name: LOG_LEVEL
+  value: info-level-3
+--- end
+
+# named-value
+requirepass «foobared»
+masterauth "«blue-horse»"
+SSHPASS=«BlueHorse42» sshpass -e ssh host
+sshpass: command not found
+    token: «BlueHorse42» # user
+docker run --env='DB_PASSWORD=«one BlueHorse42»' app
+docker run --env 'DB_PASSWORD=«blue&x=river42»' app
+export 'DB_PASSWORD=«one BlueHorse42»'
+kubectl set env deployment/demo 'DB_PASSWORD=«one BlueHorse42»'
+{"env":"DB_PASSWORD=«blue\u0026river42»"}
+{"url":"/login?password=«blue42»\u0026next=home"}
+existingSecretPasswordKey: redis-password
+existingSecretKey: redis-password
+password: $__file{/etc/secrets/db-password}
+# named-value
+existingPassword=«BlueHorse42»
+existingApiKey=«aB3xK9mZ2qP8wL4v»
+curl -d "client_secret=«mysecret42»&client_id=my-app&grant_type=client_credentials" https://auth.example.com/token
+psql --dbname "password=«secret123»;host=db.internal;port=5432"
+    requirepass «foobared»
++masterauth "«blue-horse»"
+requirepass "«my blue horse»"
+password=${DB_PASS:«123456»}
+wachtwoord: niet-geldig
+--- input
+name: DB_PASSWORD
+---
+name: LOG_LEVEL
+value: info-level-3
+--- end
+--- input
+env:
+- name: DB_PASSWORD
+  example:
+    value: not-a-secret-123
+--- end
+--- input
+env:
+- name: DB_PASSWORD
+  tags:
+    - prod
+  value: «my-secret-pass»
+--- end
+--- input
+- Name: DB_PASSWORD
+  Type: secret
+  Value: «my-secret-pass»
+--- end
+# named-value
+PUBLIC_S3_SECRET_ACCESS_KEY=«MapleLake42»
+PUBLIC_BUCKET_SIGNING_KEY=«MapleLake42»
+export "DB_PASSWORD=${DB_PASSWORD:-«LakeWood42»}"
+helm upgrade demo ./chart --set 'db.password=«LakeWood42»,replicaCount=3'
+sh -c 'DB_PASSWORD=«LakeWood42»; echo ready'
+password: "«$__env{MY_USERNAME}:LakeWood42»"
+--- input
+- name: DB_PASSWORD
+  metadata:
+    value: harmless
+  value: «LakeWood42»
+--- end

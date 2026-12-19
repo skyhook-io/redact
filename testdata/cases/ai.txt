@@ -1,0 +1,224 @@
+# anthropic-key
+seen «sk-ant-api03-{{url64 40}}{{alnum 1}}» here
+{"provider":"anthropic","header":"«sk-ant-admin01-{{url64 93}}AA»"}
+2026-01-01T12:00:00Z INFO session «sk-ant-oat01-{{url64 93}}AA» active
+2026-01-01T12:00:00Z INFO refresh «sk-ant-ort01-{{url64 93}}AA» done
+docs mention sk-ant-api03-your-key-here
+docs mention sk-ant-api03-replace-with-your-actual-key-here
+short sk-ant-short123 ignored
+
+# aws-bedrock-key
+2026-01-01T12:00:00Z INFO invoke «ABSKQmVkcm9ja0FQSUtleS{{base64 110}}=» us-east-1
+short ABSKQmVkcm9ja0FQSUtleS{{base64 20}} ignored
+
+# aws-bedrock-short-term-key
+{"runtime":"bedrock","value":"«bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t{{base64 80}}==»"}
+docs mention bedrock-api-key-example-placeholder here
+
+# blaxel-key
+2026-01-01T12:00:00Z INFO sandbox «bl_{{lower 32}}» started
+short bl_{{lower 16}} ignored
+identifier bl_my_sandbox_service_configuration_name kept
+letters bl_abcdefghijklmnopqrstuvwxyzabcdef kept
+
+# cartesia-key
+{"voice":"cartesia","value":"«sk_car_{{alnum 20}}»"}
+short sk_car_{{alnum 12}} ignored
+docs mention the sk_car_ prefix
+
+# cerebras-key
+2026-01-01T12:00:00Z INFO model call «csk-{{alnum 48}}» ok
+service csk-inference-gateway-production-deployment-v1 ready
+short csk-{{alnum 16}} ignored
+
+# cohere-key
+2026-01-01T12:00:00Z INFO cohere «co_{{alnum 40}}» ok
+column co_{{alnum 12}} ignored
+
+# composio-key
+{"integration":"composio","value":"«ak_{{alnum 20}}»"}
+identifier ak_my_application_config_value kept
+letters ak_abcdefghijklmnopqrst kept
+digits ak_01234567890123456789 kept
+short ak_{{alnum 12}} ignored
+
+# cursor-key
+2026-01-01T12:00:00Z INFO agent «crsr_{{url64 32}}» connected
+short crsr_{{alnum 10}} ignored
+docs mention the crsr_ prefix
+
+# daytona-key
+{"workspace":"daytona","value":"«dtn_{{hex 64}}»"}
+short dtn_{{hex 32}} ignored
+
+# e2b-key
+{"sandbox":"e2b","value":"«e2b_{{hex 40}}»"}
+short e2b_{{hex 20}} ignored
+
+# elevenlabs-key
+2026-01-01T12:00:00Z INFO tts «sk_{{hex 48}}» latency=120ms
+identifier sk_my_voice_synthesis_configuration_setting_value kept
+letters sk_abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd kept
+short sk_{{hex 32}} ignored
+
+# firecrawl-key
+{"crawler":"firecrawl","value":"«fc-{{hex 32}}»"}
+service fc-web-crawler-production-worker-deployment ready
+letters fc-abcdefabcdefabcdefabcdefabcdef kept
+short fc-{{hex 16}} ignored
+
+# fireworks-key
+2026-01-01T12:00:00Z INFO inference «fw_{{alnum 24}}» status=200
+identifier fw_router_update_handler_production_v2 kept
+letters fw_abcdefghijklmnopqrstuvwxyz kept
+short fw_{{alnum 12}} ignored
+
+# google-gemini-key
+{"model":"gemini","value":"«AQ.Ab8RN6{{url64 44}}»"}
+wrong prefix AQ.Ab8RN5{{url64 44}} ignored
+short AQ.Ab8RN6{{url64 20}} ignored
+
+# groq-key
+2026-01-01T12:00:00Z INFO completion «gsk_{{alnum 52}}» done
+short gsk_{{alnum 20}} ignored
+docs mention the gsk_ prefix
+
+# huggingface-org-token
+2026-01-01T12:00:00Z INFO org «api_org_{{alnum 34}}» fetched
+short api_org_{{alnum 20}} ignored
+
+# huggingface-token
+{"hub":"huggingface","value":"«hf_{{alnum 34}}»"}
+parser.add_argument("--model", default='«hf_{{alpha 34}}»')
+identifier hf_model_cache_directory_location_default kept
+short hf_{{alnum 20}} ignored
+
+# jina-key
+2026-01-01T12:00:00Z INFO rerank «jina_{{url64 60}}» ok
+short jina_{{url64 20}} ignored
+docs mention the jina_ prefix
+
+# labelbox-key
+{"platform":"labelbox","value":"«lbx_{{url64 43}}»"}
+2026-01-01T12:00:00Z INFO managed «rma_{{url64 43}}» ok
+short lbx_{{url64 20}} ignored
+short rma_{{url64 20}} ignored
+
+# langfuse-secret-key
+2026-01-01T12:00:00Z INFO trace «sk-lf-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» flushed
+public pk-lf-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}} kept
+short sk-lf-{{hex 8}}-{{hex 4}} ignored
+
+# langsmith-key
+{"tracing":"langsmith","value":"«lsv2_pt_{{hex 32}}_{{hex 10}}»"}
+2026-01-01T12:00:00Z INFO service «lsv2_sk_{{alnum 32}}_{{alnum 10}}» ready
+short lsv2_pt_{{hex 16}} ignored
+short lsv2_sk_{{hex 16}} ignored
+
+# llamacloud-key
+2026-01-01T12:00:00Z INFO parse «llx-{{alnum 48}}» completed
+service llx-parser-worker-production-deployment-east ready
+short llx-{{alnum 20}} ignored
+
+# mem0-key
+{"memory":"mem0","value":"«m0-{{alnum 32}}»"}
+service m0-memory-indexer-production-deployment ready
+letters m0-abcdefghijklmnopqrstuvwxyzabcdef kept
+short m0-{{alnum 12}} ignored
+
+# minimax-key
+2026-01-01T12:00:00Z INFO chat «sk-api-{{url64 119}}» status=200
+short sk-api-{{url64 30}} ignored
+docs mention the sk-api- prefix
+
+# nvidia-key
+{"nim":"nvidia","value":"«nvapi-{{url64 64}}»"}
+short nvapi-{{url64 20}} ignored
+docs mention the nvapi- prefix
+
+# openai-key
+job=task-{{alnum 48}} volume=disk-service-{{lower 24}} ok
+seen «sk-proj-{{url64 40}}{{alnum 1}}» here
+seen «sk-svcacct-{{url64 40}}{{alnum 1}}» here
+seen «sk-admin-{{url64 40}}{{alnum 1}}» here
+seen «sk-service-{{url64 40}}{{alnum 1}}» here
+seen «sk-None-{{url64 40}}{{alnum 1}}» here
+seen «sk-{{alnum 20}}T3BlbkFJ{{alnum 20}}» here
+seen «sk-org-{{url64 20}}T3BlbkFJ{{url64 20}}» here
+docs mention sk-your-key-here as a placeholder
+docs mention sk-proj-replace-with-your-actual-key as a placeholder
+service sk-my-service-name-production ready
+service sk-service-account-name-production ready
+short sk-proj-12345 ignored
+docs mention sk-proj-xxxxxxxxxxxxxxxxxxxxxxxx as a placeholder
+
+# openai-legacy-key
+seen «sk-{{alnum 48}}» here
+sku=sk-internationalization
+short sk-{{alnum 12}} ignored
+
+# openrouter-key
+2026-01-01T12:00:00Z INFO route «sk-or-v1-{{hex 64}}» model=claude
+short sk-or-v1-{{hex 32}} ignored
+
+# perplexity-key
+{"search":"perplexity","value":"«pplx-{{alnum 48}}»"}
+service pplx-mcp-server-production-deployment-west ready
+short pplx-{{alnum 20}} ignored
+
+# pinecone-key
+2026-01-01T12:00:00Z INFO upsert «pcsk_{{alnum 6}}_{{alnum 63}}» count=10
+{"index":"pinecone","value":"«pckey_{{alnum 6}}_{{alnum 63}}»"}
+short pcsk_{{alnum 6}}_{{alnum 12}} ignored
+short pckey_{{alnum 6}}_{{alnum 12}} ignored
+
+# replicate-token
+2026-01-01T12:00:00Z INFO predict «r8_{{alnum 37}}» queued
+short r8_{{alnum 20}} ignored
+docs mention the r8_ prefix
+
+# retell-key
+{"agent":"retell","value":"«key_{{hex 28}}»"}
+identifier key_my_agent_configuration_value kept
+letters key_abcdefabcdefabcdefabcdefabcd kept
+md5 key_{{hex 32}} ignored
+short key_{{hex 16}} ignored
+
+# runpod-key
+2026-01-01T12:00:00Z INFO pod «rpa_{{upper 40}}{{alnum 6}}» started
+short rpa_{{upper 20}}{{alnum 6}} ignored
+lowercase rpa_{{lower 40}}{{alnum 6}} ignored
+
+# tavily-key
+2026-01-01T12:00:00Z INFO search «tvly-dev-{{alnum 32}}» ok
+{"search":"tavily","value":"«tvly-{{alnum 6}}-{{alnum 42}}»"}
+{"search":"tavily","value":"«tvly-{{alnum 32}}»"}
+docs mention tvly-dev-your-api-key-placeholder here
+short tvly-{{alnum 12}} ignored
+
+# together-key
+2026-01-01T12:00:00Z INFO infer «tgp_v1_{{url64 43}}» done
+short tgp_v1_{{url64 20}} ignored
+docs mention the tgp_v1_ prefix
+
+# vercel-ai-gateway-key
+{"gateway":"vercel","value":"«vck_{{url64 56}}»"}
+short vck_{{alnum 12}} ignored
+docs mention the vck_ prefix
+
+# voyage-key
+2026-01-01T12:00:00Z INFO embed «pa-{{url64 43}}» dims=1024
+deployment pa-my-super-long-kubernetes-deployment-name-123 ready
+lowercase pa-abcdefghijklmnopqrstuvwxyzabcdefghijklmno kept
+short pa-{{url64 20}} ignored
+
+# wandb-key
+{"tracker":"wandb","value":"«wandb_v1_{{alnum 77}}»"}
+short wandb_v1_{{alnum 30}} ignored
+wrong version wandb_v2_{{alnum 77}} ignored
+
+# xai-key
+2026-01-01T12:00:00Z INFO infer «xai-{{alnum 80}}» status=200
+{"manage":"xai","value":"«xai-token-{{alnum 80}}»"}
+service xai-inference-gateway-production-deployment-v2 ready
+short xai-{{alnum 20}} ignored

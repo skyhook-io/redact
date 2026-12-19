@@ -1,0 +1,2 @@
+go test fuzz v1
+string("AuthoriZAtion:AAA0AAAAA 0000000A")

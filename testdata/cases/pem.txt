@@ -1,0 +1,227 @@
+# private-key
+{"v":"«-----BEGIN PRIVATE KEY-----\n{{base64 64}}\n{{base64 32}}\n-----END PRIVATE KEY-----»","ok":true}
+{"m":"{\"v\":\"«-----BEGIN RSA PRIVATE KEY-----\\n{{base64 64}}\\n-----END RSA PRIVATE KEY-----»\"}"}
+v="«-----BEGIN EC PRIVATE KEY-----\r\n{{base64 64}}\r\n-----END EC PRIVATE KEY-----»"
+seen «-----BEGIN PRIVATE KEY----- {{base64 64}} {{base64 24}} -----END PRIVATE KEY-----» here
+seen «-----BEGIN PRIVATE KEY-----{{base64 64}}-----END PRIVATE KEY-----» here
+{"v":"«-----BEGIN PRIVATE KEY-----\n{{base64 30}}\/{{base64 30}}\n-----END PRIVATE KEY-----»"}
+{"v":"«-----BEGIN PRIVATE KEY-----\n{{base64 64}}\n{{base64 24}}»","after":"kept"}
+seen «-----BEGIN PRIVATE KEY----- {{base64 40}}» trailing text
+{"v":"«-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,{{hex 32}}\n\n{{base64 64}}\n-----END RSA PRIVATE KEY-----»"}
+seen «-----BEGIN PGP PRIVATE KEY BLOCK-----\n{{base64 64}}\n-----END PGP PRIVATE KEY BLOCK-----» done
+expected -----BEGIN PRIVATE KEY----- at the start
+files begin with -----BEGIN PRIVATE KEY----- and end with -----END PRIVATE KEY-----
+{"hint":"-----BEGIN PRIVATE KEY-----"}
+{"c":"-----BEGIN CERTIFICATE-----\n{{base64 64}}\n-----END CERTIFICATE-----"}
+{"p":"-----BEGIN PUBLIC KEY-----\n{{base64 64}}\n-----END PUBLIC KEY-----"}
+{"p":"-----BEGIN RSA PUBLIC KEY-----\n{{base64 64}}\n-----END RSA PUBLIC KEY-----"}
+
+--- input
+before
+-----BEGIN PRIVATE KEY-----
+{{base64 64}}
+{{base64 64}}
+{{base64 24}}==
+-----END PRIVATE KEY-----
+after
+--- want
+before
+[REDACTED]
+after
+--- end
+
+--- input
+-----BEGIN RSA PRIVATE KEY-----
+Proc-Type: 4,ENCRYPTED
+DEK-Info: AES-128-CBC,{{hex 32}}
+
+{{base64 64}}
+{{base64 32}}
+-----END RSA PRIVATE KEY-----
+done
+--- want
+[REDACTED]
+done
+--- end
+
+--- input
+-----BEGIN PGP PRIVATE KEY BLOCK-----
+Version: GnuPG v2
+
+{{base64 64}}
+{{base64 16}}
+={{base64 4}}
+-----END PGP PRIVATE KEY BLOCK-----
+next
+--- want
+[REDACTED]
+next
+--- end
+
+--- input
+  + -----BEGIN OPENSSH PRIVATE KEY-----
+  + {{base64 64}}
+  + {{base64 24}}
+  + -----END OPENSSH PRIVATE KEY-----
+  ok
+--- want
+  + [REDACTED]
+  ok
+--- end
+
+--- input
+v = "-----BEGIN PRIVATE KEY-----
+{{base64 64}}
+-----END PRIVATE KEY-----"
+next = 1
+--- want
+v = "[REDACTED]
+"
+next = 1
+--- end
+
+--- input
+-----BEGIN PRIVATE KEY-----{{cr}}
+{{base64 64}}{{cr}}
+-----END PRIVATE KEY-----{{cr}}
+after{{cr}}
+--- want
+[REDACTED]{{cr}}
+after{{cr}}
+--- end
+
+--- input
+2026-01-01T00:00:00Z api-pod -----BEGIN PRIVATE KEY-----
+2026-01-01T00:00:00Z api-pod {{base64 64}}
+2026-01-01T00:00:00Z api-pod {{base64 12}}==
+2026-01-01T00:00:00Z api-pod -----END PRIVATE KEY-----
+2026-01-01T00:00:00Z api-pod server started
+--- want
+2026-01-01T00:00:00Z api-pod [REDACTED]
+2026-01-01T00:00:00Z api-pod [REDACTED]
+2026-01-01T00:00:00Z api-pod [REDACTED]
+2026-01-01T00:00:00Z api-pod [REDACTED]
+2026-01-01T00:00:00Z api-pod server started
+--- end
+
+--- input
+-----BEGIN PRIVATE KEY-----
+{{base64 64}}
+server started normally
+another log line
+--- want
+[REDACTED]
+server started normally
+another log line
+--- end
+
+--- input
+2026-01-01T00:00:00Z api-pod -----BEGIN PRIVATE KEY-----
+2026-01-01T00:00:00Z api-pod {{base64 64}}
+2026-01-01T00:00:00Z api-pod {{base64 12}}==
+2026-01-01T00:00:00Z api-pod Second1234==
+2026-01-01T00:00:00Z api-pod server started
+--- want
+2026-01-01T00:00:00Z api-pod [REDACTED]
+2026-01-01T00:00:00Z api-pod [REDACTED]
+2026-01-01T00:00:00Z api-pod [REDACTED]
+2026-01-01T00:00:00Z api-pod Second1234==
+2026-01-01T00:00:00Z api-pod server started
+--- end
+
+--- input
+-----BEGIN CERTIFICATE-----
+{{base64 64}}
+-----END CERTIFICATE-----
+--- end
+
+--- input
+-----BEGIN PUBLIC KEY-----
+{{base64 64}}
+-----END PUBLIC KEY-----
+--- end
+--- input
+-----BEGIN PGP PRIVATE KEY BLOCK-----
+
+{{base64 64}}
+{{base64 64}}
+-----END PGP PRIVATE KEY BLOCK-----
+done
+--- want
+[REDACTED]
+done
+--- end
+
+--- input
+INFO key=-----BEGIN PRIVATE KEY-----
+INFO {{base64 64}}
+INFO {{base64 64}}
+INFO -----END PRIVATE KEY-----
+INFO started
+--- want
+INFO key=[REDACTED]
+INFO [REDACTED]
+INFO [REDACTED]
+INFO [REDACTED]
+INFO started
+--- end
+
+--- input
+var key = "-----BEGIN PRIVATE KEY-----\n" +
+	"{{base64 64}}\n" +
+	"{{base64 24}}\n" +
+	"-----END PRIVATE KEY-----\n"
+--- want
+var key = "[REDACTED]\n" +
+	"[REDACTED]\n" +
+	"[REDACTED]\n" +
+	"[REDACTED]\n"
+--- end
+
+--- input
+-----BEGIN PRIVATE KEY-----
+{{base64 64}}
+aaaa
+-----END PRIVATE KEY-----
+after
+--- want
+[REDACTED]
+after
+--- end
+
+# private-key
+--- input
+-----BEGIN PRIVATE KEY-----
+
+{{base64 64}}
+
+{{base64 64}}
+-----END PRIVATE KEY-----
+Done
+--- want
+[REDACTED]
+
+
+Done
+--- end
+--- input
+{"level":"info","msg":"-----BEGIN RSA PRIVATE KEY-----"}
+{"level":"info","msg":"«{{base64 64}}»"}
+{"level":"info","msg":"«{{base64 20}}»"}
+{"level":"info","msg":"«-----END RSA PRIVATE KEY-----»"}
+{"level":"info","msg":"ready"}
+--- end
+--- input
+{"log":"-----BEGIN PRIVATE KEY-----\n","stream":"stdout","time":"2026-01-02T03:04:05Z"}
+{"log":"«{{base64 64}}»\n","stream":"stdout","time":"2026-01-02T03:04:05Z"}
+{"log":"«-----END PRIVATE KEY-----»\n","stream":"stdout","time":"2026-01-02T03:04:05Z"}
+--- end
+--- input
+level=info msg="-----BEGIN PRIVATE KEY-----"
+level=info msg="«{{base64 64}}»"
+level=info msg="«-----END PRIVATE KEY-----»"
+--- end
+--- input
+{"pattern":"-----BEGIN PRIVATE KEY-----","name":"keys"}
+{"pattern":"AKIA","name":"aws"}
+--- end

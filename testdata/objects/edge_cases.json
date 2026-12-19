@@ -1,0 +1,566 @@
+[
+  {
+    "name": "big_integers_and_number_policy",
+    "input": {
+      "snowflakeId": 90071992547409931234567890,
+      "negativeBig": -90071992547409931234567890,
+      "pinPassword": 123456,
+      "passwords": 3,
+      "tokens": 42,
+      "apiKey": [
+        "hunter2-a",
+        98765
+      ],
+      "apiKeys": [
+        "hunter2-b",
+        5
+      ],
+      "allowEmptyPassword": false,
+      "password": true,
+      "token": null
+    },
+    "want": {
+      "snowflakeId": 90071992547409931234567890,
+      "negativeBig": -90071992547409931234567890,
+      "pinPassword": "[REDACTED]",
+      "passwords": 3,
+      "tokens": 42,
+      "apiKey": [
+        "[REDACTED]",
+        "[REDACTED]"
+      ],
+      "apiKeys": [
+        "[REDACTED]",
+        "[REDACTED]"
+      ],
+      "allowEmptyPassword": false,
+      "password": true,
+      "token": null
+    }
+  },
+  {
+    "name": "embedded_json_unchanged_and_indented",
+    "input": {
+      "unchanged": "{ \"z\": 1, \"a\": \"plain\" }",
+      "multiline": "{\n  \"html\": \"<a>&</a>\",\n  \"password\": \"hunter2-prod\"\n}"
+    },
+    "want": {
+      "unchanged": "{ \"z\": 1, \"a\": \"plain\" }",
+      "multiline": "{\n  \"html\": \"<a>&</a>\",\n  \"password\": \"[REDACTED]\"\n}"
+    }
+  },
+  {
+    "name": "nested_json_twice_deep",
+    "input": {
+      "outer": "{\"inner\":\"{\\\"password\\\":\\\"hunter2-deep\\\",\\\"tag\\\":\\\"<b>&</b>\\\"}\",\"keep\":true}"
+    },
+    "want": {
+      "outer": "{\"inner\":\"{\\\"password\\\":\\\"[REDACTED]\\\",\\\"tag\\\":\\\"<b>&</b>\\\"}\",\"keep\":true}"
+    }
+  },
+  {
+    "name": "duplicate_keys_in_embedded_string_no_error",
+    "input": {
+      "raw": "{\"host\":\"a.local\",\"host\":\"b.local\"}"
+    },
+    "want": {
+      "raw": "{\"host\":\"a.local\",\"host\":\"b.local\"}"
+    }
+  },
+  {
+    "name": "shell_default",
+    "input": {
+      "password": "${VALUE:-hunter2pw}",
+      "api_key": "${VALUE}"
+    },
+    "want": {
+      "password": "${VALUE:-[REDACTED]}",
+      "api_key": "${VALUE}"
+    }
+  },
+  {
+    "name": "command_and_args",
+    "input": [
+      {
+        "command": [
+          "curl"
+        ],
+        "args": [
+          "-su",
+          "bob:hunter2pw",
+          "https://api"
+        ]
+      },
+      {
+        "command": [
+          "mysql"
+        ],
+        "args": [
+          "-uroot",
+          "-phunter2pw"
+        ]
+      },
+      {
+        "command": [
+          "docker",
+          "login"
+        ],
+        "args": [
+          "-p",
+          "AA BB123"
+        ]
+      },
+      {
+        "command": [
+          "mysql"
+        ],
+        "args": [
+          "-p$DB_PASS"
+        ]
+      },
+      {
+        "command": [
+          "docker",
+          "login",
+          "--password"
+        ],
+        "args": [
+          "demoP4ss",
+          "registry"
+        ]
+      }
+    ],
+    "want": [
+      {
+        "command": [
+          "curl"
+        ],
+        "args": [
+          "-su",
+          "bob:[REDACTED]",
+          "https://api"
+        ]
+      },
+      {
+        "command": [
+          "mysql"
+        ],
+        "args": [
+          "-uroot",
+          "-p[REDACTED]"
+        ]
+      },
+      {
+        "command": [
+          "docker",
+          "login"
+        ],
+        "args": [
+          "-p",
+          "[REDACTED]"
+        ]
+      },
+      {
+        "command": [
+          "mysql"
+        ],
+        "args": [
+          "-p$DB_PASS"
+        ]
+      },
+      {
+        "command": [
+          "docker",
+          "login",
+          "--password"
+        ],
+        "args": [
+          "[REDACTED]",
+          "registry"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "masked_command",
+    "input": [
+      "curl",
+      "-u",
+      "user:[REDACTED]"
+    ],
+    "want": [
+      "curl",
+      "-u",
+      "user:[REDACTED]"
+    ]
+  },
+  {
+    "name": "lists_of_descriptions",
+    "input": {
+      "passwords": [
+        {
+          "name": "abc",
+          "region": "west",
+          "value": "hunter2pw"
+        }
+      ],
+      "tokens": [
+        {
+          "type": "word",
+          "value": "hello"
+        }
+      ]
+    },
+    "want": {
+      "passwords": [
+        {
+          "name": "abc",
+          "region": "west",
+          "value": "[REDACTED]"
+        }
+      ],
+      "tokens": [
+        {
+          "type": "word",
+          "value": "hello"
+        }
+      ]
+    }
+  },
+  {
+    "name": "pairs_in_other_languages",
+    "input": {
+      "env": [
+        {
+          "name": "CONTRASEÑA",
+          "value": "hunter2-prod"
+        },
+        {
+          "name": "IDIOMA",
+          "value": "es"
+        }
+      ]
+    },
+    "want": {
+      "env": [
+        {
+          "name": "CONTRASEÑA",
+          "value": "[REDACTED]"
+        },
+        {
+          "name": "IDIOMA",
+          "value": "es"
+        }
+      ]
+    }
+  },
+  {
+    "name": "numbers_in_secret_lists",
+    "input": {
+      "passwords": [
+        123456,
+        789012
+      ],
+      "apiKeys": [
+        123456
+      ],
+      "passwordsCount": 2,
+      "tokens": [
+        12,
+        34
+      ],
+      "keys": [
+        1,
+        2
+      ]
+    },
+    "want": {
+      "passwords": [
+        "[REDACTED]",
+        "[REDACTED]"
+      ],
+      "apiKeys": [
+        "[REDACTED]"
+      ],
+      "passwordsCount": 2,
+      "tokens": [
+        12,
+        34
+      ],
+      "keys": [
+        1,
+        2
+      ]
+    }
+  },
+  {
+    "name": "names_in_capitals",
+    "input": {
+      "DB_SECRET": "hunter2",
+      "db_secret": "hunter2",
+      "HEROKU_KEY": "aB3xK9mZ2qP8wL4v",
+      "heroku_key": "production-main",
+      "env": [
+        {
+          "name": "HEROKU_KEY",
+          "value": "aB3xK9mZ2qP8wL4v"
+        },
+        {
+          "name": "CACHE_KEY",
+          "value": "users-list"
+        }
+      ]
+    },
+    "want": {
+      "DB_SECRET": "[REDACTED]",
+      "db_secret": "hunter2",
+      "HEROKU_KEY": "[REDACTED]",
+      "heroku_key": "production-main",
+      "env": [
+        {
+          "name": "HEROKU_KEY",
+          "value": "[REDACTED]"
+        },
+        {
+          "name": "CACHE_KEY",
+          "value": "users-list"
+        }
+      ]
+    }
+  },
+  {
+    "name": "bundler_and_described_secret",
+    "input": {
+      "BUNDLE_GEMS__EXAMPLE__COM": "user:hunter2",
+      "db_secret": {
+        "sensitive": true,
+        "value": "aB3xK9mZ2qP8wL4v"
+      }
+    },
+    "want": {
+      "BUNDLE_GEMS__EXAMPLE__COM": "[REDACTED]",
+      "db_secret": {
+        "sensitive": true,
+        "value": "[REDACTED]"
+      }
+    }
+  },
+  {
+    "name": "secret_in_the_name_of_a_pair",
+    "input": {
+      "name": "BUNDLE_GEMS__EXAMPLE password=MarbleHorse55",
+      "value": "ok"
+    },
+    "want": {
+      "name": "BUNDLE_GEMS__EXAMPLE password=[REDACTED]",
+      "value": "ok"
+    }
+  },
+  {
+    "name": "default_in_an_argument",
+    "input": {
+      "command": [
+        "mysql",
+        "-p${DB:-MarbleHorse55}"
+      ]
+    },
+    "want": {
+      "command": [
+        "mysql",
+        "-p${DB:-[REDACTED]}"
+      ]
+    }
+  },
+  {
+    "name": "command_in_a_command",
+    "input": {
+      "command": [
+        "docker",
+        "run",
+        "redis",
+        "redis-cli",
+        "-a",
+        "MarbleHorse55"
+      ]
+    },
+    "want": {
+      "command": [
+        "docker",
+        "run",
+        "redis",
+        "redis-cli",
+        "-a",
+        "[REDACTED]"
+      ]
+    }
+  },
+  {
+    "name": "numbers_after_secret_names",
+    "input": {
+      "passwords": [
+        {
+          "name": "alice",
+          "value": 123456
+        }
+      ],
+      "args": [
+        "--password",
+        123456,
+        "--max-tokens",
+        5
+      ],
+      "n": {
+        "passwords": 3
+      }
+    },
+    "want": {
+      "passwords": [
+        {
+          "name": "alice",
+          "value": "[REDACTED]"
+        }
+      ],
+      "args": [
+        "--password",
+        "[REDACTED]",
+        "--max-tokens",
+        5
+      ],
+      "n": {
+        "passwords": 3
+      }
+    }
+  },
+  {
+    "name": "two_defaults",
+    "input": {
+      "password": "${A:-secret1} and ${HOST}"
+    },
+    "want": {
+      "password": "[REDACTED]"
+    }
+  },
+  {
+    "name": "command_name_as_argument",
+    "input": {
+      "a": [
+        "mysql",
+        "-pOrchard42",
+        "mysql"
+      ],
+      "b": [
+        "curl",
+        "-u",
+        "alice:Rose42!",
+        "https://test/curl"
+      ],
+      "command": [
+        "docker",
+        "login"
+      ],
+      "args": [
+        "-p",
+        "MySecretPass99",
+        "my.reg/mysql"
+      ]
+    },
+    "want": {
+      "a": [
+        "mysql",
+        "-p[REDACTED]",
+        "mysql"
+      ],
+      "b": [
+        "curl",
+        "-u",
+        "alice:[REDACTED]",
+        "https://test/curl"
+      ],
+      "command": [
+        "docker",
+        "login"
+      ],
+      "args": [
+        "-p",
+        "[REDACTED]",
+        "my.reg/mysql"
+      ]
+    }
+  },
+  {
+    "name": "password_starts_with_a_dash",
+    "input": {
+      "args": [
+        "--password",
+        "-pineTree9",
+        "--password",
+        "--verbose"
+      ]
+    },
+    "want": {
+      "args": [
+        "--password",
+        "[REDACTED]",
+        "--password",
+        "--verbose"
+      ]
+    }
+  },
+  {
+    "name": "spring_default",
+    "input": {
+      "password": "${DB_PASSWORD:demoRose42}"
+    },
+    "want": {
+      "password": "${DB_PASSWORD:[REDACTED]}"
+    }
+  },
+  {
+    "name": "command_after_a_wrapper",
+    "input": {
+      "command": ["sudo", "docker", "login", "-u", "admin", "-p", "demoRose42"],
+      "args": ["kubectl", "exec", "web", "--", "redis-cli", "-a", "demoRose43"]
+    },
+    "want": {
+      "command": ["sudo", "docker", "login", "-u", "admin", "-p", "[REDACTED]"],
+      "args": ["kubectl", "exec", "web", "--", "redis-cli", "-a", "[REDACTED]"]
+    }
+  },
+  {
+    "name": "secret_with_templates",
+    "input": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "stringData": {"a": "${DB_PASSWORD}", "b": "${DB_PASSWORD:-demoRose42}", "c": "{{ .Values.password }}"}
+    },
+    "want": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "stringData": {"a": "${DB_PASSWORD}", "b": "${DB_PASSWORD:-[REDACTED]}", "c": "{{ .Values.password }}"}
+    }
+  },
+  {
+    "name": "tokens_of_a_model",
+    "input": {
+      "logprobs": {"tokens": ["Hello", " world", "quick"], "token_logprobs": [-0.1, -0.2, -0.3]}
+    },
+    "want": {
+      "logprobs": {"tokens": ["Hello", " world", "quick"], "token_logprobs": [-0.1, -0.2, -0.3]}
+    }
+  },
+  {
+    "name": "lists_under_weak_names",
+    "input": {
+      "secrets": ["aBcd12eF34gH56ijk78LMno", "db-creds"],
+      "keys": ["a", "b"],
+      "args": ["-pw", "demoRose42"],
+      "command": ["/usr/bin/env", "redis-cli", "-a", "demoRose43"]
+    },
+    "want": {
+      "secrets": ["[REDACTED]", "db-creds"],
+      "keys": ["a", "b"],
+      "args": ["-pw", "[REDACTED]"],
+      "command": ["/usr/bin/env", "redis-cli", "-a", "[REDACTED]"]
+    }
+  }
+]

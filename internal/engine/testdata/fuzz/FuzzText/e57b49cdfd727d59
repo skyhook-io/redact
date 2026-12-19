@@ -1,0 +1,2 @@
+go test fuzz v1
+string("podman \flogin -u bob -p RQlq74dt quay.io")

@@ -1,0 +1,311 @@
+# 1password-secret-key
+2026-01-01T12:00:00Z INFO unlock «A3-{{upper 6}}-{{upper 11}}-{{upper 5}}-{{upper 5}}-{{upper 5}}» ok
+{"vault":"1password","value":"«A3-{{upper 6}}-{{upper 6}}-{{upper 5}}-{{upper 5}}-{{upper 5}}-{{upper 5}}»"}
+short A3-{{upper 6}}-{{upper 5}} ignored
+lowercase a3-{{lower 6}}-{{lower 11}}-{{lower 5}}-{{lower 5}}-{{lower 5}} ignored
+
+# 1password-service-account-token
+{"vault":"1password","value":"«ops_eyJ{{url64 200}}»"}
+short ops_eyJ{{url64 40}} ignored
+docs mention the ops_eyJ prefix
+
+# age-secret-key
+2026-01-01T12:00:00Z INFO decrypt «AGE-SECRET-KEY-1{{upper 58}}» done
+2026-01-01T12:00:00Z INFO decrypt «AGE-SECRET-KEY-PQ-1{{upper 58}}» done
+public recipient age1{{lower 58}} kept
+short AGE-SECRET-KEY-1{{upper 20}} ignored
+
+# akamai-edgegrid-token
+{"edge":"akamai","value":"«akab-{{lower 16}}-{{lower 16}}»"}
+short akab-{{lower 8}}-{{lower 8}} ignored
+docs mention the akab- prefix
+
+# alibaba-access-key-id
+2026-01-01T12:00:00Z INFO ram «LTAI{{alnum 20}}» region=cn-hangzhou
+short LTAI{{alnum 8}} ignored
+
+# astra-db-token
+{"db":"astra","value":"«AstraCS:{{alnum 24}}:{{url64 64}}»"}
+short AstraCS:{{alnum 10}}:{{url64 10}} ignored
+docs mention the AstraCS: prefix
+
+# aws-temporary-key-id
+seen «ASIA{{upper 16}}» here
+seen «ABIA{{upper 16}}» here
+seen «ACCA{{upper 16}}» here
+ARABIANPENINSULAREGION, ASIA and ABIANPENINSULAREGIO
+
+# aws-access-key-id
+seen «AKIA{{upper 16}}» here
+seen «AKIA{{upper 16}}»-us-east-1 here
+{"v":"line1\n«AKIA{{upper 16}}»"}
+https://example.com/?x%3D«AKIA{{upper 16}}»
+{{esc}}[31m«AKIA{{upper 16}}»{{esc}}[0m
+path\\«AKIA{{upper 16}}»
+public role id AROA{{upper 16}} kept
+public user id AIDA{{upper 16}} kept
+see docs for the AKIA prefix
+short AKIA{{upper 12}} ignored
+
+# azure-ad-client-secret
+2026-01-01T12:00:00Z INFO sp «{{alnum 3}}8Q~{{url64 34}}» tenant=contoso
+{"entra":"azure","value":"«.IQ7Q~{{url64 31}}»"}
+placeholder abc8Q~xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx kept
+short abc8Q~{{url64 12}} ignored
+
+# clickhouse-cloud-key
+{"db":"clickhouse","value":"«4b1d{{alnum 38}}»"}
+hex digest 4b1d{{hex 36}} kept
+placeholder 4b1dXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX kept
+short 4b1d{{alnum 20}} ignored
+
+# cloudflare-api-key
+{"edge":"cloudflare","value":"«cfk_{{alnum 40}}{{hex 8}}»"}
+short cfk_{{alnum 20}} ignored
+
+# cloudflare-api-token
+2026-01-01T12:00:00Z INFO zone «cfat_{{alnum 40}}{{hex 8}}» updated
+2026-01-01T12:00:00Z INFO user «cfut_{{alnum 40}}{{hex 8}}» verified
+short cfat_{{alnum 20}} ignored
+
+# cloudflare-origin-ca-key
+{"ssl":"origin","value":"«v1.0-{{hex 24}}-{{hex 146}}»"}
+short v1.0-{{hex 24}}-{{hex 40}} ignored
+release v1.0-alpha-candidate-build kept
+
+# cockroachdb-key
+2026-01-01T12:00:00Z INFO cluster «CCDB1_{{alnum 22}}_{{alnum 40}}» ready
+short CCDB1_{{alnum 10}}_{{alnum 20}} ignored
+
+# databricks-token
+2026-01-01T12:00:00Z INFO job «dapi{{hex 32}}» started
+2026-01-01T12:00:00Z INFO job «dapi{{hex 32}}-2» started
+{"oauth":"databricks","value":"«dose{{hex 32}}»"}
+prose dose of medicine is 10ml
+identifier dose_config_value_default kept
+letters doseabcdefabcdefabcdefabcdefabcdef kept
+short dapi{{hex 16}} ignored
+
+# defined-networking-token
+{"mesh":"nebula","value":"«dnkey-{{url64 26}}-{{url64 52}}»"}
+short dnkey-{{url64 10}}-{{url64 20}} ignored
+
+# deno-token
+2026-01-01T12:00:00Z INFO deploy «ddp_{{alnum 36}}» live
+{"deploy":"deno","value":"«ddw_{{alnum 36}}»"}
+short ddp_{{alnum 16}} ignored
+
+# digitalocean-token
+2026-01-01T12:00:00Z INFO droplet «dop_v1_{{hex 64}}» created
+2026-01-01T12:00:00Z INFO oauth «doo_v1_{{hex 64}}» issued
+2026-01-01T12:00:00Z INFO refresh «dor_v1_{{hex 64}}» issued
+short dop_v1_{{hex 32}} ignored
+
+# docker-access-token
+2026-01-01T12:00:00Z INFO pull «dckr_pat_{{url64 27}}» ok
+{"registry":"hub","value":"«dckr_oat_{{url64 32}}»"}
+short dckr_pat_{{alnum 12}} ignored
+docs mention the dckr_pat_ prefix
+
+# docker-swarm-key
+2026-01-01T12:00:00Z INFO unlock «SWMKEY-1-{{base64 44}}» done
+2026-01-01T12:00:00Z INFO join «SWMTKN-1-{{lower 52}}-{{lower 25}}» worker
+short SWMKEY-1-{{base64 16}} ignored
+short SWMTKN-1-{{lower 20}}-{{lower 10}} ignored
+
+# doppler-token
+2026-01-01T12:00:00Z INFO sync «dp.pt.{{alnum 43}}» done
+2026-01-01T12:00:00Z INFO sync «dp.st.prod.{{alnum 43}}» done
+2026-01-01T12:00:00Z INFO sync «dp.ct.{{alnum 43}}» done
+2026-01-01T12:00:00Z INFO sync «dp.sa.{{alnum 43}}» done
+2026-01-01T12:00:00Z INFO sync «dp.said.{{alnum 43}}» done
+2026-01-01T12:00:00Z INFO sync «dp.scim.{{alnum 43}}» done
+2026-01-01T12:00:00Z INFO sync «dp.audit.{{alnum 43}}» done
+short dp.pt.{{alnum 20}} ignored
+wrong label dp.pt.prod.{{alnum 43}} ignored
+
+# elastic-cloud-key
+{"cluster":"elastic","value":"«essu_{{url64 80}}»"}
+short essu_{{url64 20}} ignored
+
+# exoscale-key
+2026-01-01T12:00:00Z INFO zone «EXO{{alnum 24}}» ch-gva-2
+word EXOSPHEREATMOSPHERICLAYERING kept
+short EXO{{alnum 12}} ignored
+
+# firebase-cloud-messaging-key
+{"push":"fcm","value":"«AAAA{{url64 7}}:APA91b{{url64 134}}»"}
+short AAAA{{url64 7}}:APA91b{{url64 40}} ignored
+wrong prefix BBBB{{url64 7}}:APA91b{{url64 134}} ignored
+
+# flyio-token
+2026-01-01T12:00:00Z INFO app FlyV1 «fm2_{{base64 80}}» deployed
+2026-01-01T12:00:00Z INFO app «fm1_{{base64 72}}» deployed
+2026-01-01T12:00:00Z INFO app «fm1a_{{base64 72}}» deployed
+2026-01-01T12:00:00Z INFO app «fm1r_{{base64 72}}» deployed
+2026-01-01T12:00:00Z INFO app «fm2_{{base64 72}}==» deployed
+{"oauth":"fly","value":"«fo1_{{url64 43}}»"}
+short fm2_{{base64 20}} ignored
+short fo1_{{url64 16}} ignored
+docs mention FlyV1 header scheme
+
+# google-api-key
+seen «AIza{{url64 35}}» here
+seen «AIza{{url64 35}}»-prod here
+docs mention the AIza prefix
+short AIza{{url64 20}} ignored
+
+# google-oauth-client-secret
+2026-01-01T12:00:00Z INFO oauth «GOCSPX-{{url64 28}}» loaded
+short GOCSPX-{{url64 12}} ignored
+
+# google-oauth-refresh-token
+{"oauth":"google","value":"«1//0{{url64 40}}»"}
+short 1//0{{url64 10}} ignored
+ratio 1//0 is invalid
+
+# google-oauth-token
+2026-01-01T12:00:00Z INFO gcp «ya29.a0{{url64 80}}».
+short ya29.{{url64 10}} ignored
+docs mention the ya29. prefix
+
+# heroku-api-key
+2026-01-01T12:00:00Z INFO dyno «HRKU-{{url64 60}}» restarted
+{"paas":"heroku","value":"«HRKU-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}»"}
+short HRKU-{{url64 20}} ignored
+
+# infracost-api-key
+{"cost":"infracost","value":"«ico-{{alnum 32}}»"}
+service ico-deployment-cost-estimator-production ready
+letters ico-abcdefghijklmnopqrstuvwxyzabcdef kept
+short ico-{{alnum 16}} ignored
+
+# mongodb-atlas-secret
+2026-01-01T12:00:00Z INFO atlas «mdb_sa_sk_{{url64 40}}» connected
+public client id mdb_sa_id_{{hex 24}} kept
+short mdb_sa_sk_{{url64 16}} ignored
+
+# neon-api-key
+{"db":"neon","value":"«napi_{{alnum 64}}»"}
+short napi_{{alnum 20}} ignored
+docs mention the napi_ prefix
+
+# netlify-token
+2026-01-01T12:00:00Z INFO site «nfp_{{alnum 40}}» published
+2026-01-01T12:00:00Z INFO cli «nfc_{{alnum 40}}» logged in
+2026-01-01T12:00:00Z INFO oauth «nfo_{{alnum 40}}» issued
+2026-01-01T12:00:00Z INFO app «nfu_{{alnum 40}}» ready
+2026-01-01T12:00:00Z INFO build «nfb_{{alnum 40}}» running
+short nfp_{{alnum 16}} ignored
+
+# openshift-token
+2026-01-01T12:00:00Z INFO oc «sha256~{{url64 43}}» login
+image digest sha256:{{hex 64}} kept
+short sha256~{{url64 20}} ignored
+
+# planetscale-token
+2026-01-01T12:00:00Z INFO branch «pscale_tkn_{{url64 43}}».
+2026-01-01T12:00:00Z INFO db «pscale_pw_{{url64 43}}» connected
+2026-01-01T12:00:00Z INFO oauth «pscale_oauth_{{url64 43}}» issued
+2026-01-01T12:00:00Z INFO refresh «pscale_oauth_refresh_{{url64 43}}» issued
+short pscale_tkn_{{url64 16}} ignored
+
+# pulumi-token
+{"iac":"pulumi","value":"«pul-{{hex 40}}»"}
+short pul-{{hex 20}} ignored
+
+# render-api-key
+2026-01-01T12:00:00Z INFO deploy «rnd_{{alnum 28}}» live
+short rnd_{{alnum 16}} ignored
+docs mention the rnd_ prefix
+
+# scalingo-token
+2026-01-01T12:00:00Z INFO region «tk-us-{{url64 48}}» ok
+2026-01-01T12:00:00Z INFO region «tk-eu-{{url64 48}}» ok
+2026-01-01T12:00:00Z INFO region «tk-osc-fr1-{{url64 48}}» ok
+2026-01-01T12:00:00Z INFO region «tk-osc-secnum-fr1-{{url64 48}}» ok
+short tk-us-{{url64 20}} ignored
+
+# supabase-secret-key
+{"db":"supabase","value":"«sb_secret_{{url64 22}}_{{url64 8}}»"}
+public sb_publishable_{{url64 22}}_{{url64 8}} kept
+placeholder sb_secret_replace-with-your-actual-secret-key kept
+short sb_secret_{{url64 16}} ignored
+
+# supabase-token
+2026-01-01T12:00:00Z INFO mgmt «sbp_{{hex 40}}» ok
+{"oauth":"supabase","value":"«sbp_oauth_{{hex 40}}»"}
+short sbp_{{hex 20}} ignored
+
+# tailscale-key
+2026-01-01T12:00:00Z INFO node «tskey-auth-k{{alnum 8}}CNTRL-{{alnum 32}}» joined
+2026-01-01T12:00:00Z INFO wrapped «tskey-auth-k{{alnum 8}}CNTRL-{{alnum 32}}--TL{{base64 32}}-{{base64 32}}» joined
+{"api":"tailscale","value":"«tskey-api-k{{alnum 8}}CNTRL-{{alnum 32}}»"}
+short tskey-auth-my-key ignored
+docs mention the tskey-auth- prefix
+
+# tencent-secret-id
+2026-01-01T12:00:00Z INFO cam «AKID{{alnum 32}}» ok
+{"sts":"tencent","value":"«AKID{{url64 64}}»"}
+short AKID{{alnum 16}} ignored
+
+# terraform-cloud-token
+seen «{{alnum 14}}.atlasv1.{{alnum 67}}» here
+{"v":"line1\n«{{alnum 14}}.atlasv1.{{alnum 67}}»"}
+docs mention the .atlasv1. format
+short prefix {{alnum 13}}.atlasv1.{{alnum 67}} ignored
+short body {{alnum 14}}.atlasv1.{{alnum 20}} ignored
+
+# upcloud-token
+{"cloud":"upcloud","value":"«ucat_{{alnum 28}}»"}
+short ucat_{{alnum 12}} ignored
+
+# upstash-blob-token
+{"blob":"upstash","value":"«AgAkADAM{{url64 128}}»"}
+short AgAkADAM{{url64 40}} ignored
+
+# upstash-box-key
+2026-01-01T12:00:00Z INFO box «box_{{hex 64}}» ready
+letters box_abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd kept
+short box_{{hex 32}} ignored
+
+# upstash-qstash-token
+{"queue":"qstash","value":"«eyJVc2VySUQiOiI{{url64 112}}=»"}
+{"queue":"qstash","value":"«eyJVc2VySUQiOiJ{{url64 137}}»"}
+short eyJVc2VySUQiOiI{{url64 40}} ignored
+
+# valtown-token
+2026-01-01T12:00:00Z INFO val «vtwn_{{url64 32}}» executed
+short vtwn_{{url64 10}} ignored
+
+# vault-legacy-token
+2026-01-01T12:00:00Z INFO auth «s.{{alnum 24}}» ok
+java o.s.b.f.s.DefaultListableBeanFactory kept
+method s.AcceptanceTimeoutSeconds kept
+method s.makeKubeConfigController kept
+placeholder s.xxxxxxxxxxxxxxxxxxxxxxxx kept
+domain kubernetes.io/v1/namespaces kept
+short s.{{alnum 16}} ignored
+
+# vault-token
+2026-01-01T12:00:00Z INFO auth «hvs.{{url64 90}}» ok
+2026-01-01T12:00:00Z INFO batch «hvb.{{url64 140}}» ok
+2026-01-01T12:00:00Z INFO recover «hvr.{{url64 24}}» ok
+short hvs.{{url64 16}} ignored
+short hvb.{{url64 16}} ignored
+short hvr.{{url64 16}} ignored
+
+# vercel-token
+2026-01-01T12:00:00Z INFO deploy «vcp_{{url64 56}}» ok
+2026-01-01T12:00:00Z INFO integrate «vci_{{url64 56}}» ok
+2026-01-01T12:00:00Z INFO app «vca_{{url64 56}}» ok
+2026-01-01T12:00:00Z INFO refresh «vcr_{{url64 56}}» ok
+short vcp_{{alnum 12}} ignored
+
+# yandex-api-key
+{"cloud":"yandex","value":"«AQVN{{url64 38}}»"}
+short AQVN{{url64 16}} ignored
+
+# zuplo-key
+2026-01-01T12:00:00Z INFO gateway «zpka_{{lower 32}}_{{hex 8}}» ok
+short zpka_{{lower 16}}_{{hex 8}} ignored

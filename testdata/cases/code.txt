@@ -1,0 +1,339 @@
+# aikido-token
+2026-12-19T01:00:00Z INFO scan auth «AIK_SECRET_{{alnum 64}}» complete
+{"ci":"«AIK_CI_{{alnum 32}}»","status":"ok"}
+docs mention AIK_SECRET_ and AIK_CI_ prefixes
+short AIK_CI_{{alnum 12}} ignored
+public client AIK_CLIENT_{{alnum 24}} kept
+
+# airtable-token
+2026-12-19T01:00:00Z INFO sync using «pat{{alnum 14}}.{{hex 64}}» for base
+{"header":"«pat{{alnum 14}}.{{hex 64}}»"}
+pattern matching on path.{{hex 64}} ignored
+short pat{{alnum 10}}.{{hex 64}} ignored
+
+# artifactory-token
+2026-12-19T01:00:00Z INFO upload «AKCp{{alnum 70}}» to repo
+{"ref":"«cmVmdGtu{{alnum 56}}»"}
+docs mention AKCp and cmVmdGtu prefixes
+short AKCp{{alnum 20}} ignored
+short cmVmdGtu{{alnum 20}} ignored
+
+# atlassian-token
+2026-12-19T01:00:00Z INFO jira call «ATATT3xFfGF0{{url64 120}}={{hex 8}}» ok
+docs mention ATATT3xFfG format for cloud accounts
+short ATATT3xFfG{{url64 16}} ignored
+
+# axiom-token
+2026-12-19T01:00:00Z INFO ingest «xaat-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» sent
+{"user":"«xapt-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}»"}
+docs mention xaat- and xapt- prefixes
+invalid xaat-not-a-uuid-at-all ignored
+
+# bitbucket-token
+2026-12-19T01:00:00Z INFO clone «ATBB{{alnum 32}}» succeeded
+{"cloud":"«ATCTT3xFfGF0{{url64 100}}={{hex 8}}»"}
+2026-12-19T01:00:00Z INFO dc push «BBDC-{{alnum 44}}» ok
+docs mention ATBB, ATCTT3xFfG and BBDC- prefixes
+short ATBB{{alnum 10}} ignored
+short BBDC-{{alnum 16}} ignored
+
+# buildkite-token
+2026-12-19T01:00:00Z INFO agent «bkua_{{lower 40}}» connected
+2026-12-19T01:00:00Z INFO session «bkaa_{{lower 40}}» active
+2026-12-19T01:00:00Z INFO job «bkaj_{{lower 40}}» started
+2026-12-19T01:00:00Z INFO runner «bkar_{{lower 40}}» ready
+2026-12-19T01:00:00Z INFO cluster «bkct_{{lower 40}}» joined
+2026-12-19T01:00:00Z INFO pkg «bkpt_{{lower 40}}» uploaded
+2026-12-19T01:00:00Z INFO portal «bkpat_{{lower 40}}» ok
+2026-12-19T01:00:00Z INFO portal «bkps_{{lower 40}}» ok
+2026-12-19T01:00:00Z INFO acquire «bkjat_{{lower 40}}» ok
+2026-12-19T01:00:00Z INFO exchange «bktx_{{lower 40}}» ok
+docs mention the bkua_ prefix
+short bkua_{{lower 16}} ignored
+
+# circleci-token
+2026-12-19T01:00:00Z INFO pipeline «CCIPAT_{{alnum 22}}_{{hex 40}}» triggered
+{"project":"«CCIPRJ_{{alnum 22}}_{{hex 40}}»"}
+{"org":"«CCIPRJ_myorg_{{alnum 40}}»"}
+docs mention CCIPAT_ and CCIPRJ_ prefixes
+short CCIPAT_abc_{{hex 12}} ignored
+
+# clojars-token
+2026-12-19T01:00:00Z INFO deploy «CLOJARS_{{hex 60}}» done
+docs mention CLOJARS_ prefix
+short CLOJARS_{{hex 20}} ignored
+
+# cloudsmith-token
+2026-12-19T01:00:00Z INFO publish «csa_{{hex 30}}{{alnum 6}}» done
+docs mention csa_ prefix
+short csa_{{alnum 12}} ignored
+
+# configcat-sdk-key
+2026-12-19T01:00:00Z INFO flags «configcat-sdk-1/{{url64 22}}/{{url64 22}}» loaded
+docs mention configcat-sdk-1/ prefix
+short configcat-sdk-1/short/key ignored
+
+# crates-io-token
+2026-12-19T01:00:00Z INFO cargo publish «cio{{alnum 32}}» ok
+{"trusted":"«cio_tp_{{alnum 32}}»"}
+docs mention cio prefix for crates.io
+short cio{{alnum 16}} ignored
+identifier cio_{{alnum 32}}_extra ignored
+
+# devcycle-key
+2026-12-19T01:00:00Z INFO init «dvc_server_{{alnum 32}}» ready
+docs mention dvc_server_ prefix
+short dvc_server_short ignored
+
+# devin-token
+2026-12-19T01:00:00Z INFO run «apk_user_{{base64 128}}» started
+2026-12-19T01:00:00Z INFO svc «apk_{{base64 88}}» started
+{"user":"«cog_{{base32 52}}»"}
+docs mention apk_user_, apk_ and cog_ prefixes
+short apk_{{alnum 20}} ignored
+short cog_{{base32 20}} ignored
+
+# dynatrace-token
+2026-12-19T01:00:00Z INFO metrics «dt0c01.{{upper 24}}.{{upper 64}}» sent
+{"ingest":"«dt0s02.{{upper 24}}.{{upper 64}}»"}
+docs mention dt0c01. prefix
+short dt0c01.{{upper 12}}.{{upper 20}} ignored
+
+# endorlabs-token
+2026-12-19T01:00:00Z INFO scan «endr+{{alnum 16}}» finished
+docs mention endr+ prefix
+short endr+{{alnum 8}} ignored
+
+# figma-token
+2026-12-19T01:00:00Z INFO export «figd_{{url64 40}}» done
+{"oauth":"«figo_{{url64 40}}»"}
+docs mention figd_ and figo_ prefixes
+short figd_{{alnum 10}} ignored
+
+# github-token
+seen «ghp_{{github 36}}» here
+seen «gho_{{github 36}}» here
+seen «ghu_{{github 36}}» here
+seen «ghs_{{github 36}}» here
+seen «ghr_{{github 76}}» here
+seen «ghp_{{github 36}}»-prod here
+{"v":"line1\n«ghp_{{github 36}}»"}
+https://example.com/?x%3D«ghp_{{github 36}}»
+{{esc}}[31m«ghp_{{github 36}}»{{esc}}[0m
+path\\«ghp_{{github 36}}»
+docs mention the ghp_ prefix for classic credentials
+short ghp_{{alnum 20}} ignored
+
+# github-app-token
+seen «ghs_{{digits 8}}_{{jwt}}» here
+seen «ghs_{{jwt}}» here
+seen «ghu_{{digits 8}}_{{jwt}}» here
+{"v":"line1\n«ghs_{{digits 10}}_{{jwt}}»"}
+docs mention ghs_12345_jwt format
+invalid ghs_abc_{{jwt}} ignored
+
+# github-fine-grained-token
+seen «github_pat_{{alnum 22}}_{{alnum 59}}» here
+docs mention the github_pat_ prefix
+short github_pat_{{alnum 10}}_{{alnum 20}} ignored
+
+# gitlab-incoming-email-token
+Reply-To: «incoming+acme-web-shop-4711-{{lower 25}}-issue-42»@incoming.gitlab.com
+mail from incoming+support@example.com kept
+
+# gitlab-token
+seen «glpat-{{url64 20}}» here
+seen «glptt-{{hex 40}}» here
+seen «gldt-{{url64 20}}» here
+seen «glrt-{{url64 20}}» here
+seen «glrtr-{{url64 20}}» here
+seen «glcbt-{{alnum 4}}_{{url64 20}}» here
+seen «glft-{{url64 20}}» here
+seen «glsoat-{{url64 24}}» here
+seen «glimt-{{url64 20}}» here
+seen «glagent-{{url64 50}}» here
+seen «gloas-{{hex 64}}» here
+seen «glffct-{{url64 20}}» here
+seen «glwt-{{url64 20}}» here
+seen «GR1348941{{url64 20}}» here
+routable «glpat-{{url64 24}}.01.0j0{{lower 6}}» here
+routable «glpat-{{url64 27}}.01{{lower 7}}» here
+routable «glrt-{{url64 28}}.01.1k2{{lower 6}}» here
+deployment glrt-runner-manager-production ready
+deployment glrt-runner-manager-1 ready
+deployment glpat-sync-controller-staging ready
+docs mention the glpat- prefix
+short glpat-{{alnum 10}} ignored
+short GR1348941{{alnum 10}} ignored
+
+# grafana-token
+2026-12-19T01:00:00Z INFO query «glsa_{{alnum 32}}_{{hex 8}}» ok
+2026-12-19T01:00:00Z INFO loki «glc_{{base64 60}}» ok
+{"legacy":"«eyJrIjoi{{base64 80}}»"}
+docs mention glsa_, glc_ and eyJrIjoi prefixes
+short glsa_{{alnum 16}}_{{hex 8}} ignored
+short eyJrIjoi{{alnum 20}} ignored
+
+# harness-api-key
+2026-12-19T01:00:00Z INFO deploy «pat.{{url64 22}}.{{alnum 24}}.{{alnum 20}}» ok
+{"svc":"«sat.{{url64 22}}.{{alnum 24}}.{{alnum 20}}»"}
+docs mention pat. and sat. prefixes
+file pat.config.yaml.bak ignored
+
+# honeycomb-api-key
+2026-12-19T01:00:00Z INFO traces «hcaik_{{alnum 58}}» flushed
+2026-12-19T01:00:00Z INFO classic «hcaic_{{alnum 58}}» flushed
+2026-12-19T01:00:00Z INFO ingest «hcalk_{{alnum 58}}» flushed
+{"mgmt":"«hcamk_{{alnum 26}}:{{alnum 32}}»"}
+docs mention hcaik_ and hcamk_ prefixes
+short hcaik_{{alnum 20}} ignored
+
+# intra42-client-secret
+2026-12-19T01:00:00Z WARN login failed for «s-s4t2ud-{{hex 64}}»
+old account: «s-s4t2af-{{hex 64}}»
+client ids start with u-s4t2ud- and secrets with s-s4t2ud-
+
+# launchdarkly-key
+2026-12-19T01:00:00Z INFO flags «sdk-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» ready
+request api-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}} kept
+service api-gateway-production-v2 healthy
+package sdk-go-client-v7 loaded
+invalid sdk-not-a-uuid ignored
+
+# linear-token
+2026-12-19T01:00:00Z INFO sync «lin_api_{{alnum 40}}» ok
+{"oauth":"«lin_oauth_{{alnum 40}}»"}
+docs mention lin_api_ and lin_oauth_ prefixes
+short lin_api_{{alnum 16}} ignored
+
+# mergify-key
+2026-12-19T01:00:00Z INFO queue «mergify_application_key_{{url64 48}}» ok
+docs mention mergify_application_key_ prefix
+short mergify_application_key_{{alnum 16}} ignored
+
+# newrelic-key
+2026-12-19T01:00:00Z INFO nerdgraph «NRAK-{{upper 27}}» ok
+2026-12-19T01:00:00Z INFO migrated «NRAA-{{hex 27}}» ok
+{"insert":"«NRII-{{alnum 32}}»"}
+public browser key NRJS-{{hex 19}} kept
+short NRAK-{{upper 12}} ignored
+
+# notion-legacy-token
+{"legacy":"«secret_{{alnum 43}}»"}
+identifier secret_my_long_config_key_value_for_production_cluster ignored
+short secret_{{alnum 20}} ignored
+
+# notion-token
+2026-12-19T01:00:00Z INFO sync «ntn_{{alnum 46}}» ok
+docs mention ntn_ and secret_ prefixes
+
+# npm-token
+seen «npm_{{github 36}}» here
+{"v":"line1\n«npm_{{github 36}}»"}
+path\\«npm_{{github 36}}»
+path\«npm_{{github 36}}»
+docs mention the npm_ prefix
+short npm_{{alnum 20}} ignored
+
+# nuget-api-key
+2026-12-19T01:00:00Z INFO nuget push -k «oy2{{lower 43}}» done
+docs mention oy2 prefix for NuGet
+short oy2a{{base32 10}} ignored
+
+# octopus-deploy-key
+2026-12-19T01:00:00Z INFO release «API-{{upper 26}}» created
+docs mention API- prefix
+lowercase api-{{lower 26}} ignored
+short API-{{upper 12}} ignored
+
+# postman-api-key
+2026-12-19T01:00:00Z INFO collection «PMAK-{{hex 24}}-{{hex 34}}» fetched
+docs mention PMAK- prefix
+short PMAK-{{hex 12}}-{{hex 12}} ignored
+
+# prefect-api-key
+2026-12-19T01:00:00Z INFO flow «pnu_{{alnum 36}}» submitted
+{"bot":"«pnb_{{alnum 36}}»"}
+docs mention pnu_ and pnb_ prefixes
+short pnu_{{alnum 12}} ignored
+
+# pypi-token
+2026-12-19T01:00:00Z INFO twine upload «pypi-AgEIcHlwaS5vcmc{{url64 56}}» ok
+docs mention pypi-AgE prefix
+invalid pypi-{{url64 60}} without macaroon ignored
+short pypi-AgE{{url64 20}} ignored
+
+# readme-api-key
+2026-12-19T01:00:00Z INFO publish «rdme_{{lower 70}}» ok
+docs mention rdme_ prefix
+short rdme_{{lower 20}} ignored
+
+# rootly-api-key
+2026-12-19T01:00:00Z INFO incident «rootly_{{hex 64}}» updated
+docs mention rootly_ prefix
+short rootly_{{hex 20}} ignored
+
+# rubygems-api-key
+2026-12-19T01:00:00Z INFO gem push «rubygems_{{hex 48}}» ok
+docs mention rubygems_ prefix
+short rubygems_{{hex 20}} ignored
+
+# sentry-token
+2026-12-19T01:00:00Z INFO org «sntrys_eyJ{{base64 56}}_{{base64 43}}» ok
+2026-12-19T01:00:00Z INFO user «sntryu_{{hex 64}}» ok
+2026-12-19T01:00:00Z INFO app «sntrya_{{hex 64}}» ok
+2026-12-19T01:00:00Z INFO internal «sntryi_{{hex 64}}» ok
+docs mention sntrys_ and sntryu_ prefixes
+short sntryu_{{hex 20}} ignored
+
+# settlemint-token
+2026-12-19T01:00:00Z INFO deploy «sm_pat_{{alnum 16}}» ok
+2026-12-19T01:00:00Z INFO app «sm_aat_{{alnum 16}}» ok
+{"svc":"«sm_sat_{{alnum 16}}»"}
+docs mention sm_pat_, sm_aat_ and sm_sat_ prefixes
+short sm_pat_{{alnum 8}} ignored
+
+# snyk-token
+2026-12-19T01:00:00Z INFO test «snyk_uat.{{alnum 8}}.{{url64 24}}.{{url64 24}}» passed
+2026-12-19T01:00:00Z INFO svc «snyk_sat.{{alnum 8}}.{{url64 24}}.{{url64 24}}» passed
+{"pat":"«snyk_pat.{{alnum 8}}.{{url64 24}}.{{url64 24}}»"}
+docs mention snyk_uat. prefix
+short snyk_uat.abc.def ignored
+
+# sonar-token
+2026-12-19T01:00:00Z INFO scan «squ_{{hex 40}}» passed
+2026-12-19T01:00:00Z INFO project «sqp_{{hex 40}}» passed
+2026-12-19T01:00:00Z INFO global «sqa_{{hex 40}}» passed
+2026-12-19T01:00:00Z INFO badge «sqb_{{hex 40}}» passed
+docs mention squ_, sqp_ and sqa_ prefixes
+short squ_{{hex 16}} ignored
+
+# sourcegraph-token
+2026-12-19T01:00:00Z INFO query «sgp_{{hex 16}}_{{hex 40}}» ok
+2026-12-19T01:00:00Z INFO local «sgp_local_{{hex 40}}» ok
+2026-12-19T01:00:00Z INFO legacy «sgp_{{hex 40}}» ok
+{"cody":"«slk_{{hex 64}}»"}
+docs mention sgp_ and slk_ prefixes
+short sgp_{{hex 20}} ignored
+short slk_{{hex 20}} ignored
+
+# trufflehog-key
+2026-12-19T01:00:00Z INFO auth «thog-key-{{hex 16}}» ok
+{"secret":"«thog-secret-{{hex 32}}»"}
+docs mention thog-key- and thog-secret- prefixes
+short thog-key-{{hex 8}} ignored
+
+# tuist-token
+2026-12-19T01:00:00Z INFO cache «tuist_{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}_{{base64 16}}» hit
+docs mention tuist_ prefix
+short tuist_short_token ignored
+
+# unkey-key
+2026-12-19T01:00:00Z INFO verify «unkey_{{alnum 24}}» ok
+docs mention unkey_ prefix
+short unkey_{{alnum 10}} ignored
+
+# wakatime-key
+2026-12-19T01:00:00Z INFO heartbeat «waka_{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» sent
+docs mention waka_ prefix
+short waka_{{hex 12}} ignored

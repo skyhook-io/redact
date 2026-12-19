@@ -1,0 +1,179 @@
+[
+  {
+    "name": "url_password_in_annotation",
+    "input": {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "api",
+        "annotations": {
+          "app.example.com/db-url": "postgres://app:hunter2-prod@db.internal:5432/orders"
+        }
+      }
+    },
+    "want": {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "api",
+        "annotations": {
+          "app.example.com/db-url": "postgres://app:[REDACTED]@db.internal:5432/orders"
+        }
+      }
+    }
+  },
+  {
+    "name": "bearer_in_probe_header",
+    "input": {
+      "readinessProbe": {
+        "httpGet": {
+          "path": "/healthz",
+          "httpHeaders": [
+            {
+              "name": "Authorization",
+              "value": "Bearer hunter2-bearer-prod"
+            }
+          ]
+        }
+      }
+    },
+    "want": {
+      "readinessProbe": {
+        "httpGet": {
+          "path": "/healthz",
+          "httpHeaders": [
+            {
+              "name": "Authorization",
+              "value": "Bearer [REDACTED]"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "kv_in_configmap_file",
+    "input": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {"name": "env-file"},
+      "data": {
+        "app.env": "DB_HOST=db.internal\nDB_PASSWORD=hunter2-prod\nLOG_LEVEL=info\n"
+      }
+    },
+    "want": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {"name": "env-file"},
+      "data": {
+        "app.env": "DB_HOST=db.internal\nDB_PASSWORD=[REDACTED]\nLOG_LEVEL=info\n"
+      }
+    }
+  },
+  {
+    "name": "args_flag_equals_password",
+    "input": {
+      "containers": [
+        {
+          "name": "worker",
+          "args": ["--host=db.internal", "--password=hunter2-prod"]
+        }
+      ]
+    },
+    "want": {
+      "containers": [
+        {
+          "name": "worker",
+          "args": ["--host=db.internal", "--password=[REDACTED]"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "duplicate_keys_embedded_json_falls_back_to_text",
+    "input": {
+      "payload": "{\"password\":\"hunter2-first\",\"password\":\"hunter2-second\"}"
+    },
+    "want": {
+      "payload": "{\"password\":\"[REDACTED]\",\"password\":\"[REDACTED]\"}"
+    }
+  },
+  {
+    "name": "pem_private_key_in_string",
+    "input": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {"name": "tls-debug"},
+      "data": {
+        "key.pem": "-----BEGIN PRIVATE KEY-----\n{{base64 64}}\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    "want": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {"name": "tls-debug"},
+      "data": {
+        "key.pem": "[REDACTED]\n"
+      }
+    }
+  },
+  {
+    "name": "log_lines_in_a_list",
+    "input": {
+      "events": [
+        "password=hunter2 failed to connect to db.internal after 3 retries",
+        "DB_PASSWORD=hunter2; ./start.sh"
+      ],
+      "args": [
+        "--password=blue river99",
+        "--verbose"
+      ]
+    },
+    "want": {
+      "events": [
+        "password=[REDACTED] failed to connect to db.internal after 3 retries",
+        "DB_PASSWORD=[REDACTED]; ./start.sh"
+      ],
+      "args": [
+        "--password=[REDACTED]",
+        "--verbose"
+      ]
+    }
+  },
+  {
+    "name": "kubectl_create_secret_in_two_lists",
+    "input": {
+      "command": ["kubectl", "create", "secret", "generic", "demo"],
+      "args": ["--from-literal", "foo=Amber44"]
+    },
+    "want": {
+      "command": ["kubectl", "create", "secret", "generic", "demo"],
+      "args": ["--from-literal", "foo=[REDACTED]"]
+    }
+  },
+  {
+    "name": "numbers_under_passwords",
+    "input": {"passwords": {"alice": 123456, "count": 2}},
+    "want": {"passwords": {"alice": "[REDACTED]", "count": 2}}
+  },
+  {
+    "name": "values_of_a_config_map",
+    "input": {"command": ["kubectl", "create", "configmap", "app", "--from-literal=foo=myplainval"]},
+    "want": {"command": ["kubectl", "create", "configmap", "app", "--from-literal=foo=myplainval"]}
+  },
+  {
+    "name": "redis_cli_pass",
+    "input": {"args": ["redis-cli", "--pass", "my-redis-pass"]},
+    "want": {"args": ["redis-cli", "--pass", "[REDACTED]"]}
+  },
+  {
+    "name": "separators_in_one_argument",
+    "input": {"command": ["myapp"], "args": ["--password=blue&x=river42"]},
+    "want": {"command": ["myapp"], "args": ["--password=[REDACTED]"]}
+  },
+  {
+    "name": "pass_of_other_commands",
+    "input": {"args": ["ffmpeg", "-i", "in.mp4", "-pass", "2", "out.mp4"]},
+    "want": {"args": ["ffmpeg", "-i", "in.mp4", "-pass", "2", "out.mp4"]}
+  }
+]

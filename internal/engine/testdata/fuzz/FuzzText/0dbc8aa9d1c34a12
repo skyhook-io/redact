@@ -1,0 +1,2 @@
+go test fuzz v1
+string("-pass pass:00 pass:00000A")

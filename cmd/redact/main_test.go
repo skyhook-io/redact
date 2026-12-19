@@ -1,0 +1,252 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/skyhook-io/redact/internal/cases"
+)
+
+func expandTest(t *testing.T, s string) string {
+	t.Helper()
+	v, err := cases.Expand(s, t.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestRunBasicAndNoFinalNewline(t *testing.T) {
+	tok := expandTest(t, "AKIA{{upper 16}}")
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{name: "empty", input: "", want: ""},
+		{name: "clean no newline", input: "hello world", want: "hello world"},
+		{name: "secret no trailing newline", input: "seen " + tok, want: "seen [REDACTED]"},
+		{name: "multiline with final line without newline", input: "line1\nseen " + tok + " end", want: "line1\nseen [REDACTED] end"},
+		{name: "multiline with trailing newline", input: "seen " + tok + "\nplain\n", want: "seen [REDACTED]\nplain\n"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			code := run(nil, strings.NewReader(tc.input), &out, &errOut)
+			if code != 0 {
+				t.Fatalf("exit %d, stderr=%q", code, errOut.String())
+			}
+			if errOut.Len() != 0 {
+				t.Fatalf("unexpected stderr: %q", errOut.String())
+			}
+			if out.String() != tc.want {
+				t.Fatalf("got %q, want %q", out.String(), tc.want)
+			}
+		})
+	}
+}
+
+func TestRunLongLineAndPEMStream(t *testing.T) {
+	tok := expandTest(t, "ghp_{{github 36}}")
+	b64 := expandTest(t, "{{base64 64}}")
+
+	longLine := strings.Repeat("a", 200*1024) + " " + tok + "\n"
+	pemBlock := "-----BEGIN PRIVATE KEY-----\n" + b64 + "\n-----END PRIVATE KEY-----\n"
+	input := longLine + pemBlock + "tail without newline"
+
+	var out, errOut bytes.Buffer
+	code := run(nil, strings.NewReader(input), &out, &errOut)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr=%q", code, errOut.String())
+	}
+	want := strings.Repeat("a", 200*1024) + " [REDACTED]\n[REDACTED]\ntail without newline"
+	if got := out.String(); got != want {
+		t.Fatalf("got %d bytes ending in %q, want %d", len(got), got[max(0, len(got)-80):], len(want))
+	}
+}
+
+func TestRunLiveFlush(t *testing.T) {
+	tok := expandTest(t, "AKIA{{upper 16}}")
+
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	var errOut bytes.Buffer
+
+	done := make(chan int, 1)
+	go func() {
+		code := run(nil, inR, outW, &errOut)
+		outW.Close()
+		done <- code
+	}()
+
+	reader := bufio.NewReader(outR)
+	readLine := func() string {
+		t.Helper()
+		ch := make(chan string, 1)
+		errCh := make(chan error, 1)
+		go func() {
+			s, err := reader.ReadString('\n')
+			if err != nil {
+				errCh <- err
+				return
+			}
+			ch <- s
+		}()
+		select {
+		case s := <-ch:
+			return s
+		case err := <-errCh:
+			t.Fatalf("read error: %v", err)
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for live flushed line")
+		}
+		return ""
+	}
+
+	if _, err := io.WriteString(inW, "first "+tok+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readLine(); got != "first [REDACTED]\n" {
+		t.Fatalf("line 1: got %q, want %q", got, "first [REDACTED]\n")
+	}
+
+	if _, err := io.WriteString(inW, "second plain\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readLine(); got != "second plain\n" {
+		t.Fatalf("line 2: got %q, want %q", got, "second plain\n")
+	}
+
+	// A line is written even if the start of the next one came with it.
+	if _, err := io.WriteString(inW, "third\nfour"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readLine(); got != "third\n" {
+		t.Fatalf("line 3: got %q", got)
+	}
+	if _, err := io.WriteString(inW, "th\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readLine(); got != "fourth\n" {
+		t.Fatalf("line 4: got %q", got)
+	}
+
+	inW.Close()
+	if code := <-done; code != 0 {
+		t.Fatalf("exit %d, stderr=%q", code, errOut.String())
+	}
+}
+
+func TestRunExplain(t *testing.T) {
+	aws := expandTest(t, "AKIA{{upper 16}}")
+	jwt := expandTest(t, "{{jwt}}")
+	b64 := expandTest(t, "{{base64 64}}")
+
+	input := "clean line\n" +
+		"a " + aws + " and " + jwt + "\n" +
+		"-----BEGIN PRIVATE KEY-----\n" +
+		b64 + "\n" +
+		"-----END PRIVATE KEY-----\n"
+
+	var out, errOut bytes.Buffer
+	code := run([]string{"--explain"}, strings.NewReader(input), &out, &errOut)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr=%q", code, errOut.String())
+	}
+	if errOut.Len() != 0 {
+		t.Fatalf("unexpected stderr: %q", errOut.String())
+	}
+	got := out.String()
+	// Verify no input content or secret material ever appears in --explain output.
+	for _, leak := range []string{aws, jwt, b64, "clean line", "BEGIN PRIVATE KEY"} {
+		if strings.Contains(got, leak) {
+			t.Fatalf("--explain leaked %q in output:\n%s", leak, got)
+		}
+	}
+	want := "2:3 aws-access-key-id\n" +
+		"2:28 jwt\n" +
+		"3:1 private-key\n" +
+		"4:1 private-key\n" +
+		"5:1 private-key\n"
+	if got != want {
+		t.Fatalf("--explain mismatch\ngot:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestRunHelpAndArgErrors(t *testing.T) {
+	t.Run("help", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := run([]string{"-h"}, strings.NewReader(""), &out, &errOut)
+		if code != 0 {
+			t.Fatalf("exit %d, stderr=%q", code, errOut.String())
+		}
+		help := out.String()
+		if !strings.Contains(help, "Examples:") || !strings.Contains(help, "--explain") || !strings.Contains(help, "kubectl logs") {
+			t.Fatalf("help missing expected content:\n%s", help)
+		}
+	})
+
+	t.Run("unknown flag", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := run([]string{"--bogus"}, strings.NewReader(""), &out, &errOut)
+		if code != 2 {
+			t.Fatalf("exit %d, want 2", code)
+		}
+		if errOut.Len() == 0 {
+			t.Fatal("expected error message on stderr")
+		}
+		if out.Len() != 0 {
+			t.Fatalf("unexpected stdout: %q", out.String())
+		}
+	})
+
+	t.Run("unexpected positional arg", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := run([]string{"file.log"}, strings.NewReader(""), &out, &errOut)
+		if code != 2 {
+			t.Fatalf("exit %d, want 2", code)
+		}
+		if !strings.Contains(errOut.String(), "file.log") {
+			t.Fatalf("stderr missing arg name: %q", errOut.String())
+		}
+	})
+}
+
+type errReader struct{ err error }
+
+func (e errReader) Read([]byte) (int, error) { return 0, e.err }
+
+type errWriter struct{ err error }
+
+func (e errWriter) Write([]byte) (int, error) { return 0, e.err }
+
+func TestRunIOErrors(t *testing.T) {
+	t.Run("read error", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := run(nil, errReader{errors.New("boom read")}, &out, &errOut)
+		if code != 1 {
+			t.Fatalf("exit %d, want 1", code)
+		}
+		if !strings.Contains(errOut.String(), "boom read") {
+			t.Fatalf("stderr missing read error: %q", errOut.String())
+		}
+	})
+
+	t.Run("write error", func(t *testing.T) {
+		var errOut bytes.Buffer
+		code := run(nil, strings.NewReader("hello\n"), errWriter{errors.New("boom write")}, &errOut)
+		if code != 1 {
+			t.Fatalf("exit %d, want 1", code)
+		}
+		if !strings.Contains(errOut.String(), "boom write") {
+			t.Fatalf("stderr missing write error: %q", errOut.String())
+		}
+	})
+}

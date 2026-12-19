@@ -1,0 +1,70 @@
+# url-password
+postgres://app:«a,b=c9x»@db.internal/orders
+url=http://example.com:8080,email=ops@example.com
+
+// --- Hide cases ---
+postgres://admin:«{{alnum 12}}»@db.internal:5432/prod
+https://alice:«{{alnum 14}}»@api.example.com/v1/items
+redis://:«{{alnum 12}}»@redis.internal:6379/0
+git clone https://x-access-token:«{{alnum 30}}»@github.com/acme/api.git
+postgres://admin:«p@ss@{{alnum 6}}»@db.internal:5432/app
+amqp://guest:«p%40ss%2F{{alnum 6}}»@rabbit.internal:5672/vhost
+{"url":"https:\/\/user:«{{alnum 12}}»@api.example.com\/v1"}
+http://user:«{{alnum 12}}»@[::1]:8080/health
+jdbc:postgresql://app:«{{alnum 12}}»@db.internal:5432/orders
+<https://user:«{{alnum 12}}»@example.com/path>
+"mongodb+srv://user:«{{alnum 14}}»@cluster0.example.net/app?retryWrites=true"
+https://user:«{{alnum 12}}»@example.com?foo=bar
+https://user:«{{alnum 12}}»@example.com#section
+DATABASE_URL=postgres://app:«{{alnum 12}}»@db.internal:5432/prod
+redis://:«[REDACTED]{{alnum 6}}»@redis.internal:6379/0
+mysql://root:«{{url64 14}}»@127.0.0.1:3306/app
+
+// --- Keep cases ---
+docker-pullable://nginx:latest@sha256:{{hex 64}}
+oci://registry.example.com:5000@sha256:{{hex 64}}
+docker-pullable://gcr.io/my-proj/app:v1.2@sha256:{{hex 64}}
+postgres://user:${PASSWORD}@db.internal:5432/prod
+redis://:{{ .Values.password }}@redis.internal:6379/0
+https://user:<password>@api.example.com/v1
+postgres://user:$DB_PASSWORD@db.internal:5432/prod
+https://user@api.example.com:8080/path
+postgres://user:@db.internal:5432/prod
+https://example.com/path
+http://host:8080/x@y
+https://api.example.com:443/users/alice@example.com
+postgres://user:[REDACTED]@db.internal:5432/prod
+jdbc:sqlserver://host:1433;databaseName=db;user=sa;owner=alice@example.com
+
+# url-password
+postgres://user:${PGVAR:-«madeUp42»}@localhost/db
+postgres://${PGUSER:-app}:${PGVAR:-«madeUp42»}@localhost/db
+postgres://${PGUSER:-app}:${PGVAR}@localhost/db
+postgres://app:«abc'def»@db:5432/orders
+urls: 'http://a:80','http://b:81'
+
+# url-password
+postgres://user:«MarbleHorse55»@/dbname?host=/var/run/postgresql
+postgres://user:«MarbleHorse55»@%2Fvar%2Frun%2Fpostgresql/dbname
+
+# url-password
+postgres://app:«abc'!def»@db:5432/app
+['http://a:80',foo@example.com]
+postgres://user:%PASS%@host.example.com/db
+[http://localhost:8080](mailto:a@example.com)
+http://localhost:8080,a@example.com
+http://localhost:8080;a@example.com
+http://demo:«80,maple»@example.com/
+# url-password
+[http://api:8080](mailto:admin@example.com)
+[http://[::1]:8080](mailto:admin@example.com)
+# url-password
+{"msg":"postgres://bob:«blue\u0026river42»@pg/db"}
+# url-password
+[http://[2001:db8::1]:8080](mailto:admin@example.com)
+{"msg":"http://api:8080\u0026user@example.com"}
+http://demo:«1234,maple»@example.com/
+http://demo:«12-34,maple»@example.com/
+http://demo:«12]maple»@example.com/
+# url-password
+postgres://app:«1234&river42»@db:5432/orders
