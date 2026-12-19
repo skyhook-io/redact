@@ -290,3 +290,11 @@ curl --oauth2-bearer «{{alnum 12}}» https://api.example.com
 curl -sSfLo out.tar.gz https://example.com/bob:1
 
 curl -u "joe:${AUTH_VAR:-«madeUp42»}" https://example.test
+--- input
+curl https://api.example.com \
+  --proxy-user admin:«my-pass» \
+  --oauth2-bearer «my-secret-tok»
+--- end
+
+# cookie
+Cookie: cookie_consent=v2_accepted; timezone=America/New_York; sid=«abcdef123456»

@@ -31,12 +31,8 @@ func matchStandaloneBearer(line string, from, at int, out []Finding) ([]Finding,
 	if cred == Marker || strings.HasSuffix(cred, "="+Marker) {
 		return out, valEnd
 	}
-	if len(cred) < 16 {
-		return out, end
-	}
-	if isLowerWords(cred) {
-		// All bytes are [a-z_-], so no "authorization:" or "bearer " can start inside.
-		return out, valEnd
+	if len(cred) < 16 || !looksRandom(cred) {
+		return out, end // The bearer TokenExchangeService returned …
 	}
 	start, stop := inDefault(line, valStart, valEnd)
 	if cred = line[start:stop]; len(cred) <= maxHarmlessLen && harmless(cred) {
@@ -167,6 +163,13 @@ func parseCredentials(line string, pos int, out []Finding) ([]Finding, int) {
 	return out, end
 }
 
+// looksRandom reports whether v, or the start of it, has a digit or capitals
+// all over it, and is no URL.
+func looksRandom(v string) bool {
+	v = v[:min(len(v), maxHarmlessLen/2)]
+	return (contentOf(v).digit || isMixedCase(v)) && !strings.Contains(v, "://")
+}
+
 func isOpaque(v string) bool { return isCredential(v) || len(v) >= 16 && !isLowerWords(v) }
 
 func isAuthScheme(s string) bool {
@@ -182,7 +185,7 @@ func isAuthScheme(s string) bool {
 }
 
 func isCommonAuthScheme(s string) bool {
-	return eqFold(s, "basic") || eqFold(s, "bearer") || eqFold(s, "token") ||
+	return eqFold(s, "basic") || eqFold(s, "bearer") || eqFold(s, "ssws") || eqFold(s, "token") ||
 		eqFold(s, "apikey") || eqFold(s, "api-key") || eqFold(s, "negotiate")
 }
 

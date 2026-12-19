@@ -63,7 +63,7 @@ var harmlessWords = wordSet{
 // messageWords start a message about a password when more words follow, as in
 // password: reset email sent.
 var messageWords = wordSet{"reset", "authentication", "authenticating", "changed", "change", "changing", "updated", "update", "updating",
-	"minimum", "maximum", "validation", "verification", "checking", "check", "login", "policy", "length", "strength", "expires", "generated", "using",
+	"minimum", "maximum", "mindestens", "validation", "verification", "checking", "check", "login", "policy", "length", "strength", "expires", "generated", "using",
 	"use", "enter", "new", "old", "same", "rotation", "rotating", "unable", "could", "there", "you", "your", "it", "no", "user"}
 
 // shellDefault returns where the default in ${NAME:-default} is, the inner one

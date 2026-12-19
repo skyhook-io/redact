@@ -51,7 +51,11 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 			}
 			return 0
 		}
-		fmt.Fprintf(errOut, "redact: %s; redact -h lists the flags\n", strings.Replace(err.Error(), ": -", ": --", 1))
+		msg := err.Error()
+		if i := strings.LastIndex(msg, " -"); i >= 0 && len(msg)-i > len(" -x") {
+			msg = msg[:i] + " -" + msg[i+1:] // as they are in the help text
+		}
+		fmt.Fprintf(errOut, "redact: %s; redact -h lists the flags\n", msg)
 		return 2
 	}
 	if fs.NArg() > 0 {

@@ -599,3 +599,32 @@ password: "
   «madeUp42»"
 other: x
 --- end
+
+# named-value
+--- PASS: TestHello (0.00s)
+    --- PASS: TestRunBasic/empty (0.00s)
+pass: «Sommer2024»
+machine api.example.com login octocat password «hunter2-prod»
+  --password PASSWORD   Database password
+  --client-secret     OAuth2 client secret
+run --password  «hunter2»
+string password = 3;
+Passwort: mindestens 8 Zeichen
+api_keys: ["«mysecretkey1»", "«mysecretkey2»"]
+passwords: [«hunter2-one», «hunter2-two»]
+passwords = ["«hunter2-one»", "«hunter2-two»"]
+passwords=["«hunter2-one»", "«hunter2-two»"]
+X-Api-Key:[«hunter2-one» «hunter2-two»]
+Password: [press enter]
+passwords: []
+--- input
+passwords:
+  - «hunter2-one»
+  - null
+  - "«hunter2-two»"
+other:
+  - one
+api_keys:
+- «hunter2-three»
+- name: x
+--- end

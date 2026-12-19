@@ -93,6 +93,12 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			return out, next
 		}
 	}
+	if f == formColon && line[start:end] == "PASS" || f == formAssign && isProtoField(line, start, val) {
+		return out, next // PASS: TestLogin, string password = 3;
+	}
+	if f == formFlag && n.quote == 0 && isUsage(line, end, val) {
+		return out, next
+	}
 	if f == formColon && isURLUser(line, start) {
 		return out, next // https://x-access-token:…@host
 	}
@@ -115,39 +121,74 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	return hideValue(line, val, f, n, out, next)
 }
 
-// hideList hides the strings in the list that starts at line[at:], as JSON or
-// as Go prints values: X-Api-Key:[abc], password=[abc].
+// hideList hides what is in the list that starts at line[at:], as JSON, YAML or
+// a program prints it: ["a", "b"], [a, b] or [a b].
 func hideList(line string, at int, f form, n name, out []Finding, next int) ([]Finding, int) {
-	i := at + 1
-	if f == formColon && line[at-1] == ':' || f == formAssign && line[at-1] == '=' {
-		end, limit := i, len(line)
-		if n.unsure {
-			limit = min(limit, at+maxHarmlessLen) // it may be read again for the next name
-		}
-		for end < limit && line[end] != ']' && !isSpace(line[end]) {
-			end++
-		}
-		if v := line[i:end]; v == "" || strings.HasPrefix(v, Marker[:len(Marker)-1]) || n.keeps(v, f) {
-			return out, next
-		}
-		return append(out, Finding{Start: i, End: end}), end
+	if n.unsure { // it may be read again for the next name
+		line = line[:min(len(line), at+2*maxHarmlessLen)]
 	}
-	for f == formField {
+	glued := line[at-1] == ':' || line[at-1] == '='
+	bare := glued || f == formAssign // whether strings can be without quotes
+	if f == formColon && !glued {
+		outer, _ := n.outer()
+		bare = n.plural && startsLine(line, outer)
+	}
+	for i := at + 1; ; {
 		i = skipHSpace(line, i)
 		v, after, ok := quoted(line, i)
 		if !ok {
-			break
+			for after = i; bare && after < len(line) && line[after] != ',' && line[after] != ']' && !isSpace(line[after]); {
+				after++
+			}
+			v = span{i, after}
+			if i == after || !glued && after < len(line) && isSpace(line[after]) {
+				return out, next // [press enter]
+			}
 		}
-		if s := line[v.start:v.end]; s != Marker && !n.keeps(s, f) {
+		s := line[v.start:v.end]
+		if strings.HasPrefix(s, Marker[:len(Marker)-1]) {
+			return out, next
+		}
+		if s != "" && !n.keeps(s, f) {
 			out = append(out, Finding{Start: v.start, End: v.end})
 		}
-		next = after
-		if i = skipHSpace(line, after); i == len(line) || line[i] != ',' {
-			break
+		if !n.unsure {
+			next = max(next, after)
 		}
+		if i = skipHSpace(line, after); i < len(line) && line[i] == ',' {
+			i++
+		} else if i == after || !glued {
+			return out, next
+		}
+	}
+}
+
+// isProtoField reports whether line[val:] is the number of a field in a
+// protocol buffer: string password = 3;
+func isProtoField(line string, start, val int) bool {
+	i := val
+	for i < len(line) && i-val < 6 && isDigit(line[i]) {
 		i++
 	}
-	return out, next
+	return i > val && i < len(line) && (line[i] == ';' || strings.HasPrefix(line[i:], " [")) &&
+		start > 1 && line[start-1] == ' ' && isWord(line[start-2])
+}
+
+// isUsage reports whether a flag that ends at end is in a help text, where a
+// placeholder or a description follows: --token TOKEN, --token     API token.
+func isUsage(line string, end, val int) bool {
+	i := val
+	for i < len(line) && (isUpper(line[i]) || line[i] == '_') {
+		i++
+	}
+	if i > val && (i == len(line) || isSpace(line[i])) {
+		c, _ := classify(line[val:i])
+		return c != classNone
+	}
+	for i < len(line) && i-val < maxPrefix && !isSpace(line[i]) {
+		i++
+	}
+	return val > end+1 && i+1 < len(line) && line[i] == ' ' && isWord(line[i+1])
 }
 
 // isURLUser reports whether the name at start is in the user part of a URL.
@@ -283,7 +324,8 @@ func (n *name) separator(line string) (form, int) {
 func (n *name) holdsSecret(line string, f form) bool {
 	switch {
 	case f == formSpace:
-		n.unsure = true
+		before := line[max(0, n.start-maxHarmlessLen):n.start]
+		n.unsure = !strings.Contains(before, "machine ") || !strings.Contains(before, " login ") // .netrc
 		return n.class == classStrong
 	case n.class == classStrong:
 		return true
@@ -456,7 +498,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if n.keeps(v, f) || isExpression(line, at, end) {
 		return out, next
 	}
-	if f == formColon && messageWords.has(v) && end+1 < len(line) && line[end] == ' ' && isLower(line[end+1]) {
+	if f == formColon && messageWords.has(v) && end+1 < len(line) && line[end] == ' ' && (isLower(line[end+1]) || isDigit(line[end+1])) {
 		return out, next
 	}
 	if f == formColon && !n.unsure && startsLine(line, n.start) {

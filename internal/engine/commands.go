@@ -58,6 +58,18 @@ func commandDetectors() []detector {
 			match:   matchSQLPassword,
 		},
 		{
+			id:      "postgres-password",
+			anchors: []string{"with password ", "encrypted password "},
+			fold:    true,
+			match: func(line string, from, at int, out []Finding) ([]Finding, int) {
+				i := skipHSpace(line, at+strings.IndexByte(line[at:], ' ')+len("password "))
+				if i >= len(line) || line[i] != '\'' {
+					return out, i
+				}
+				return hideArgument(line, i, out)
+			},
+		},
+		{
 			id:      "openssl-password",
 			anchors: []string{"-passin pass:", "-passout pass:", "-pass pass:"},
 			match: func(line string, from, at int, out []Finding) ([]Finding, int) {

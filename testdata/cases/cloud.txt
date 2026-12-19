@@ -29,11 +29,14 @@ short LTAI{{alnum 8}} ignored
 short AstraCS:{{alnum 10}}:{{url64 10}} ignored
 docs mention the AstraCS: prefix
 
-# aws-access-key-id
-seen «AKIA{{upper 16}}» here
+# aws-temporary-key-id
 seen «ASIA{{upper 16}}» here
 seen «ABIA{{upper 16}}» here
 seen «ACCA{{upper 16}}» here
+ARABIANPENINSULAREGION, ASIA and ABIANPENINSULAREGIO
+
+# aws-access-key-id
+seen «AKIA{{upper 16}}» here
 seen «AKIA{{upper 16}}»-us-east-1 here
 {"v":"line1\n«AKIA{{upper 16}}»"}
 https://example.com/?x%3D«AKIA{{upper 16}}»

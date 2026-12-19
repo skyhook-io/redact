@@ -262,7 +262,7 @@ func TestHostile(t *testing.T) {
 				var ratio float64
 				// Another program can slow down one measurement, but not all of them.
 				for range 8 {
-					if ratio = float64(measure(large)) / float64(min(measure(small), measure(small), measure(small))); ratio < limit {
+					if ratio = float64(min(measure(large), measure(large))) / float64(min(measure(small), measure(small))); ratio < limit {
 						break
 					}
 				}

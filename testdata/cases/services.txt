@@ -159,6 +159,7 @@ short sk.eyJabc.def ignored
 # maxmind-license-key
 2026-12-19T01:00:00Z INFO geoip «{{alnum 6}}_{{alnum 29}}_mmk» downloaded
 short {{alnum 4}}_{{alnum 10}}_mmk ignored
+xxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxx_mmk
 
 # midtrans-key
 2026-12-19T01:00:00Z INFO snap «Mid-server-{{url64 24}}» ok

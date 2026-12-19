@@ -175,15 +175,19 @@ func (b *block) next(line string) (f Finding, skip bool) {
 	return f, skip
 }
 
-// value looks for the value of a field in the line after it: one word or a
-// string in quotes, and nothing else.
+// value looks for the value of a field in the lines after it: one word or a
+// string in quotes, and nothing else, or a list of them.
 func (b *block) value(content string) (f Finding) {
 	start := skipHSpace(content, 0)
 	if start == len(content) || content[start] == '#' {
 		return f
 	}
 	b.kind = opensNothing
-	if start <= b.indent {
+	item := start >= b.indent && strings.HasPrefix(content[start:], "- ")
+	if item {
+		start = skipHSpace(content, start+1)
+	}
+	if start <= b.indent || start == len(content) {
 		return f
 	}
 	v, after, ok := quoted(content, start)
@@ -196,7 +200,13 @@ func (b *block) value(content string) (f Finding) {
 	}
 	s := content[v.start:v.end]
 	if rest := strings.Trim(content[after:], " \t,"); rest != "" && rest[0] != '#' ||
-		!ok && (strings.IndexByte("-[{<(&*!|>", s[0]) >= 0 || s[len(s)-1] == ':') || len(s) <= maxHarmlessLen && harmless(s) {
+		!ok && (strings.IndexByte("-[{<(&*!|>", s[0]) >= 0 || s[len(s)-1] == ':') {
+		return f
+	}
+	if item {
+		b.kind = opensValue // until something else follows
+	}
+	if len(s) <= maxHarmlessLen && harmless(s) {
 		return f
 	}
 	return Finding{Rule: "named-value", Start: v.start, End: v.end}

@@ -71,8 +71,10 @@ func (t *token) match(line string, from, at int, out []Finding) ([]Finding, int)
 	}
 	body := line[start:end]
 	for _, a := range t.anchors {
-		if strings.HasPrefix(line[at:], a) {
+		if strings.HasPrefix(line[at:], a) && at+len(a) < end {
 			body = line[at+len(a) : end]
+		} else if strings.HasPrefix(line[at:], a) {
+			body = strings.TrimRight(line[start:at], "_-.")
 		}
 	}
 	last := body[strings.LastIndexAny(body, "-_.")+1:] // of proj-xxxxxxxx

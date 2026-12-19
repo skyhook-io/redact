@@ -59,3 +59,8 @@ Authorization: header was not sent by client-7
 # authorization-header
 Authorization: Bearer ${AUTH_VAR:-«madeUp42»}
 Authorization: Bearer ${AUTH_VAR:-${OTHER}}
+
+# authorization-header
+The bearer TokenExchangeService returned 200 OK.
+The bearer https://example.com/auth/docs1 explains it.
+Authorization: SSWS «hunter2-prod»

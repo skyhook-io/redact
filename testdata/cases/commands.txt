@@ -47,6 +47,11 @@ CREATE USER app IDENTIFIED WITH auth_socket;
 the pod is identified by its name
 CREATE USER app IDENTIFIED BY '${APP_PASSWORD}';
 
+# postgres-password
+ALTER USER app WITH PASSWORD '«hunter2»';
+create role app login encrypted password '«hunter2»'
+connect with password prompt
+
 # openssl-password
 
 openssl rsa -passin pass:«{{alnum 8}}» -in k.pem

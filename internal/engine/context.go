@@ -17,7 +17,7 @@ func contextDetectors() []detector {
 		{id: "cookie", anchors: []string{"cookie"}, fold: true, match: matchCookie},
 		{id: "session-id", anchors: []string{"jsessionid=", "phpsessid="}, fold: true, match: matchSessionID},
 		{id: "bundler-credentials", anchors: []string{"BUNDLE_"}, match: matchBundler},
-		{id: "curl-credentials", anchors: []string{"curl ", "-u ", "--user"}, match: matchCurl},
+		{id: "curl-credentials", anchors: []string{"curl ", "-u ", "--user", "--proxy-user", "--oauth2-bearer"}, match: matchCurl},
 		{id: "mysql-dsn", anchors: []string{"@tcp(", "@tcp6(", "@unix("}, match: matchMySQLDSN},
 		{id: "webhook-url", anchors: webhookHosts(), match: matchWebhook},
 		{id: "signed-url", anchors: []string{"signature=", "x-amz-security-token=", "sig="}, fold: true, match: matchSignedURL},
@@ -77,7 +77,8 @@ func matchCookie(line string, from, at int, out []Finding) ([]Finding, int) {
 	}
 }
 
-var cookieAttributes = wordSet{"path", "domain", "expires", "max-age", "samesite", "priority"}
+var cookieAttributes = wordSet{"path", "domain", "expires", "max-age", "samesite", "priority",
+	"timezone", "tz", "lang", "language", "locale", "theme", "currency", "country", "consent", "cookie_consent", "cookieconsent"} // and settings
 
 // cookies hides the values in name=value; name=value at line[i:]. In a list
 // the headers follow each other without a separator.

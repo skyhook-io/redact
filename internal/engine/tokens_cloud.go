@@ -15,7 +15,8 @@ var cloudTokens = []*token{
 	// https://docs.datastax.com/en/astra-db-serverless/administration/manage-application-tokens.html
 	{id: "astra-db-token", pattern: `AstraCS:[A-Za-z0-9_-]{24}:[A-Za-z0-9_-]{64,}`},
 	// https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html
-	{id: "aws-access-key-id", pattern: `(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}`},
+	{id: "aws-access-key-id", pattern: `AKIA[A-Z0-9]{16}`},
+	{id: "aws-temporary-key-id", pattern: `(?:ASIA|ABIA|ACCA)[A-Z0-9]{16}`, common: true},
 	// https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app#add-credentials
 	{id: "azure-ad-client-secret", pattern: `[A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,34}`, anchor: `[0-9]Q~`, before: 3},
 	// https://clickhouse.com/docs/cloud/manage/openapi
