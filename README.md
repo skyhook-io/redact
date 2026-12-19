@@ -1,6 +1,6 @@
-# redact
+# redact: hide secrets in logs, JSON and Kubernetes YAML
 
-**Hide secrets in logs, config and Kubernetes objects before they reach an AI agent, a ticket or a teammate.**
+**An open-source Go library and command-line tool that redacts passwords, API keys and tokens before they reach an AI agent, a ticket or a teammate.**
 
 ```console
 $ kubectl logs my-pod | redact
@@ -8,7 +8,7 @@ msg="connect failed" dsn=postgres://app:[REDACTED]@db:5432/orders
 DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
 ```
 
-`redact` is a Go library and a command. It hides passwords, tokens and keys, and keeps what you need to debug: names, hosts, ids, structure. We ran it against seven similar tools, on public logs and on those projects' own test cases. It is:
+It replaces each secret with `[REDACTED]` and keeps what you need to debug: names, hosts, ids, structure. We ran it against seven similar tools, on public logs and on those projects' own test cases. It is:
 
 - **The fastest on logs and JSON.** It reads about 1 GB of logs per second on one laptop core, 0.14 µs for a line. That's 3 times as much as the next best, and 10 to 4,600 times as much as the others.
 - **The most thorough.** It hides 91% of the secrets in the other projects' own tests. Only one other comes close, with 89%. The rest hide 59% or less.
@@ -17,11 +17,11 @@ DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
 - **Made for Kubernetes.** In plain YAML text, it's the only one of the eight that hides every value in a Secret and the passwords in a container's environment.
 - **Small, with zero dependencies.** Two functions, nothing to `require` in its `go.mod`, no network calls, nothing to configure. It adds half a megabyte to a Go server.
 
-[The numbers](#how-it-compares) are below, with their fine print. See also the [charts](docs/comparison.md#at-a-glance) and [where other tools win](docs/comparison.md#when-to-use-another-tool).
+[The numbers](#how-it-compares-with-other-redaction-tools) are below, with their fine print. See also the [charts](docs/comparison.md#at-a-glance) and [where other tools win](docs/comparison.md#when-to-use-another-tool).
 
 > **Status:** new. v0.1.0 is the first release, and the API may still change.
 
-## Use
+## Install and use
 
 ```sh
 go get github.com/skyhook-io/redact                          # library
@@ -54,7 +54,7 @@ kubectl get deploy my-app -o json | redact --json        # valid JSON in, valid 
 redact --explain < app.log                               # where each secret is, and which rule
 ```
 
-**In front of an AI agent**, at the one place all tool results pass through:
+**In front of an AI agent or in an MCP server**, at the one place all tool results pass through:
 
 ```go
 out, err := runTool(ctx, call)
@@ -63,6 +63,8 @@ if err != nil {
 }
 return redact.Text(out), nil
 ```
+
+**[Recipes](docs/recipes.md)** for `slog` and other Go loggers, an MCP server, `kubectl`, CI output, and text you paste into a chat.
 
 ## Why we built it
 
@@ -91,7 +93,7 @@ None of the tools we tried does all three. goredact, mask-go and portcullis miss
 
 <sub>With default settings, except that rules for personal data are off in flare-redact and all patterns are on in mask-go, and without a file name, which betterleaks needs for its rule for Kubernetes Secrets. betterleaks, PII-Shield and flare-redact still hide a value in a Secret if its key is one such as `password`.</sub>
 
-## How it compares
+## How it compares with other redaction tools
 
 We ran eight tools on the same input: the test cases that six of the projects wrote for themselves, and public logs.
 
@@ -127,6 +129,18 @@ It does **not** hide:
 You can't add rules of your own yet.
 
 No redactor catches everything. **Limit what an agent can read as well.**
+
+## Questions
+
+**Is it a secret scanner?** No. Scanners such as betterleaks search code and git history, so that you can revoke what leaked. `redact` cleans text on its way out, and also hides ordinary passwords, which have no known format.
+
+**Does it send anything anywhere?** No. It makes no network calls, and it doesn't check whether a key works.
+
+**Can I use it from Python, JavaScript or a shell script?** Through the command: it reads standard input and writes standard output.
+
+**Does it clean `kubectl get secret -o yaml`?** Yes, every value, and also the copy of them that `kubectl apply` leaves in the `last-applied-configuration` annotation.
+
+**Is it safe to rely on alone?** No redactor is. Use it as a second layer, and [read what it misses](docs/limits.md).
 
 ## Contributing
 
