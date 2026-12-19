@@ -36,6 +36,10 @@ type block struct {
 
 // start opens a block at line[at:], where a private key's header is.
 func (b *block) start(line string, kind opens, at int) {
+	if kind == opensManifest && b.kind == opensManifest && at > b.manifest.indent {
+		b.manifest.skipAbove = true
+		return
+	}
 	*b = block{kind: kind, left: 1, manifest: b.manifest, inManifest: b.kind == opensManifest}
 	if kind == opensPair {
 		b.name = name{start: at, end: at}
@@ -51,7 +55,7 @@ func (b *block) start(line string, kind opens, at int) {
 		b.left = 4 // "password": {"sensitive": true, "type": "string", "value": "…"}
 	}
 	if kind == opensManifest {
-		b.manifest = manifest{indent: at, key: -1}
+		b.manifest = startManifest(line, at)
 	}
 	if kind == opensPuTTY {
 		b.rule = "putty-key"
@@ -78,13 +82,6 @@ func (b *block) start(line string, kind opens, at int) {
 func (b *block) next(line string) (f Finding, skip bool) {
 	bodyEnd := trimEOL(line)
 	content := line[:bodyEnd]
-	if b.kind == opensManifest {
-		f, inside, data := b.manifest.next(line)
-		if !inside {
-			b.kind = opensNothing
-		}
-		return f, data
-	}
 	if b.kind == opensText {
 		start := skipHSpace(content, 0)
 		if start == len(content) {
@@ -159,9 +156,6 @@ func (b *block) next(line string) (f Finding, skip bool) {
 	f, skip = b.keyLine(line)
 	if b.kind == opensNothing && b.inManifest {
 		b.kind = opensManifest
-		if !skip && f.End == 0 {
-			return b.next(line)
-		}
 	}
 	return f, skip
 }
