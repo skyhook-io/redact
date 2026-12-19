@@ -556,7 +556,13 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	}
 	out = append(out, Finding{Start: at, End: end})
 	if (f == formAssign || f == formFlag) && end < len(line) && strings.IndexByte("\"'\\", line[end]) >= 0 {
-		return hideTail(line, end, out)
+		start := end
+		for tail := wordTail(line, end); tail > end; tail = wordTail(line, end) {
+			end = scanUnquoted(line, tail)
+		}
+		if end > start {
+			out = append(out, Finding{Start: start, End: end, hasWith: true})
+		}
 	}
 	return out, end
 }

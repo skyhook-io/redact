@@ -1,0 +1,2 @@
+go test fuzz v1
+string("on: v1\nkind: Secret\nstringData:\n  \"first\": Rose}42\n  second:\"Pine42\n  \"")

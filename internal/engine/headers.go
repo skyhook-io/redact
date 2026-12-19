@@ -28,7 +28,7 @@ func matchStandaloneBearer(line string, from, at int, out []Finding) ([]Finding,
 		return out, end
 	}
 	cred := line[valStart:valEnd]
-	if cred == Marker || strings.HasSuffix(cred, "="+Marker) {
+	if strings.HasSuffix(cred, Marker) {
 		return out, valEnd
 	}
 	if len(cred) < 16 || !looksRandom(cred) {

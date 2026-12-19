@@ -602,3 +602,18 @@ stringData:
   second: «Pine42»
   "code": «12345678»
 --- end
+--- input
+kind: Secret
+stringData:
+  cert: "line1
+  line2
+  "
+  after: abc12
+--- want
+kind: Secret
+stringData:
+  cert: "[REDACTED]
+  [REDACTED]
+  "
+  after: [REDACTED]
+--- end

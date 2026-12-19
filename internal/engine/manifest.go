@@ -349,6 +349,9 @@ func (m *manifest) datum(line, content string, col, offset int, out []Finding) [
 		if after > end {
 			m.quote = 0
 		}
+		if end == col {
+			return out
+		}
 		return append(out, Finding{Rule: "kubernetes-secret", Start: offset + col, End: offset + end})
 	}
 	if m.key >= 0 && col > m.key {

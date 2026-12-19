@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"\":\"Bearer token=[;\x8f\x8f\x8f\x8f\x8femo42\",\"HEROKEY\":\"aB token=3xk9m^2qP8\"}")
