@@ -138,7 +138,8 @@ func (s *Stream) Rest() string {
 }
 
 // Text redacts what Next or Rest returned. The results, joined, are what the
-// function Text returns for all the lines together.
+// function Text returns for all the lines together, unless one Kubernetes
+// object is longer than maxManifest.
 func (s *Stream) Text(lines string) string { return render(lines, s.Find(lines)) }
 
 // Find returns what Text hides. Use one of the two.
