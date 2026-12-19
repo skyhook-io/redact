@@ -225,7 +225,8 @@ func isTemplate(v string) bool {
 			return true
 		}
 	case '%':
-		return isPrintfVerb(v)
+		// %DB_PASS%, as Windows writes it
+		return isPrintfVerb(v) || n > 4 && v[n-1] == '%' && strings.Trim(v[1:n-1], "ABCDEFGHIJKLMNOPQRSTUVWXYZ_") == ""
 	case '<':
 		// <password>, <YOUR_API_KEY>, <redacted>
 		if n >= 3 && v[n-1] == '>' && isAlpha(v[1]) {

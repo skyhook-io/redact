@@ -50,3 +50,4 @@ postgres://user:«MarbleHorse55»@%2Fvar%2Frun%2Fpostgresql/dbname
 # url-password
 postgres://app:«abc'!def»@db:5432/app
 ['http://a:80',foo@example.com]
+postgres://user:%PASS%@host.example.com/db

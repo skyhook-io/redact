@@ -849,3 +849,4 @@ PASSWORD=""«'BlueOtter7!'»
 {"keys": ["a", "b", "«{{alnum 24}}»"]}
 WARNING! Using --password via the CLI is insecure. Use --password-stdin.
 PASSWORD='«Blue"Otter"»' USER='app'
+password=%DB_PASS%
