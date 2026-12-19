@@ -747,3 +747,57 @@ PASSWORD=rose\"petal99
 --- want
 PASSWORD=[REDACTED]
 --- end
+--- input
+{
+  "args": [
+    "--password",
+    "«-pineTree9»",
+    "--password",
+    "--verbose",
+    "--token",
+    "«demoRose43»"
+  ],
+  "db_password": {
+    "sensitive": true,
+    "type": "string",
+    "value": "«hunter2»"
+  },
+  "passwords": []
+}
+--- end
+--- input
+{"passwords": [123456, null]}
+{
+  "passwords": [
+    123456,
+    "hunter2-a",
+    null,
+    "${X}"
+  ]
+}
+--- want
+{"passwords": ["[REDACTED]", null]}
+{
+  "passwords": [
+    "[REDACTED]",
+    "[REDACTED]",
+    null,
+    "${X}"
+  ]
+}
+--- end
+--- input
+outputs:
+  db_password:
+    sensitive: true
+    type: string
+    value: «hunter2»
+  region:
+    value: us-east
+password:
+  minLength: 8
+value: abc
+--- end
+app -password «hunter2» -host x
+app -password -v
+pre-password hunter2

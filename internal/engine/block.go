@@ -19,8 +19,9 @@ type block struct {
 	indent int
 	shown  bool
 	quote  byte
-	// inQuotes says that the name of a value on the next line is, as in JSON.
-	inQuotes bool
+	// inQuotes says that the name of a value on the next line is, as in JSON,
+	// and list that the values are between brackets.
+	inQuotes, list bool
 
 	// rule is whose a block of base64 is, and width how long its lines are if
 	// they are all equal but the last.
@@ -40,7 +41,7 @@ type block struct {
 
 // start opens a block at line[at:], where a private key's header is.
 func (b *block) start(line string, kind opens, at int) {
-	*b = block{kind: kind, left: 1, manifest: b.manifest, inManifest: b.kind == opensManifest}
+	*b = block{kind: kind, left: 1, indent: -1, manifest: b.manifest, inManifest: b.kind == opensManifest}
 	if kind == opensPair {
 		b.name = name{start: at, end: at}
 		for b.name.start > 0 && isNameByte(line[b.name.start-1]) {
@@ -77,6 +78,7 @@ func (b *block) start(line string, kind opens, at int) {
 		}
 		b.name.class, _ = classify(line[b.name.start:at])
 		b.inQuotes = at < len(line) && (line[at] == '"' || line[at] == '\'')
+		b.list = strings.HasSuffix(strings.TrimRight(line, " \t"), "[")
 	}
 	if kind == opensItem {
 		b.indent = skipHSpace(line, 0)
@@ -168,14 +170,24 @@ func (b *block) line(line string) (f Finding, skip bool) {
 		return f, false
 	}
 	if b.kind == opensValue {
-		return b.value(content), false
+		if key, col, _ := manifestField(content); len(key) < 2 || col <= b.indent || content[skipHSpace(content, 0)] == '-' || b.name.class != classStrong {
+			return b.value(content), false
+		}
+		// db_password:
+		//   sensitive: true
+		//   value: …
+		b.kind, b.left = opensPair, 5
 	}
 	if b.kind == opensItem {
 		b.kind = opensNothing
-		if !strings.HasPrefix(content, strings.Repeat(" ", b.indent)+"- ") {
+		at := skipHSpace(content, 0)
+		if at != b.indent || at == len(content) {
 			return f, false
 		}
-		v, _ := fieldValue(content, skipHSpace(content, b.indent+1))
+		v, _, ok := quoted(content, at)
+		if !ok && strings.HasPrefix(content[at:], "- ") {
+			v, _ = fieldValue(content, skipHSpace(content, at+1))
+		}
 		if s := content[v.start:v.end]; isOption(s) || len(s) <= maxHarmlessLen && harmless(s) {
 			return f, false
 		}
@@ -198,6 +210,9 @@ func (b *block) line(line string) (f Finding, skip bool) {
 	}
 	if b.kind == opensPair {
 		if rest := strings.TrimLeft(content, " \t"); rest == "" || rest[0] == '#' {
+			return f, false
+		} else if len(content)-len(rest) <= b.indent {
+			b.kind = opensNothing
 			return f, false
 		}
 		if b.left--; b.left == 0 || strings.IndexByte(content, '}') >= 0 {
@@ -269,7 +284,13 @@ func (b *block) value(content string) (f Finding) {
 		for after < len(content) && !isSpace(content[after]) {
 			after++
 		}
+		if b.list && content[after-1] == ',' {
+			after--
+		}
 		v = span{start, after}
+	}
+	if v.start == v.end {
+		return f
 	}
 	s := content[v.start:v.end]
 	closing := " \t,"
@@ -280,13 +301,17 @@ func (b *block) value(content string) (f Finding) {
 		!ok && (strings.IndexByte("-[{<(&*!|>", s[0]) >= 0 || s[len(s)-1] == ':') {
 		return f
 	}
-	if item {
+	if item || b.list && s[0] != ']' {
 		b.kind = opensValue // until something else follows
 	}
 	if len(s) <= maxHarmlessLen && harmless(s) || b.name.class != classStrong && !b.name.class.fits(s) {
 		return f
 	}
-	return Finding{Rule: "named-value", Start: v.start, End: v.end}
+	f = Finding{Rule: "named-value", Start: v.start, End: v.end}
+	if b.list && b.inQuotes && !ok {
+		f.with, f.hasWith = quotedMarker('"', 0), true // a number
+	}
+	return f
 }
 
 // isBlockScalar reports whether s is | or > as YAML writes it before a value

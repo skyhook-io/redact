@@ -64,8 +64,11 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	}
 	if f == formNone || val >= len(line) || (f == formColon || f == formField) && isComment(line, val) {
 		outer, after := n.outer()
-		if f == formNone && strings.HasSuffix(line[:outer], "- ") && startsLine(line, outer) && isBlank(line[after:]) && flagHidesNext(line[start:end]) {
-			return append(out, Finding{Start: end, End: end, opens: opensItem}), next // - --password
+		if startsLine(line, outer) && flagHidesNext(line[start:end]) {
+			rest := strings.TrimRight(line[after:], " \t")
+			if rest == "" && strings.HasSuffix(line[:outer], "- ") || rest == "," && n.quote != 0 {
+				return append(out, Finding{Start: end, End: end, opens: opensItem}), next // - --password
+			}
 		}
 		if i := outer; f == formField { // {"password":
 			for i > 0 && isSpace(line[i-1]) {
@@ -130,6 +133,9 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			return out, next
 		}
 	}
+	if outer, _ := n.outer(); line[val] == '[' && c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) && isBlank(line[val+1:]) {
+		return append(out, Finding{Start: end, End: end, opens: opensValue}), next
+	}
 	if line[val] == '[' && (c == classStrong || f == formAssign) && !strings.HasPrefix(line[val:], Marker) {
 		return hideList(line, val, f, n, out, next)
 	}
@@ -144,7 +150,7 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 	}
 	plural := n.plural
 	glued := line[at-1] == ':' || line[at-1] == '='
-	bare := glued || f == formAssign // whether strings can be without quotes
+	bare := glued || f == formAssign || f == formField // whether values can be without quotes
 	if n.class == classStrong {
 		n.plural = false // in a list, a number is a value and not a count
 	}
@@ -166,10 +172,17 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 			if i == after || !glued && after < len(line) && isSpace(line[after]) {
 				return out, next // [press enter]
 			}
+			if s := line[i:after]; f == formField && !glued && !isJSONNumber(s) && s != "null" {
+				return out, next
+			}
 		}
 		s := line[v.start:v.end]
 		if s != "" && !n.keeps(s, f) {
-			out = append(out, Finding{Start: v.start, End: v.end})
+			fi := Finding{Start: v.start, End: v.end}
+			if !ok && f == formField && isJSONNumber(s) {
+				fi.with, fi.hasWith = quotedMarker(n.quote, n.escape), true
+			}
+			out = append(out, fi)
 		}
 		if !n.unsure {
 			next = max(next, after)
@@ -302,7 +315,7 @@ func (n *name) separator(line string) (form, int) {
 			return formColon, skipHSpace(line, i+j+2)
 		}
 	}
-	flag := isLongFlag(line[n.start:n.end])
+	flag := isLongFlag(line[n.start:n.end]) || line[n.start] == '-' && n.class == classStrong
 	if n.quote != 0 {
 		switch {
 		case line[i] == ':' && !isDoubleColonOrAssign(line, i):
