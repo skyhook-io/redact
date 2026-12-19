@@ -11,23 +11,27 @@ import (
 	"github.com/skyhook-io/redact/internal/cases"
 )
 
-// textShows are the object cases that Text does not hide completely, and why.
+// textShows are the object cases that Text does not hide completely, with the
+// words it shows and why. A word has the form before it if only that one shows it.
 // Give Object what is structured.
-var textShows = map[string]string{
-	"command_and_args":             "args and command are two lists",
-	"command_after_a_wrapper":      "-a in a list tells nothing without the command",
-	"default_in_an_argument":       "-p in a list tells nothing without the command",
-	"http_headers":                 "a header with its value in the next line as a list item",
-	"lists_under_weak_names":       "-a in a list tells nothing without the command",
-	"command_in_a_command":         "-a in a list tells nothing without the command",
-	"command_lists":                "-u and -a in a list tell nothing without the command",
-	"command_name_as_argument":     "-p in a list tells nothing without the command",
-	"helm_values":                  "users and their passwords under passwords:",
-	"lists_of_descriptions":        "the name is that of the list",
-	"numbers_after_secret_names":   "the name is that of the list",
-	"bundler_and_described_secret": "db_secret: in text is often the name of one",
-	"pairs_in_other_languages":     "other languages are read only right before the value",
-	"secret_data_and_stringdata":   "no Secret has objects in its data",
+var textShows = map[string]struct {
+	words, why string
+}{
+	"command_and_args":             {"AA BB123 demoP4ss hunter2pw", "args and command are two lists"},
+	"command_after_a_wrapper":      {"demoRose42 demoRose43", "-a in a list tells nothing without the command"},
+	"default_in_an_argument":       {"MarbleHorse55", "-p in a list tells nothing without the command"},
+	"http_headers":                 {"YAML:YIIGhgYGKwYBBQUC indented:YIIGhgYGKwYBBQUC", "a header with its value in the next line as a list item"},
+	"lists_under_weak_names":       {"YAML:aBcd12eF34gH56ijk78LMno demoRose43 indented:aBcd12eF34gH56ijk78LMno", "-a in a list tells nothing without the command"},
+	"command_in_a_command":         {"MarbleHorse55", "-a in a list tells nothing without the command"},
+	"command_lists":                {"hunter2 hunter22", "-u and -a in a list tell nothing without the command"},
+	"command_name_as_argument":     {"MySecretPass99 Orchard42 Rose42!", "-p in a list tells nothing without the command"},
+	"helm_values":                  {"hunter2-admin hunter2-reader", "users and their passwords under passwords:"},
+	"lists_of_descriptions":        {"hunter2pw", "the name is that of the list"},
+	"numbers_after_secret_names":   {"123456", "the name is that of the list"},
+	"bundler_and_described_secret": {"aB3xK9mZ2qP8wL4v", "db_secret: in text is often the name of one"},
+	"pairs_in_other_languages":     {"hunter2-prod", "other languages are read only right before the value"},
+	"two_defaults":                 {"YAML:${HOST} YAML:and", "only a variable is left"},
+	"secret_data_and_stringdata":   {"JSON:1234 JSON:9876 JSON:aHVudGVyMi1rZXk= JSON:admin JSON:not-a-ref-inside-secret indented:9876 indented:aHVudGVyMi1rZXk= indented:not-a-ref-inside-secret", "no Secret has objects in its data"},
 }
 
 // TestSameAsObject writes the object cases as JSON and as the YAML that kubectl
@@ -48,20 +52,34 @@ func TestSameAsObject(t *testing.T) {
 		}
 		var hidden []string
 		compareLeaves(in, out, &hidden)
-		shows := ""
+		shown := map[string][]string{} // word to forms
 		want := forms(t, out)
 		for form, text := range forms(t, in) {
 			got := Text(text)
 			for _, s := range hidden {
-				if strings.Count(got, s) > strings.Count(want[form], s) {
-					shows = fmt.Sprintf("%s as %s shows %q:\n%s", c.Name, form, s, got)
+				if strings.Count(got, s) > strings.Count(want[form], s) && !slices.Contains(shown[s], form) {
+					shown[s] = append(shown[s], form)
 				}
 			}
 		}
-		if textShows[c.Name] == "" && shows != "" {
-			t.Error(shows)
-		} else if textShows[c.Name] != "" && shows == "" {
-			t.Errorf("%s can be taken out of textShows", c.Name)
+		var words []string
+		for word, in := range shown {
+			if len(in) == 3 {
+				words = append(words, word)
+				continue
+			}
+			for _, form := range in {
+				words = append(words, form+":"+word)
+			}
+		}
+		slices.Sort(words)
+		if got := strings.Join(words, " "); got != textShows[c.Name].words {
+			t.Errorf("%s: Text shows %q, want %q", c.Name, got, textShows[c.Name].words)
+		}
+	}
+	for name := range textShows {
+		if !slices.ContainsFunc(all, func(c cases.Object) bool { return c.Name == name }) {
+			t.Errorf("no case is called %s", name)
 		}
 	}
 }
@@ -74,10 +92,10 @@ func forms(t *testing.T, v any) map[string]string {
 	compact, _ := Encode(v, "")
 	var yaml strings.Builder
 	writeYAML(&yaml, v, 0)
-	return map[string]string{"indented JSON": string(indented), "JSON": string(compact), "YAML": yaml.String()}
+	return map[string]string{"indented": string(indented), "JSON": string(compact), "YAML": yaml.String()}
 }
 
-// compareLeaves collects the strings of in that are Marker in out.
+// compareLeaves collects the words of in that are Marker in out.
 func compareLeaves(in, out any, hidden *[]string) {
 	switch in := in.(type) {
 	case map[string]any:
@@ -89,6 +107,14 @@ func compareLeaves(in, out any, hidden *[]string) {
 			compareLeaves(v, out.([]any)[i], hidden)
 		}
 	default:
+		if s, ok := in.(string); ok && looksLikeJSONContainer(s) {
+			a, err := Decode([]byte(s))
+			b, err2 := Decode([]byte(out.(string)))
+			if err == nil && err2 == nil {
+				compareLeaves(a, b, hidden)
+				return
+			}
+		}
 		// What is between the parts of out that are left.
 		rest, parts := fmt.Sprint(in), strings.Split(fmt.Sprint(out), Marker)
 		for i, part := range parts[1:] {
@@ -97,8 +123,8 @@ func compareLeaves(in, out any, hidden *[]string) {
 			if part == "" {
 				end = len(rest)
 			}
-			for s := range strings.Lines(rest[:max(end, 0)]) {
-				if s = strings.TrimSpace(s); len(s) >= 4 && s != Marker {
+			for _, s := range strings.Fields(rest[:max(end, 0)]) {
+				if len(s) >= 2 && s != Marker {
 					*hidden = append(*hidden, s)
 				}
 			}

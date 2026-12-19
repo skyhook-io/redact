@@ -112,6 +112,8 @@ No redactor catches everything, and this one leaves some things alone on purpose
 
 - A secret with no known format and no telling name, such as `deepgram = 3f9a…`. It doesn't guess at random-looking strings.
 - The rest of an unquoted password with spaces in it: `password = correct horse`.
+- A command written as a list, such as `["redis-cli", "-a", "…"]`, and other data whose structure matters, in text mode. Give `Object` or `--json` what is JSON.
+- A Kubernetes Secret as YAML on one line with braces, one with a timestamp or pod name before every line, and a `SecretList` above 2 MB that doesn't say for each item that it is a Secret.
 - A value on the line after its name, except in YAML and JSON. Text mode also needs the name first: not `{"value": "…", "name": "DB_PASSWORD"}`.
 - Other places where a hidden value appears again without its name.
 - Names in languages other than English, except the word for password in about 25 of them.
