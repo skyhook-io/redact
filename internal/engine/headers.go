@@ -47,6 +47,9 @@ func matchAuthorization(line string, from, at int, out []Finding) ([]Finding, in
 		return out, end
 	}
 	n := name{start: at, end: end}
+	if i := at - len("proxy-"); i >= 0 && eqFold(line[i:at], "proxy-") {
+		n.start = i
+	}
 	n.readQuote(line)
 	if i, ok := n.pairValue(line); ok {
 		if i == len(line) {
@@ -147,6 +150,9 @@ func parseCredentials(line string, pos int, out []Finding) ([]Finding, int) {
 		// The word after one of these is the credential. After another word,
 		// as in "Authorization: token missing for", it must look like one.
 		credEnd := scanHeaderCred(line, start)
+		if eqFold(scheme, "oauth") && strings.HasPrefix(line[start:], "oauth_") {
+			return scanAuthParams(line, end, len(line), "oauth_signature", out) // OAuth 1.0
+		}
 		hide = isCommonAuthScheme(scheme) || eqFold(scheme, "oauth") && strings.IndexByte(line[start:credEnd], '=') < 0 || isOpaque(line[start:credEnd]) || line[start:credEnd] == Marker
 		if hide || !isCredential(scheme) {
 			pos, end = start, credEnd

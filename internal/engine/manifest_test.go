@@ -118,7 +118,7 @@ func TestManifestTime(t *testing.T) {
 		return best
 	}
 	small, large := text(100), text(400)
-	if s, l := measure(small), measure(large); l > 64*s {
+	if s, l := measure(small), measure(large); l > 32*s { // 8 times as long
 		t.Errorf("%d bytes take %v, %d take %v", len(small), s, len(large), l)
 	}
 }

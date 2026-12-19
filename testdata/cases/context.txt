@@ -324,3 +324,7 @@ curl --user "«my-secret-token-12345»:" https://api.example.com
 - name: Cookie
   value: theme=dark
 --- end
+Cookie: _ga=GA1.2.123456789.1700000000; _gid=GA1.2.987654321.1700000000; lang=en
+
+# webhook-url
+See https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX

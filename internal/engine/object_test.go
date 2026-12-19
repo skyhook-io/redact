@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -924,7 +925,8 @@ func BenchmarkObject(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	deployment, err := Decode(k8sCases[0].Input)
+	i := slices.IndexFunc(k8sCases, func(c cases.Object) bool { return c.Name == "deployment_env_args_probes_volumes" })
+	deployment, err := Decode(k8sCases[i].Input)
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -87,3 +87,5 @@ httpHeaders:
 - name: Authorization
   value: Digest username="alice", realm="app", response="«{{hex 32}}»"
 --- end
+{"name": "Proxy-Authorization", "value": "Basic «{{base64 24}}»"}
+Authorization: OAuth oauth_consumer_key="app", oauth_nonce="kYjzVBB8Y0ZFabxSWbWovY3uYSQ2pTgm", oauth_signature="«{{base64 28}}»"

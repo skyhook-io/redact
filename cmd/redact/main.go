@@ -82,10 +82,10 @@ func runText(in io.Reader, out io.Writer, explain bool) error {
 	bw := bufio.NewWriter(out)
 	var st engine.Stream
 	n := 1
-	write := func(lines string) {
+	write := func(lines string) error {
 		if !explain {
-			bw.WriteString(st.Text(lines))
-			return
+			_, err := bw.WriteString(st.Text(lines))
+			return err
 		}
 		fs := st.Find(lines)
 		slices.SortStableFunc(fs, func(a, b engine.Finding) int { return cmp.Compare(a.Start, b.Start) })
@@ -98,18 +98,23 @@ func runText(in io.Reader, out io.Writer, explain bool) error {
 			at += len(line)
 			n++
 		}
+		_, err := bw.Write(nil) // an earlier error
+		return err
 	}
 	for {
 		line, rerr := br.ReadString('\n')
 		if rerr != nil && rerr != io.EOF {
 			return rerr
 		}
-		write(st.Next(line))
+		if err := write(st.Next(line)); err != nil {
+			return err
+		}
 		if rerr == io.EOF {
-			write(st.Rest())
+			if err := write(st.Rest()); err != nil {
+				return err
+			}
 			return bw.Flush()
 		}
-		// bufio keeps the first write error and returns it here.
 		if rest, _ := br.Peek(br.Buffered()); bytes.IndexByte(rest, '\n') < 0 {
 			if err := bw.Flush(); err != nil {
 				return err

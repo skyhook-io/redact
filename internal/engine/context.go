@@ -78,7 +78,7 @@ func matchCookie(line string, from, at int, out []Finding) ([]Finding, int) {
 }
 
 var cookieAttributes = wordSet{"path", "domain", "expires", "max-age", "samesite", "priority",
-	"timezone", "tz", "lang", "language", "locale", "theme", "currency", "country", "consent", "cookie_consent", "cookieconsent"} // and settings
+	"_ga", "_gid", "_gat", "_fbp", "_gcl_au", "optanonconsent", "timezone", "tz", "lang", "language", "locale", "theme", "currency", "country", "consent", "cookie_consent", "cookieconsent"} // and settings
 
 // cookies hides the values in name=value; name=value at line[i:]. In a list
 // the headers follow each other without a separator.
@@ -390,7 +390,7 @@ func matchWebhook(line string, from, at int, out []Finding) ([]Finding, int) {
 		if w.host == "chat.googleapis.com" {
 			ids = strings.Contains(rest, "key=")
 		}
-		if ids && isAlnum(rest[0]) {
+		if ids && isAlnum(rest[0]) && !isMask(rest[strings.LastIndexByte(rest, '/')+1:]) {
 			out = append(out, Finding{Start: i, End: end})
 		}
 		return out, end

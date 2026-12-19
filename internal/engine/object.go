@@ -187,11 +187,15 @@ func (w *walker) walkNumber(v any, ctx walkCtx) (any, bool, *walkError) {
 
 func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 	if ctx.secretData {
-		if s == "" || s == Marker {
+		i, j := 0, len(s)
+		if a, b := shellDefault(s); a > 0 {
+			i, j = a, b
+		}
+		if v := s[i:j]; v == "" || v == Marker || len(v) <= maxHarmlessLen && isTemplate(v) {
 			return s, false
 		}
 		w.record("kubernetes-secret")
-		return Marker, true
+		return s[:i] + Marker + s[j:], true
 	}
 	if i, j := shellDefault(s); i > 0 && (ctx.directHide || ctx.pluralStrong) {
 		if out, changed := w.walkString(s[i:j], ctx); changed {
@@ -209,7 +213,13 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 	}
 	if len(ctx.hide) > 0 {
 		w.record("command-password")
-		return render(s, append(Find(s), ctx.hide...)), true
+		fs := Find(s)
+		for i, f := range fs {
+			if w.collect && !slices.ContainsFunc(fs[:i], func(o Finding) bool { return o.Rule == f.Rule }) {
+				w.record(f.Rule)
+			}
+		}
+		return render(s, append(fs, ctx.hide...)), true
 	}
 	if ctx.weak.maybe() && (ctx.weak.fits(s) || ctx.env && isRandom(s, false)) {
 		w.record("named-value")
@@ -574,7 +584,9 @@ func (ctx walkCtx) element(elem any) walkCtx {
 		pluralStrong: ctx.pluralStrong && !isContainer(elem),
 		strong:       ctx.strong,
 	}
-	if !isMap(elem) || ctx.strong {
+	if ctx.directHide && ctx.directNoNum && !ctx.strong && !isContainer(elem) {
+		e.weak = classToken // tokens can be the words of a text
+	} else if !isMap(elem) || ctx.strong {
 		e.directHide, e.directNoNum, e.directRule = ctx.directHide, ctx.directNoNum, ctx.directRule
 		if ctx.strong {
 			e.directNoNum = false // in a list, a number is a value and not a count
@@ -587,14 +599,12 @@ func (ctx walkCtx) element(elem any) walkCtx {
 func knownCommandList(v any) []string {
 	switch v := v.(type) {
 	case []string:
-		if len(v) > 0 && isKnownCommand(v[0]) {
+		if slices.ContainsFunc(v, isKnownCommand) {
 			return v
 		}
 	case []any:
-		if len(v) > 0 {
-			if first, ok := v[0].(string); ok && isKnownCommand(first) {
-				return anyStrings(v)
-			}
+		if list := anyStrings(v); slices.ContainsFunc(list, isKnownCommand) {
+			return list
 		}
 	}
 	return nil
@@ -628,11 +638,7 @@ func anyCommandArguments(cmd []string, s []any) map[int][]Finding {
 		return nil
 	}
 	if len(cmd) == 0 {
-		if len(s) < 2 {
-			return nil
-		}
-		first, ok := s[0].(string)
-		if !ok || !isKnownCommand(first) {
+		if len(s) < 2 || !slices.ContainsFunc(s, func(e any) bool { arg, ok := e.(string); return ok && isKnownCommand(arg) }) {
 			return nil
 		}
 		return commandArguments(anyStrings(s))
@@ -653,7 +659,7 @@ func stringCommandArguments(cmd, s []string) map[int][]Finding {
 		return nil
 	}
 	if len(cmd) == 0 {
-		if len(s) < 2 || !isKnownCommand(s[0]) {
+		if len(s) < 2 || !slices.ContainsFunc(s, isKnownCommand) {
 			return nil
 		}
 		return commandArguments(s)

@@ -69,6 +69,41 @@ var messageWords = wordSet{"reset", "authentication", "authenticating", "changed
 	"minimum", "maximum", "mindestens", "validation", "verification", "checking", "check", "login", "policy", "length", "strength", "expires", "generated", "using",
 	"field", "try", "use", "enter", "new", "old", "same", "rotation", "rotating", "unable", "could", "there", "you", "your", "it", "no", "user"}
 
+// errorWords start an error about a password, as in
+// failed to read password: connection refused.
+var errorWords = wordSet{"connection", "dial", "permission", "unexpected", "signature", "cipher", "context", "operation", "upstream",
+	"lookup", "exit", "access", "internal", "illegal", "server", "request", "response", "cannot", "can't", "status", "decryption",
+	"encryption", "value", "resource", "network", "socket", "broken", "bad", "i/o", "rpc", "http", "tls", "x509", "json", "yaml", "crypto/bcrypt"}
+
+// isError reports whether an error message and not a password starts at
+// line[start:end], in the middle of a line.
+func isError(line string, start, end int) bool {
+	v, rest := strings.TrimSuffix(line[start:end], ":"), line[end:]
+	if len(rest) < 2 || rest[0] != ' ' {
+		return false
+	}
+	if v == "open" || v == "stat" || v == "read" || v == "write" {
+		return rest[1] == '/'
+	}
+	return errorWords.has(v) && (isLower(rest[1]) || isDigit(rest[1]) || strings.HasPrefix(rest, " EOF"))
+}
+
+// isSize reports whether the number v is followed by "bytes" and nothing else,
+// as kubectl describe shows what is in a Secret.
+func isSize(v, rest string) bool {
+	rest, ok := strings.CutPrefix(rest, " byte")
+	return ok && (rest == "" || rest == "s") && isPlainNumber(v)
+}
+
+// genericTypes are types in source code that are followed by another one.
+var genericTypes = wordSet{"optional", "option", "list", "union", "annotated", "vec"}
+
+// isGenericType reports whether v is the start of Optional[str] or Option<String>.
+func isGenericType(v string) bool {
+	i := strings.IndexAny(v, "[<")
+	return i > 0 && genericTypes.has(v[:i])
+}
+
 // shellDefault returns where the default in ${NAME:-default}, or in Spring's
 // ${NAME:default}, is, the inner one
 // of ${A:-${B:-default}}. If there is none, start is 0.

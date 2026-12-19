@@ -514,5 +514,38 @@
     "want": {
       "password": "${DB_PASSWORD:[REDACTED]}"
     }
+  },
+  {
+    "name": "command_after_a_wrapper",
+    "input": {
+      "command": ["sudo", "docker", "login", "-u", "admin", "-p", "demoRose42"],
+      "args": ["kubectl", "exec", "web", "--", "redis-cli", "-a", "demoRose43"]
+    },
+    "want": {
+      "command": ["sudo", "docker", "login", "-u", "admin", "-p", "[REDACTED]"],
+      "args": ["kubectl", "exec", "web", "--", "redis-cli", "-a", "[REDACTED]"]
+    }
+  },
+  {
+    "name": "secret_with_templates",
+    "input": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "stringData": {"a": "${DB_PASSWORD}", "b": "${DB_PASSWORD:-demoRose42}", "c": "{{ .Values.password }}"}
+    },
+    "want": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "stringData": {"a": "${DB_PASSWORD}", "b": "${DB_PASSWORD:-[REDACTED]}", "c": "{{ .Values.password }}"}
+    }
+  },
+  {
+    "name": "tokens_of_a_model",
+    "input": {
+      "logprobs": {"tokens": ["Hello", " world", "quick"], "token_logprobs": [-0.1, -0.2, -0.3]}
+    },
+    "want": {
+      "logprobs": {"tokens": ["Hello", " world", "quick"], "token_logprobs": [-0.1, -0.2, -0.3]}
+    }
   }
 ]

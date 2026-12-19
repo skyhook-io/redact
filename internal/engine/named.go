@@ -139,6 +139,10 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if line[val] == '[' && (c == classStrong || f == formAssign) && !strings.HasPrefix(line[val:], Marker) {
 		return hideList(line, val, f, n, out, next)
 	}
+	if line[val] == '[' && f == formField && c >= classToken { // a list of tokens may be one of words
+		n.weak = true
+		return hideList(line, val, f, n, out, next)
+	}
 	return hideValue(line, val, f, n, out, next)
 }
 
@@ -548,7 +552,14 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if f == formColon && messageWords.has(v) && end+1 < len(line) && line[end] == ' ' && (isLower(line[end+1]) || isDigit(line[end+1])) {
 		return out, next
 	}
-	if f == formColon && !n.unsure && startsLine(line, n.start) {
+	if f == formColon && (isSize(v, line[end:]) || isGenericType(v)) {
+		return out, next
+	}
+	if f == formColon && !startsLine(line, n.start) {
+		if isError(line, at, end) {
+			return out, next
+		}
+	} else if f == formColon && !n.unsure {
 		end = restOfValue(line, end)
 	}
 	if f == formField && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {

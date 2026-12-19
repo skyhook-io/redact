@@ -15,7 +15,7 @@ work=$PWD/.work
 mkdir -p "$work"
 
 commit=$(git rev-parse --verify "$base^{commit}")
-if [ -d "$work/base" ]; then
+if [ -e "$work/base/.git" ]; then
 	git -C "$work/base" checkout --quiet --detach "$commit"
 else
 	git worktree add --quiet --detach "$work/base" "$commit"

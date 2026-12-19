@@ -807,3 +807,17 @@ service-pw: «hunter2»
 --db-pw «hunter2»
 "generate-password": "~1.7.1",
 "generate-password": "^1.7.1"
+error checking password: connection refused
+failed to validate api_key: upstream timeout
+could not get access_token: dial tcp 10.0.0.1:443: i/o timeout
+reading private_key: permission denied
+parsing auth_token: unexpected EOF
+verifying webhook_secret: signature mismatch
+failed to decrypt password: cipher: message authentication failed
+cannot load password: open /run/secrets/db: no such file or directory
+login with password: «hunter2» failed
+client_secret:  48 bytes
+password:       8 bytes
+def connect(password: str, api_key: Optional[str] = None):
+struct Config { password: String, api_key: Option<String> }
+{"tokens": ["the", "quick", "«{{alnum 24}}»"]}
