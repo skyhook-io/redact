@@ -2,7 +2,9 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -568,5 +570,386 @@ func mutateContainers(v any) {
 			mutateContainers(val)
 			x[i] = "MUTATED"
 		}
+	}
+}
+
+func TestObjectCommandArgsFlags(t *testing.T) {
+	tests := []struct {
+		name string
+		in   map[string]any
+		want map[string]any
+	}{
+		{
+			name: "any_slices_flag_across_boundary",
+			in: map[string]any{
+				"command": []any{"docker", "login", "--password"},
+				"args":    []any{"demoP4ss", "registry"},
+			},
+			want: map[string]any{
+				"command": []any{"docker", "login", "--password"},
+				"args":    []any{Marker, "registry"},
+			},
+		},
+		{
+			name: "string_slices_flag_across_boundary",
+			in: map[string]any{
+				"command": []string{"docker", "login", "--password"},
+				"args":    []string{"demoP4ss", "registry"},
+			},
+			want: map[string]any{
+				"command": []string{"docker", "login", "--password"},
+				"args":    []string{Marker, "registry"},
+			},
+		},
+		{
+			name: "mixed_any_command_string_args",
+			in: map[string]any{
+				"command": []any{"my-cli", "--token"},
+				"args":    []string{"demoTok99", "--verbose"},
+			},
+			want: map[string]any{
+				"command": []any{"my-cli", "--token"},
+				"args":    []string{Marker, "--verbose"},
+			},
+		},
+		{
+			name: "mixed_string_command_any_args",
+			in: map[string]any{
+				"command": []string{"my-cli", "--api-key"},
+				"args":    []any{"demoKey99", "extra"},
+			},
+			want: map[string]any{
+				"command": []string{"my-cli", "--api-key"},
+				"args":    []any{Marker, "extra"},
+			},
+		},
+		{
+			name: "flag_in_command_already_consumed",
+			in: map[string]any{
+				"command": []string{"app", "--password", "demoP4ss"},
+				"args":    []string{"registry"},
+			},
+			want: map[string]any{
+				"command": []string{"app", "--password", Marker},
+				"args":    []string{"registry"},
+			},
+		},
+		{
+			name: "flag_followed_by_non_string_in_command",
+			in: map[string]any{
+				"command": []any{"app", "--password", 42},
+				"args":    []any{"registry"},
+			},
+			want: map[string]any{
+				"command": []any{"app", "--password", 42},
+				"args":    []any{"registry"},
+			},
+		},
+		{
+			name: "flag_at_end_of_command_followed_by_flag_in_args",
+			in: map[string]any{
+				"command": []string{"docker", "login", "--password"},
+				"args":    []string{"--verbose", "registry"},
+			},
+			want: map[string]any{
+				"command": []string{"docker", "login", "--password"},
+				"args":    []string{"--verbose", "registry"},
+			},
+		},
+		{
+			name: "flag_at_end_of_command_followed_by_secret_flag_in_args",
+			in: map[string]any{
+				"command": []string{"docker", "login", "--password"},
+				"args":    []string{"--token", "demoTok99", "registry"},
+			},
+			want: map[string]any{
+				"command": []string{"docker", "login", "--password"},
+				"args":    []string{"--token", Marker, "registry"},
+			},
+		},
+		{
+			name: "non_string_in_args_preserves_positions",
+			in: map[string]any{
+				"command": []any{"docker", "login", "-p"},
+				"args":    []any{123, "registry"},
+			},
+			want: map[string]any{
+				"command": []any{"docker", "login", "-p"},
+				"args":    []any{123, "registry"},
+			},
+		},
+		{
+			name: "command_flag_and_args_command_flag",
+			in: map[string]any{
+				"command": []string{"curl", "--password"},
+				"args":    []string{"demoP4ss", "-u", "alice:demoP4ss2", "https://api.example"},
+			},
+			want: map[string]any{
+				"command": []string{"curl", "--password"},
+				"args":    []string{Marker, "-u", "alice:" + Marker, "https://api.example"},
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Object(tc.in)
+			if err != nil {
+				t.Fatalf("Object error: %v", err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("mismatch:\ngot:  %#v\nwant: %#v", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("find_object_across_command_args", func(t *testing.T) {
+		in := map[string]any{
+			"command": []any{"docker", "login", "--password"},
+			"args":    []any{"demoP4ss", "registry"},
+		}
+		got, err := FindObject(in)
+		if err != nil {
+			t.Fatalf("FindObject error: %v", err)
+		}
+		want := []ObjectFinding{{Path: "args[0]", Rule: "named-value"}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("FindObject = %#v, want %#v", got, want)
+		}
+	})
+}
+
+func TestObjectCycleDetectionAndSharedContainers(t *testing.T) {
+	t.Run("large_self_slice_fails_fast_without_huge_alloc", func(t *testing.T) {
+		s := make([]any, 1000)
+		s[0] = s
+		got, err := Object(s)
+		if err == nil {
+			t.Fatalf("Object = %#v, want cycle error", got)
+		}
+		if got != nil {
+			t.Errorf("Object returned non-nil value with error")
+		}
+		if !strings.Contains(strings.ToLower(err.Error()), "cycl") {
+			t.Errorf("error %q does not mention cycle", err.Error())
+		}
+		allocs := testing.AllocsPerRun(5, func() {
+			_, _ = Object(s)
+		})
+		if allocs > 100 {
+			t.Errorf("Object on cyclic 1000-elem slice did %v allocs/op, want <= 100", allocs)
+		}
+		if _, err := FindObject(s); err == nil || !strings.Contains(strings.ToLower(err.Error()), "cycl") {
+			t.Errorf("FindObject error = %v, want cycle error", err)
+		}
+	})
+
+	t.Run("cyclic_map_and_indirect_cycle", func(t *testing.T) {
+		m := map[string]any{}
+		m["self"] = m
+		_, err := Object(m)
+		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "cycl") {
+			t.Fatalf("cyclic map error = %v, want cycle error", err)
+		}
+
+		a := map[string]any{}
+		b := []map[string]any{a}
+		a["back"] = b
+		_, err = Object(b)
+		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "cycl") {
+			t.Fatalf("cyclic []map[string]any error = %v, want cycle error", err)
+		}
+	})
+
+	t.Run("shared_containers_side_by_side_allowed", func(t *testing.T) {
+		sharedMap := map[string]any{"password": "demoP4ss", "host": "db.local"}
+		sharedSlice := []any{"--token", "demoTok99"}
+		sharedMapSlice := []map[string]any{sharedMap, sharedMap}
+		root := map[string]any{
+			"m1": sharedMap,
+			"m2": sharedMap,
+			"s1": sharedSlice,
+			"s2": sharedSlice,
+			"ms": sharedMapSlice,
+		}
+		gotAny, err := Object(root)
+		if err != nil {
+			t.Fatalf("shared non-cyclic containers failed: %v", err)
+		}
+		got := gotAny.(map[string]any)
+		m1 := got["m1"].(map[string]any)
+		m2 := got["m2"].(map[string]any)
+		if m1["password"] != Marker || m2["password"] != Marker {
+			t.Fatalf("shared maps not redacted: m1=%#v m2=%#v", m1, m2)
+		}
+		m1["host"] = "mutated"
+		if m2["host"] != "db.local" || sharedMap["host"] != "db.local" {
+			t.Fatalf("output shared map storage across copies or with input")
+		}
+		s1 := got["s1"].([]any)
+		s2 := got["s2"].([]any)
+		if s1[1] != Marker || s2[1] != Marker {
+			t.Fatalf("shared slices not redacted: s1=%#v s2=%#v", s1, s2)
+		}
+	})
+
+	t.Run("shared_containers_below_cycle_depth_allowed", func(t *testing.T) {
+		sharedMap := map[string]any{"password": "demoP4ss", "host": "db.local"}
+		sharedSlice := []any{"--token", "demoTok99"}
+		sharedMapSlice := []map[string]any{sharedMap, sharedMap}
+		var v any = map[string]any{
+			"m1": sharedMap,
+			"m2": sharedMap,
+			"s1": sharedSlice,
+			"s2": sharedSlice,
+			"ms": sharedMapSlice,
+		}
+		for range cycleDepth + 8 {
+			v = []any{v}
+		}
+		if _, err := Object(v); err != nil {
+			t.Fatalf("shared containers below cycleDepth failed: %v", err)
+		}
+		if _, err := FindObject(v); err != nil {
+			t.Fatalf("FindObject on shared containers below cycleDepth failed: %v", err)
+		}
+	})
+
+	t.Run("shrinking_subslice_not_a_cycle", func(t *testing.T) {
+		buf := make([]any, 2)
+		a := buf[:2]
+		b := buf[:1]
+		a[1] = b
+		var v any = a
+		for range cycleDepth + 4 {
+			v = []any{v}
+		}
+		if _, err := Object(v); err != nil {
+			t.Fatalf("non-cyclic subslice below cycleDepth failed: %v", err)
+		}
+		got, err := Object(a)
+		if err != nil {
+			t.Fatalf("non-cyclic subslice failed: %v", err)
+		}
+		want := []any{nil, []any{nil}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("growing_subslice_cycle_detected", func(t *testing.T) {
+		buf := make([]any, 2)
+		a := buf[:1]
+		b := buf[:2]
+		a[0] = b
+		_, err := Object(a)
+		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "cycl") {
+			t.Fatalf("cyclic subslice error = %v, want cycle error", err)
+		}
+	})
+}
+
+func TestObjectNumbersInStrongSecretLists(t *testing.T) {
+	in := map[string]any{
+		"passwords":      []any{123456, 789012},
+		"apiKeys":        []any{123456},
+		"passwordsCount": 2,
+		"tokens":         []any{12, 34},
+		"keys":           []any{1, 2},
+		"secrets":        []any{1, 2},
+	}
+	want := map[string]any{
+		"passwords":      []any{Marker, Marker},
+		"apiKeys":        []any{Marker},
+		"passwordsCount": 2,
+		"tokens":         []any{12, 34},
+		"keys":           []any{1, 2},
+		"secrets":        []any{1, 2},
+	}
+	got, err := Object(in)
+	if err != nil {
+		t.Fatalf("Object error: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("mismatch:\ngot:  %#v\nwant: %#v", got, want)
+	}
+
+	// Single number under plural strong name stays as a count.
+	countObj := map[string]any{"passwords": 3, "apiKeys": 5}
+	gotCount, err := Object(countObj)
+	if err != nil {
+		t.Fatalf("Object error: %v", err)
+	}
+	if !reflect.DeepEqual(gotCount, countObj) {
+		t.Fatalf("counts changed:\ngot:  %#v\nwant: %#v", gotCount, countObj)
+	}
+
+	// FindObject reports only the hidden list elements.
+	findings, err := FindObject(in)
+	if err != nil {
+		t.Fatalf("FindObject error: %v", err)
+	}
+	wantFindings := []ObjectFinding{
+		{Path: "apiKeys[0]", Rule: "named-value"},
+		{Path: "passwords[0]", Rule: "named-value"},
+		{Path: "passwords[1]", Rule: "named-value"},
+	}
+	if !reflect.DeepEqual(findings, wantFindings) {
+		t.Fatalf("FindObject = %#v, want %#v", findings, wantFindings)
+	}
+}
+
+func BenchmarkObject(b *testing.B) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	podListRaw := []byte(genJSON1M(rng))
+	podList, err := Decode(podListRaw)
+	if err != nil {
+		b.Fatal(err)
+	}
+	// Smaller 32-pod slice from PodList for a medium object benchmark.
+	medPods := map[string]any{
+		"kind":       "PodList",
+		"apiVersion": "v1",
+		"items":      podList.(map[string]any)["items"].([]any)[:32],
+	}
+	k8sCases, err := cases.LoadObjects(os.DirFS(filepath.Join("..", "..")), "testdata/objects")
+	if err != nil {
+		b.Fatal(err)
+	}
+	deployment, err := Decode(k8sCases[0].Input)
+	if err != nil {
+		b.Fatal(err)
+	}
+	goTypes := map[string]any{
+		"metadata": map[string]string{"name": "api", "namespace": "prod", "app": "checkout"},
+		"args":     []string{"--host", "db.internal", "--port", "5432", "--workers", "8"},
+		"env": []map[string]any{
+			{"name": "LOG_LEVEL", "value": "info"},
+			{"name": "DB_HOST", "value": "db.internal"},
+			{"name": "MAX_TOKENS", "value": "4096"},
+			{"name": "CACHE_KEY", "value": "v2:checkout"},
+		},
+	}
+	var deep any = map[string]any{"host": "db.internal", "port": 5432}
+	for i := range 10 {
+		deep = map[string]any{fmt.Sprintf("level_%d", i): []any{deep}}
+	}
+
+	for _, bm := range []struct {
+		name string
+		obj  any
+	}{
+		{"fixture", deployment},
+		{"podlist-32", medPods},
+		{"go-types", goTypes},
+		{"deep-20", deep},
+	} {
+		b.Run(bm.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := Object(bm.obj); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

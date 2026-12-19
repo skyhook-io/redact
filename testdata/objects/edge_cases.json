@@ -31,7 +31,7 @@
       ],
       "apiKeys": [
         "[REDACTED]",
-        5
+        "[REDACTED]"
       ],
       "allowEmptyPassword": false,
       "password": true,
@@ -117,6 +117,17 @@
         "args": [
           "-p$DB_PASS"
         ]
+      },
+      {
+        "command": [
+          "docker",
+          "login",
+          "--password"
+        ],
+        "args": [
+          "demoP4ss",
+          "registry"
+        ]
       }
     ],
     "want": [
@@ -155,6 +166,17 @@
         ],
         "args": [
           "-p$DB_PASS"
+        ]
+      },
+      {
+        "command": [
+          "docker",
+          "login",
+          "--password"
+        ],
+        "args": [
+          "[REDACTED]",
+          "registry"
         ]
       }
     ]
@@ -229,6 +251,45 @@
           "name": "IDIOMA",
           "value": "es"
         }
+      ]
+    }
+  },
+  {
+    "name": "numbers_in_secret_lists",
+    "input": {
+      "passwords": [
+        123456,
+        789012
+      ],
+      "apiKeys": [
+        123456
+      ],
+      "passwordsCount": 2,
+      "tokens": [
+        12,
+        34
+      ],
+      "keys": [
+        1,
+        2
+      ]
+    },
+    "want": {
+      "passwords": [
+        "[REDACTED]",
+        "[REDACTED]"
+      ],
+      "apiKeys": [
+        "[REDACTED]"
+      ],
+      "passwordsCount": 2,
+      "tokens": [
+        12,
+        34
+      ],
+      "keys": [
+        1,
+        2
       ]
     }
   }
