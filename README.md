@@ -19,7 +19,7 @@ DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
 
 [The numbers](#how-it-compares) are below, with their fine print. See also the [charts](docs/comparison.md#at-a-glance) and [where other tools win](docs/comparison.md#when-to-use-another-tool).
 
-> **Status:** new. There is no release yet, and the API may still change.
+> **Status:** new. v0.1.0 is the first release, and the API may still change.
 
 ## Use
 
