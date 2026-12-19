@@ -304,3 +304,42 @@ func TestCLIValidationAndHiddenWorstFlag(t *testing.T) {
 		}
 	})
 }
+
+func TestReportSelfMarkedSetNote(t *testing.T) {
+	rep := Report{
+		Sets: []SetReport{
+			{
+				Name:             "goredact",
+				Selection:        "fixtures",
+				Excluded:         3,
+				ExcludedByReason: map[string]int{"no secret span confirmed by goredact": 3},
+				TextRows:         []TextStats{{Tool: "goredact", Secrets: 10, Hidden: 10}},
+			},
+			{
+				Name:             "portcullis",
+				Selection:        "knownTokens",
+				Excluded:         0,
+				ExcludedByReason: map[string]int{},
+				TextRows:         []TextStats{{Tool: "portcullis", Secrets: 10, Hidden: 10}},
+			},
+		},
+	}
+
+	md := renderMarkdown(rep)
+
+	_, afterGoredact, ok := strings.Cut(md, "## Set: goredact\n")
+	if !ok {
+		t.Fatalf("missing goredact section:\n%s", md)
+	}
+	goredactSec, afterPortcullis, ok := strings.Cut(afterGoredact, "## Set: portcullis\n")
+	if !ok {
+		t.Fatalf("missing portcullis section:\n%s", md)
+	}
+
+	if !strings.Contains(goredactSec, "3 examples left out") {
+		t.Errorf("goredact set section missing count of left-out examples:\n%s", goredactSec)
+	}
+	if !strings.Contains(afterPortcullis, "0 examples left out") {
+		t.Errorf("portcullis set section missing count of left-out examples:\n%s", afterPortcullis)
+	}
+}
