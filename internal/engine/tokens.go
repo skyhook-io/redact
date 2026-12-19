@@ -73,7 +73,7 @@ func (t *token) match(line string, from, at int, out []Finding) ([]Finding, int)
 	}
 	end := start + t.length(line[start:], tokenWindow)
 	if end == start || common && end < len(line) && (isWord(line[end]) || line[end] == '(') ||
-		(common || t.ending || !startsAt(line, start)) && isFileExt(line[end:]) || common && strings.HasSuffix(line[:start], "://") {
+		common && strings.HasSuffix(line[:start], "://") {
 		return out, max(at+1, end-tokenWindow)
 	}
 	body := line[start:end]
@@ -100,6 +100,9 @@ func (t *token) match(line string, from, at int, out []Finding) ([]Finding, int)
 			end++
 		}
 	}
+	if (common || t.ending || !startsAt(line, start)) && isFileExt(line[end:]) {
+		return out, end
+	}
 	// The last bytes may be the first of another token, as in hf_…hf_….
 	return append(out, Finding{Start: start, End: end}), max(at+1, end-maxPrefix)
 }
@@ -117,7 +120,7 @@ func isFileExt(s string) bool {
 	return slices.Contains(fileExts, s[1:i])
 }
 
-var fileExts = []string{"js", "mjs", "css", "map", "png", "jpg", "jpeg", "gif", "svg", "ico", "webp", "woff", "woff2", "json", "html", "log", "gz"}
+var fileExts = []string{"js", "mjs", "css", "map", "png", "jpg", "jpeg", "gif", "svg", "ico", "webp", "woff", "woff2", "json", "html", "log", "gz", "min"}
 
 // length returns the length of the token that s starts with, or 0.
 func (t *token) length(s string, window int) int {

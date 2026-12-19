@@ -22,7 +22,7 @@ Without more flags this leaves out detect-secrets and the cases of flare-redact,
 
 <sub>A secret counts as hidden if less than four characters in a row are left, or less than a quarter of a short one. ¹ With a fixed mask. By default it shows the start of a token, and the numbers are lower. ² Its deep profile, which finds more than the default. goredact and portcullis don't say where the secret is in their own cases, so we count what the library itself finds there, and it can only get all of them.</sub>
 
-Every tool, `redact` included, does best on its own cases, so look at the other rows. There `redact` hides the most on the cases of four projects. On those of betterleaks and mask-go, PII-Shield hides a few more. It hides whatever looks random, and the next table shows the price.
+Every tool, `redact` included, does best on its own cases, so look at the other rows. There `redact` hides the most on the cases of four projects. On those of betterleaks and mask-go, PII-Shield hides a few more. It hides whatever looks random, and the next table shows the price. The two are close: without the cases of portcullis, PII-Shield would be slightly ahead in the sum of the others.
 
 **This is no blind test.** We read what we missed in those cases and added what made sense. The other projects never saw ours.
 
@@ -35,7 +35,7 @@ What `redact` still misses there is mostly strings with no known format and no t
 | | redact | goredact | mask-go | betterleaks | flare-redact | detect-secrets | portcullis | PII-Shield |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 56,162 lines of real logs | **0** | **0** | **0** | **0** | 2 | 6 | 1,194 | 19,042 |
-| 3,611 harmless cases of the other projects | 689 | **67** | 124 | 126 | 686 | 421 | 249 | 2,513 |
+| 3,611 harmless cases of the other projects | 688 | **67** | 124 | 126 | 686 | 421 | 249 | 2,513 |
 
 <sub>goredact with its default profile. The deep one changes 119 of the log lines and 83 of the cases.</sub>
 
@@ -43,7 +43,7 @@ PII-Shield also hides personal data such as card and phone numbers, and has no s
 
 The logs come from our own Kubernetes clusters, so we can't publish them. They hold no secret that we know of. You can run the same check on yours with `-logs <folder>`, which prints only counts.
 
-In the second row `redact` is far from the best, and partly on purpose. In 331 of its 689 cases the value has a name such as `API_KEY`. Many of these check that a scanner reports only valid keys, and not one that lacks a character. `redact` hides such a key, as it may be a real one that was cut off. The row also favors tools with many cases of their own, as each changes almost none of those.
+In the second row `redact` is far from the best, and partly on purpose. In 331 of its 688 cases the value has a name such as `API_KEY`. Many of these check that a scanner reports only valid keys, and not one that lacks a character. `redact` hides such a key, as it may be a real one that was cut off. The row also favors tools with many cases of their own, as each changes almost none of those.
 
 ## Speed
 

@@ -47,7 +47,7 @@ Pass `Text` the whole text when you can. Given one line at a time, it can't tell
 ```sh
 kubectl logs -f my-pod | redact                          # line by line, as they come
 kubectl get deploy my-app -o json | redact --json        # valid JSON in, valid JSON out
-redact --explain < app.log                               # only where each secret is, and which rule found it
+redact --explain < app.log                               # where each secret is, and which rule
 ```
 
 **In front of an AI agent**, at the one place all tool results pass through:
@@ -95,7 +95,7 @@ We ran eight tools on the same input: the test cases that six of the projects wr
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Secrets hidden in the _other_ projects' tests¹ | **91%** | 89% | 27% | 59% | 17% | 23% | 31% | 28% |
 | Lines changed, of 56,162 in real logs² | **0** | 19,042 | 0 | 2 | 119 | 0 | 1,194 | 6 |
-| Harmless cases changed, of 3,611 in those tests³ | **689** | 2,513 | 126 | 686 | 83 | 124 | 249 | 421 |
+| Harmless cases changed, of 3,611 in those tests³ | 688 | 2,513 | 126 | 686 | 83 | 124 | 249 | 421 |
 | Time for a line of logs | **0.14 µs** | 6.4 µs | 6.4 µs | 600 µs | 0.68 µs | 0.64 µs | 3.4 µs | 740 µs |
 
 <sub>Each tool has one setting in the whole table, the one that hides most: the deep profile of goredact, a fixed mask for flare-redact.<br>¹ Each tool is left out of the count for its own cases, and ours are left out for all. This is no blind test: we read what we missed there while writing `redact`. One large file of PII-Shield, random strings without a name, is not in it; PII-Shield hides 85% of those, and `redact` none.<br>² From our own clusters, with no secret in them that we know of.<br>³ About half of ours are values under names such as `API_KEY` that a scanner ignores because the key isn't valid. Most of the rest are keys of a wrong length and example passwords. A redactor should hide those: it could be a real key that was cut off. Some are plain mistakes.</sub>
