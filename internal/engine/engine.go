@@ -1,0 +1,269 @@
+// Package engine finds and hides secrets in text and in JSON-style data.
+//
+// Text is handled one line at a time. One pass looks for anchors, the literal
+// strings every secret it knows comes with (ghp_, password). Each anchor found
+// is handed to its detectors, which look only around that place. Detectors see
+// the original text, never each other's output, so their order does not matter.
+// What spans lines, such as a private key, is handled by block.
+package engine
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"sync"
+)
+
+// Marker replaces a secret.
+const Marker = "[REDACTED]"
+
+// Finding is one thing to hide: the bytes [Start, End) of the text.
+type Finding struct {
+	Rule       string // id of the detector that found it
+	Start, End int
+	// with replaces the bytes, when it is not Marker.
+	with    string
+	hasWith bool
+	// opens says that what follows on the next lines belongs to it. The
+	// finding may then be empty.
+	opens opens
+}
+
+type opens uint8
+
+const (
+	opensNothing  opens = iota
+	opensKey            // a private key
+	opensPair           // the value of a name/value pair
+	opensText           // a YAML block scalar, such as password: |
+	opensValue          // a value on the next line
+	opensQuoted         // the rest of a value in quotes
+	opensManifest       // a Kubernetes Secret
+	opensPuTTY          // the private part of a PuTTY key
+	opensEncoded        // base64 that goes on
+)
+
+// detector finds one kind of secret near its anchors.
+type detector struct {
+	id string
+	// anchors are literals of three bytes or more, all in one line. The detector runs only where
+	// the text holds one of them. With fold they are lower case and match
+	// ASCII letters of any case.
+	anchors []string
+	fold    bool
+	// match looks at the anchor at line[at:] and appends what it finds to out.
+	// It must not look for the start of a name or token before from. It
+	// returns the first position still to be considered: anchors before it are
+	// skipped, and it is the next call's from.
+	//
+	// Reading ahead is fine as long as the total over a line stays
+	// proportional to its length.
+	match func(line string, from, at int, out []Finding) ([]Finding, int)
+}
+
+// maxDetectors bounds the resume marks kept on the stack.
+const maxDetectors = 256
+
+var std = sync.OnceValue(func() *index {
+	return newIndex(slices.Concat(commandDetectors(), manifestDetectors(), contextDetectors(), tokenDetectors(), pemDetectors()))
+})
+
+// Text returns text with the secrets in it replaced.
+func Text(text string) string {
+	var b block
+	return render(text, std().find(text, &b, nil))
+}
+
+// Find returns what Text hides, sorted by position. Findings may overlap.
+func Find(text string) []Finding {
+	var b block
+	fs := std().find(text, &b, nil)
+	sortFindings(fs)
+	return fs
+}
+
+func sortFindings(fs []Finding) {
+	slices.SortStableFunc(fs, func(a, b Finding) int {
+		return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End), strings.Compare(a.Rule, b.Rule))
+	})
+}
+
+// Stream redacts text that arrives line by line. The zero value is ready.
+type Stream struct {
+	b block
+	// held are the first lines of a Kubernetes object whose kind is not known
+	// yet. indent is the column of its fields, and field the last one.
+	held   strings.Builder
+	indent int
+	field  string
+}
+
+// Next takes the next line, with its line break if it has one, and returns the
+// lines that can be redacted now: usually that one, none, or several. Rest
+// returns what is left at the end. Each result goes to Text or Find once.
+func (s *Stream) Next(line string) string {
+	key, col, blank := manifestField(line)
+	holding := s.held.Len() > 0
+	if key == "apiVersion" && !(holding && col > s.indent && holdsFields(s.field)) {
+		before := s.Rest()
+		s.held.WriteString(line)
+		s.indent, s.field = col, key
+		return before
+	}
+	if !holding {
+		return line
+	}
+	s.held.WriteString(line)
+	if !blank && col == s.indent {
+		s.field = strings.Clone(key)
+	}
+	if s.held.Len() <= maxManifest && (blank || col > s.indent || col == s.indent && key != "" && key != "kind") {
+		return ""
+	}
+	return s.Rest()
+}
+
+// Rest returns the lines still held back.
+func (s *Stream) Rest() string {
+	lines := s.held.String()
+	s.held.Reset()
+	return lines
+}
+
+// Text redacts what Next or Rest returned. The results, joined, are what the
+// function Text returns for all the lines together.
+func (s *Stream) Text(lines string) string { return render(lines, s.Find(lines)) }
+
+// Find returns what Text hides. Use one of the two.
+func (s *Stream) Find(lines string) []Finding { return std().find(lines, &s.b, nil) }
+
+// find appends the findings of text, which starts at a line's start, to out.
+// b carries an unfinished block from one call to the next.
+func (x *index) find(text string, b *block, out []Finding) []Finding {
+	for i := 0; i < len(text); {
+		limit := len(text)
+		if b.kind != opensNothing {
+			end := lineEnd(text, i)
+			f, skip := b.next(text[i:end])
+			if f.End > f.Start {
+				f.Start, f.End = f.Start+i, f.End+i
+				out = append(out, f)
+			}
+			if skip {
+				i = end
+				continue
+			}
+			limit = end
+		}
+		i, out = x.scan(text, i, limit, b, out)
+	}
+	return out
+}
+
+// lineEnd returns the offset after the line break of the line at i.
+func lineEnd(text string, i int) int {
+	if j := strings.IndexByte(text[i:], '\n'); j >= 0 {
+		return i + j + 1
+	}
+	return len(text)
+}
+
+// scan runs the detectors on text[start:limit], whole lines, and returns where
+// it stopped: at limit, or after the line in which a block opened.
+func (x *index) scan(text string, start, limit int, b *block, out []Finding) (int, []Finding) {
+	// Most lines have no anchor, and then run's resume marks are not needed.
+	for i := x.next(text, start, limit); i < limit; i = x.next(text, i+1, limit) {
+		for _, e := range x.at(text, i) {
+			if e.find(text, start, i, limit) >= 0 {
+				return x.run(text, start, i, limit, b, out)
+			}
+		}
+	}
+	return limit, out
+}
+
+// run is scan from the first anchor on, which is at i.
+func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (int, []Finding) {
+	var resume [maxDetectors]int
+	// The current line is text[bol:eol], found when its first anchor is.
+	bol, eol := start, -1
+	for ; i < limit; i = x.next(text, i+1, limit) {
+		for _, e := range x.at(text, i) {
+			at := e.find(text, start, i, limit)
+			if at < resume[e.detector] {
+				continue
+			}
+			if at >= eol {
+				if j := strings.LastIndexByte(text[max(bol, eol, 0):at], '\n'); j >= 0 {
+					bol = max(bol, eol, 0) + j + 1
+				} else if eol >= 0 {
+					bol = eol
+				}
+				if j := strings.IndexByte(text[at:limit], '\n'); j >= 0 {
+					eol = at + j
+				} else {
+					eol = limit
+				}
+			}
+			n := len(out)
+			var r int
+			out, r = x.detectors[e.detector].match(text[bol:eol], max(resume[e.detector]-bol, 0), at-bol, out)
+			resume[e.detector] = bol + r
+			for j := n; j < len(out); j++ {
+				out[j].Rule = x.detectors[e.detector].id
+				out[j].Start += bol
+				out[j].End += bol
+			}
+			if len(out) == n || out[len(out)-1].opens == opensNothing {
+				continue
+			}
+			f := out[len(out)-1]
+			if f.Start == f.End {
+				out = out[:len(out)-1]
+			}
+			if b.kind == opensManifest && f.opens != opensKey && f.opens != opensManifest {
+				continue // metadata: {name: db-password} of a Secret
+			}
+			b.start(text[bol:eol], f.opens, f.Start-bol)
+			limit = lineEnd(text, at)
+			if f.opens == opensManifest {
+				out = b.manifest.above(text, bol, out)
+			}
+		}
+	}
+	return limit, out
+}
+
+// render replaces each finding in text, and overlapping or touching ones
+// together. It sorts fs.
+func render(text string, fs []Finding) string {
+	if len(fs) == 0 {
+		return text
+	}
+	slices.SortStableFunc(fs, func(a, b Finding) int { return cmp.Compare(a.Start, b.Start) })
+	var b strings.Builder
+	b.Grow(len(text) + len(Marker))
+	last := 0
+	for i := 0; i < len(fs); {
+		f := fs[i]
+		with := Marker
+		if f.hasWith {
+			with = f.with
+		}
+		for i++; i < len(fs) && fs[i].Start <= f.End; i++ {
+			g := fs[i]
+			switch {
+			case g.hasWith && g.with == "" && g.Start == f.Start && g.End >= f.End:
+				with = "" // a line removed as a whole, with a secret in it
+			case with == "" && !g.hasWith && g.End > f.End:
+				with = Marker
+			}
+			f.End = max(f.End, g.End)
+		}
+		b.WriteString(text[last:f.Start])
+		b.WriteString(with)
+		last = f.End
+	}
+	b.WriteString(text[last:])
+	return b.String()
+}

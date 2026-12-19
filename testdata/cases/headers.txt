@@ -1,0 +1,57 @@
+# authorization-header
+{"name":"Authorization","value":"Bearer «{{alnum 24}}»"},{"name":"Accept","value":"*/*"}
+
+
+Authorization: aivenv1 «{{base64 64}}»
+Authorization: "ApiKey-v1 «{{alnum 30}}»"
+Authorization: «{{alnum 20}}» for user app
+
+// --- Hide cases ---
+Authorization: Basic «{{base64 24}}»
+Proxy-Authorization: Basic «{{base64 24}}»
+Authorization: Bearer «{{alnum 24}}»
+Authorization: Token «{{alnum 20}}»
+Authorization: ApiKey «{{alnum 20}}»
+Authorization: Negotiate «{{base64 28}}»
+{"headers":{"Authorization":["Bearer «{{alnum 20}}»"]}}
+{"headers":{"Authorization":["Bearer «{{alnum 12}}»", "Basic «{{base64 16}}»"]}}
+{"msg":"{\"Authorization\":[\"Bearer «{{alnum 16}}»\"]}"}
+{"Authorization": "Basic «{{base64 20}}»"}
+map[Authorization:[Bearer «{{alnum 20}}»] User-Agent:[curl/8.0]]
+authorization=Bearer «{{alnum 20}}»
+curl -H 'Authorization: token «{{alnum 20}}»' https://api.example.com
+curl -H "Authorization: Bearer «{{alnum 20}}»" https://api.example.com
+curl -H "Proxy-Authorization: Basic «{{base64 20}}»" https://api.example.com
+Authorization: Digest username="Mufasa", realm="testrealm@host.com", nonce="dcd98b7102dd2f0e", uri="/dir/index.html", response="«{{hex 32}}»", opaque="5ccc069c"
+{"Authorization": "Digest username=\"Mufasa\", realm=\"test\", response=\"«{{hex 32}}»\""}
+curl -H 'Authorization: Digest username="bob", response="«{{hex 32}}»"' https://example.com
+Authorization: AWS4-HMAC-SHA256 Credential=example/20261219/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=«{{hex 64}}»
+{"Authorization": "AWS4-HMAC-SHA256 Credential=example/20261219/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=«{{hex 64}}»"}
+Authorization: «{{alnum 24}}»
+{"Authorization": "«{{alnum 24}}»"}
+Using Bearer «{{alnum 24}}» for upstream call
+token header Bearer «{{jwt}}» received
+{"msg":"Authorization: Bearer «{{alnum 20}}»\nHost: api.example.com"}
+
+// --- Keep cases ---
+Authorization: required
+Authorization: failed
+Authorization: Bearer
+Authorization: Bearer [REDACTED]
+Authorization: Bearer <token>
+Authorization: Bearer ${API_TOKEN}
+Authorization: «short123»
+{"Authorization": "Basic [REDACTED]"}
+Authorization: Digest username="Mufasa", response="[REDACTED]"
+Authorization: AWS4-HMAC-SHA256 Credential=example/20261219/us-east-1/s3/aws4_request, SignedHeaders=host, Signature=[REDACTED]
+uses bearer authentication-mechanism for API calls
+bearer token required
+Bearer short123
+Bearer [REDACTED]
+Bearer ${ACCESS_TOKEN}
+the bearer of this certificate is trusted
+reauthorization: Bearer short
+Authorization: SSWS «{{alnum 30}}»
+Authorization: SharedKey «myaccount:{{base64 44}}»
+Authorization: token missing for user 42
+Authorization: header was not sent by client-7

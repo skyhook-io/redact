@@ -1,0 +1,235 @@
+[
+  {
+    "name": "big_integers_and_number_policy",
+    "input": {
+      "snowflakeId": 90071992547409931234567890,
+      "negativeBig": -90071992547409931234567890,
+      "pinPassword": 123456,
+      "passwords": 3,
+      "tokens": 42,
+      "apiKey": [
+        "hunter2-a",
+        98765
+      ],
+      "apiKeys": [
+        "hunter2-b",
+        5
+      ],
+      "allowEmptyPassword": false,
+      "password": true,
+      "token": null
+    },
+    "want": {
+      "snowflakeId": 90071992547409931234567890,
+      "negativeBig": -90071992547409931234567890,
+      "pinPassword": "[REDACTED]",
+      "passwords": 3,
+      "tokens": 42,
+      "apiKey": [
+        "[REDACTED]",
+        "[REDACTED]"
+      ],
+      "apiKeys": [
+        "[REDACTED]",
+        5
+      ],
+      "allowEmptyPassword": false,
+      "password": true,
+      "token": null
+    }
+  },
+  {
+    "name": "embedded_json_unchanged_and_indented",
+    "input": {
+      "unchanged": "{ \"z\": 1, \"a\": \"plain\" }",
+      "multiline": "{\n  \"html\": \"<a>&</a>\",\n  \"password\": \"hunter2-prod\"\n}"
+    },
+    "want": {
+      "unchanged": "{ \"z\": 1, \"a\": \"plain\" }",
+      "multiline": "{\n  \"html\": \"<a>&</a>\",\n  \"password\": \"[REDACTED]\"\n}"
+    }
+  },
+  {
+    "name": "nested_json_twice_deep",
+    "input": {
+      "outer": "{\"inner\":\"{\\\"password\\\":\\\"hunter2-deep\\\",\\\"tag\\\":\\\"<b>&</b>\\\"}\",\"keep\":true}"
+    },
+    "want": {
+      "outer": "{\"inner\":\"{\\\"password\\\":\\\"[REDACTED]\\\",\\\"tag\\\":\\\"<b>&</b>\\\"}\",\"keep\":true}"
+    }
+  },
+  {
+    "name": "duplicate_keys_in_embedded_string_no_error",
+    "input": {
+      "raw": "{\"host\":\"a.local\",\"host\":\"b.local\"}"
+    },
+    "want": {
+      "raw": "{\"host\":\"a.local\",\"host\":\"b.local\"}"
+    }
+  },
+  {
+    "name": "shell_default",
+    "input": {
+      "password": "${VALUE:-hunter2pw}",
+      "api_key": "${VALUE}"
+    },
+    "want": {
+      "password": "${VALUE:-[REDACTED]}",
+      "api_key": "${VALUE}"
+    }
+  },
+  {
+    "name": "command_and_args",
+    "input": [
+      {
+        "command": [
+          "curl"
+        ],
+        "args": [
+          "-su",
+          "bob:hunter2pw",
+          "https://api"
+        ]
+      },
+      {
+        "command": [
+          "mysql"
+        ],
+        "args": [
+          "-uroot",
+          "-phunter2pw"
+        ]
+      },
+      {
+        "command": [
+          "docker",
+          "login"
+        ],
+        "args": [
+          "-p",
+          "AA BB123"
+        ]
+      },
+      {
+        "command": [
+          "mysql"
+        ],
+        "args": [
+          "-p$DB_PASS"
+        ]
+      }
+    ],
+    "want": [
+      {
+        "command": [
+          "curl"
+        ],
+        "args": [
+          "-su",
+          "bob:[REDACTED]",
+          "https://api"
+        ]
+      },
+      {
+        "command": [
+          "mysql"
+        ],
+        "args": [
+          "-uroot",
+          "-p[REDACTED]"
+        ]
+      },
+      {
+        "command": [
+          "docker",
+          "login"
+        ],
+        "args": [
+          "-p",
+          "[REDACTED]"
+        ]
+      },
+      {
+        "command": [
+          "mysql"
+        ],
+        "args": [
+          "-p$DB_PASS"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "masked_command",
+    "input": [
+      "curl",
+      "-u",
+      "user:[REDACTED]"
+    ],
+    "want": [
+      "curl",
+      "-u",
+      "user:[REDACTED]"
+    ]
+  },
+  {
+    "name": "lists_of_descriptions",
+    "input": {
+      "passwords": [
+        {
+          "name": "abc",
+          "region": "west",
+          "value": "hunter2pw"
+        }
+      ],
+      "tokens": [
+        {
+          "type": "word",
+          "value": "hello"
+        }
+      ]
+    },
+    "want": {
+      "passwords": [
+        {
+          "name": "abc",
+          "region": "west",
+          "value": "[REDACTED]"
+        }
+      ],
+      "tokens": [
+        {
+          "type": "word",
+          "value": "hello"
+        }
+      ]
+    }
+  },
+  {
+    "name": "pairs_in_other_languages",
+    "input": {
+      "env": [
+        {
+          "name": "CONTRASEÑA",
+          "value": "hunter2-prod"
+        },
+        {
+          "name": "IDIOMA",
+          "value": "es"
+        }
+      ]
+    },
+    "want": {
+      "env": [
+        {
+          "name": "CONTRASEÑA",
+          "value": "[REDACTED]"
+        },
+        {
+          "name": "IDIOMA",
+          "value": "es"
+        }
+      ]
+    }
+  }
+]

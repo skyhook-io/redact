@@ -1,71 +1,124 @@
 # redact
 
-Redact secrets from logs, config and Kubernetes objects before they reach an AI agent, a ticket or a teammate.
+Hide secrets in logs, config and Kubernetes objects before they reach an AI agent, a ticket or a teammate.
 
-> **Status:** early development. Nothing is released yet, and the API below is a plan.
+```console
+$ kubectl logs my-pod | redact
+msg="connect failed" dsn=postgres://app:[REDACTED]@db:5432/orders
+DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
+```
+
+A Go library and a command. No dependencies, no network calls, nothing to configure.
+
+> **Status:** new. Nothing is released yet, and the API may still change.
 
 ## Why
 
-AI agents now read logs, manifests and command output directly. Whatever a tool returns goes into the model's context, and often on to a model provider, a transcript and other tools. Nobody looks it over first, the way a person might before pasting a log into a ticket.
+AI agents read logs, manifests and command output directly. Whatever a tool returns goes into the model's context, and often on to a model provider, a transcript and other tools. Nobody looks it over first, the way a person might before pasting a log into a ticket.
 
 That output often contains credentials: a password in a connection string, a token in a request header, an API key in an environment variable.
 
-Blanking out anything that looks suspicious isn't the answer either. An agent debugging a failed deployment needs to see which Secret a pod refers to, which image it runs and which setting is wrong.
+Blanking out anything that looks suspicious isn't the answer either. An agent debugging a failed deployment needs to see which Secret a pod refers to, which image it runs and which setting is wrong. So `redact` hides the values of secrets, and keeps names, references and structure.
 
-`redact` aims to do both: hide the secret values, and keep the names, references and structure that make the output useful.
+## Use
 
-## Where it fits
-
-- **AI agents and MCP servers:** clean tool results before the model sees them.
-- **Sharing by hand:** clean a log or manifest before pasting it into a chat, ticket or pull request.
-- **Your own Go services:** clean text before it is logged or sent elsewhere.
-
-## Design goals
-
-- **Fast enough to always leave on.** A few microseconds for a typical log line, so it can run on every tool result and log stream. Benchmarks run in CI.
-- **Broad coverage.** Three kinds of detection, because each misses what the others catch:
-  - known formats, such as GitHub, AWS and Slack tokens, JWTs and private keys;
-  - secrets identified by their name or position, such as `password=`, `Authorization:` headers and passwords in URLs;
-  - structure, such as JSON fields, environment variables and Kubernetes Secrets.
-- **Few false alarms.** Hiding an image digest or a resource version makes the output less useful, so harmless values are tested as carefully as secrets.
-- **No dependencies in the library.** Only Go's standard library, so it's easy to add and review. The CLI may use a YAML parser, kept out of the library's module.
-- **Local only.** It makes no network calls.
-
-## Why not an existing tool?
-
-We wanted to use one. In December 2026 we ran seven open source tools on 82 made-up secrets, 28 harmless values and about 67,000 real log lines from Kubernetes clusters, and read their source. Each does its own job well, but each had a drawback that ruled it out for cleaning what an AI agent reads from a cluster:
-
-| Tool | What ruled it out for us |
-|---|---|
-| [flare-redact](https://github.com/flare-collection/flare-redact) | The closest fit. Its Go engine took about 870 µs per log line. On Kubernetes objects it hid the names of Secrets but left a `DB_PASSWORD` environment value visible. |
-| [Betterleaks](https://github.com/betterleaks/betterleaks) | A scanner first. It missed `password=…` when more text followed on the line, and its redaction package brings in eight other modules. |
-| [goredact](https://github.com/baum-ai/goredact) | Fast and dependency-free, but text only. It missed several token formats, such as DigitalOcean, Databricks and Atlassian. |
-| [mask-go](https://github.com/koki-develop/mask-go) | The fastest, with no false alarms on our logs. It looks for known token formats, so it misses ordinary passwords. |
-| [portcullis](https://github.com/docker/portcullis) | It also looks for card numbers and hid Kubernetes resource versions as if they were cards, with no option to turn that off. It has no general rule for passwords. |
-| [PII-Shield](https://github.com/pii-shield/pii-shield) | It caught nearly every secret, but changed 38% of our log lines, and still 20% after we raised its threshold. |
-| [ferret-scan](https://github.com/awslabs/ferret-scan) | Built for files and documents. It took about 330 µs per log line and missed many token formats. |
-
-None of them handled Kubernetes objects the way we needed: hide the value, keep the reference.
-
-We wrote the test samples ourselves, so treat this as why we made our choice, not as a ranking. These projects are changing quickly, and corrections are welcome.
-
-## Planned interface
-
-```go
-redact.Text(s)     // logs, command output, error messages
-redact.Object(obj) // JSON-style data, including Kubernetes objects
-```
+As a library:
 
 ```sh
-kubectl logs my-pod | redact
-kubectl get deploy my-app -o yaml | redact
+go get github.com/skyhook-io/redact
 ```
 
-## What it isn't
+```go
+line = redact.Text(line)         // logs, command output, error messages
 
-- **Not a guarantee.** It lowers the risk of exposing a secret, but no redactor catches everything. Limit what agents can read as well.
-- **Not a personal data filter.** It looks for credentials, not names, emails or addresses.
-- **Not a repository scanner.** To find secrets in code and git history, use a tool such as [Betterleaks](https://github.com/betterleaks/betterleaks).
+obj, err := redact.Object(input) // JSON-style data: map[string]any and the like
+```
+
+As a command:
+
+```sh
+go install github.com/skyhook-io/redact/cmd/redact@latest
+
+kubectl logs -f my-pod | redact                          # line by line, as they come
+kubectl get deploy my-app -o yaml | redact
+kubectl get deploy my-app -o json | redact --json        # finds more; output is valid JSON
+redact --explain < app.log                               # which rule found what, and where
+```
+
+Use `Object` or `--json` when you have structured data. It sees which value belongs to which field, knows what a Kubernetes Secret and an environment variable look like, and looks inside JSON stored in strings. Plain text mode can't promise that JSON is still valid afterwards.
+
+`Object` returns a copy and never changes what you pass in. If it can't handle a value, it returns an error and no data.
+
+## What it finds
+
+- **Known formats.** Tokens of about 190 kinds, from AWS, GitHub and Slack to OpenAI and Anthropic, as well as JWTs, private keys and signed URLs.
+- **Values with a telling name.** `password=`, `"clientSecret":`, `DB_PASSWORD`, `--token`, `Authorization:` headers, cookies, passwords in URLs and connection strings, and common command lines such as `curl -u` and `mysql -p`.
+- **Structure.** Kubernetes Secrets, environment variables, YAML blocks and PEM blocks that run over several lines.
+
+Telling a secret from a harmless value matters as much. `secretName: db-creds`, `nextPageToken`, image digests, commit hashes, UUIDs and placeholders such as `${DB_PASSWORD}` stay. Half of our test cases are text that must not change. On 66,691 lines of real logs from Kubernetes clusters, which hold no secret that we know of, it changed none.
+
+## Speed
+
+About 1 GB of logs per second on one core, and no memory allocated for an ordinary line. On an Apple M-series laptop:
+
+| | a log line | 64 KB of logs | 1 MB of JSON | slowest hostile 64 KB |
+|---|---:|---:|---:|---:|
+| **redact** | **0.12 µs** | **0.05 ms** | **0.4 ms** | 4 ms |
+| [mask-go](https://github.com/koki-develop/mask-go) | 0.65 µs | 0.69 ms | 2.4 ms | **0.3 ms** |
+| [goredact](https://github.com/baum-ai/goredact) | 0.68 µs | 0.19 ms | 3.2 ms | 0.9 ms |
+| [portcullis](https://github.com/docker/portcullis) | 3.4 µs | 9.8 ms | 1.3 ms | 6 ms |
+| [betterleaks](https://github.com/betterleaks/betterleaks) | 6.5 µs | 15 ms | 156 ms | over 5 s |
+| [flare-redact](https://github.com/flare-collection/flare-redact) | 610 µs | 293 ms | 4.7 s | 334 ms |
+
+Hostile input is made to be slow, such as `key=` thousands of times over. There `mask-go` and `goredact` are quicker. What matters is that time grows with the length of the input and no faster, which a test checks for every rule.
+
+## Compared with other tools
+
+`compare/` runs the same cases through six Go libraries, including the cases from each one's own tests. Secrets hidden completely:
+
+| Cases from | Secrets | redact | betterleaks | flare-redact¹ | goredact² | mask-go | portcullis |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| this project | 860 | **860** | 334 | 359 | 188 | 215 | 218 |
+| betterleaks | 1,058 | 964 | **1,058** | 747 | 390 | 245 | 367 |
+| flare-redact | 162 | 135 | 64 | **162** | 14 | 46 | 49 |
+| goredact | 192 | 184 | 154 | 170 | **192** | 82 | 70 |
+| mask-go | 1,387 | 1,308 | 318 | 686 | 42 | **1,387** | 491 |
+| portcullis | 211 | 183 | 10 | 115 | 11 | 68 | **211** |
+
+<sub>¹ With a fixed mask. By default it shows the start of a token, and the numbers are lower. ² Its deep profile.</sub>
+
+Each library does best on its own cases, this one too, so look at the other rows: there it comes first every time. What it leaves is mostly ids that are public, user names in URLs, filler such as `aaaaaaaa`, and values with only the name of a product beside them.
+
+False alarms are harder to compare:
+
+- On 66,691 lines of logs from real clusters it changed none. Neither did `mask-go`, `betterleaks` and `goredact`; `goredact`'s deep profile changed 458, `flare-redact` 2 and `portcullis` 3,678.
+- Of 2,928 lines that the other libraries' tests call harmless, it changes 623, more than any of them. Most are keys with a character too few or too many, which show that a scanner reports only valid ones. We hide them on purpose: such a key may be a real one, cut off.
+
+Other tools are the better choice if you need
+
+- your own rules, or a choice of what to hide: betterleaks, flare-redact, goredact;
+- personal data hidden too: flare-redact, portcullis;
+- JavaScript or Python: flare-redact.
+
+See [compare/](compare) for versions, settings, how cases are graded, and how to run it.
+
+## What it misses
+
+No redactor catches everything, and this one leaves some things alone on purpose, because guessing would hide too much else. **Limit what an agent can read as well.**
+
+- A secret with no known format and no telling name, such as `deepgram = 3f9a…`. It doesn't guess at random-looking strings.
+- The rest of an unquoted password with spaces in it: `password = correct horse`.
+- A value on the line after its name, except in YAML and JSON.
+- Other places where a hidden value appears again without its name.
+- Names in languages other than English, except the word for password in about 25 of them.
+- A secret used as a key in a JSON object.
+- A password with an unescaped `/` in a URL.
+
+It isn't a filter for personal data: it doesn't look for names, emails, card numbers or addresses. Nor is it a scanner for repositories: it doesn't check whether a key is real. To find secrets in code and git history, use a tool such as [Betterleaks](https://github.com/betterleaks/betterleaks).
+
+## Contributing
+
+A missed secret or a false alarm is easy to fix: add the line as a test case, with a placeholder for the secret. A new token format is one line of code. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -1,0 +1,349 @@
+# adafruit-io-key
+2026-12-19T01:00:00Z INFO feed push «aio_{{alnum 28}}» ok
+call aio_read on descriptor 3
+identifier aio_suspend_long_operation_handler_v2 ignored
+short aio_{{alnum 16}} ignored
+
+# adobe-client-secret
+2026-12-19T01:00:00Z INFO exchange «p8e-{{alnum 32}}» ok
+docs mention p8e- prefix
+short p8e-{{alnum 12}} ignored
+
+# asana-token
+2026-12-19T01:00:00Z INFO task sync «0/1{{digits 15}}:{{hex 32}}» ok
+2026-12-19T01:00:00Z INFO project «1/1{{digits 15}}:{{hex 32}}» ok
+{"pat":"«2/1{{digits 15}}:{{hex 32}}»"}
+version v1/20260101000000:abcd ignored
+ratio 1/2000:abcd ignored
+
+# authress-access-key
+2026-12-19T01:00:00Z INFO call «sc_{{alnum 10}}.{{alnum 5}}.acc_{{alnum 12}}.{{url64 40}}» ok
+2026-12-19T01:00:00Z INFO ext «ext_{{alnum 10}}.{{alnum 5}}.acc-{{alnum 12}}.{{url64 40}}» ok
+2026-12-19T01:00:00Z INFO auth «scauth_{{alnum 10}}.{{alnum 5}}.acc-{{alnum 12}}.{{url64 40}}» ok
+{"svc":"«authress_{{alnum 16}}.{{alnum 6}}.acc-{{alnum 16}}.{{url64 48}}»"}
+variable sc_request_handler.v1.local ignored
+docs mention authress_ prefix
+
+# braintree-access-token
+2026-12-19T01:00:00Z INFO charge «access_token$production${{lower 16}}${{hex 32}}» ok
+{"sandbox":"«access_token$sandbox${{lower 12}}${{hex 32}}»"}
+docs mention access_token$production$ format
+short access_token$production$abc$123 ignored
+
+# brevo-api-key
+2026-12-19T01:00:00Z INFO mail «xkeysib-{{hex 64}}-{{alnum 16}}» sent
+{"smtp":"«xsmtpsib-{{hex 64}}-{{alnum 16}}»"}
+docs mention xkeysib- and xsmtpsib- prefixes
+short xkeysib-{{hex 16}}-{{alnum 8}} ignored
+
+# cal-api-key
+2026-12-19T01:00:00Z INFO booking «cal_live_{{hex 32}}» ok
+{"test":"«cal_test_{{hex 32}}»"}
+docs mention cal_live_ and cal_test_ prefixes
+short cal_live_{{hex 12}} ignored
+
+# canva-token
+2026-12-19T01:00:00Z INFO design «cnvca{{url64 51}}» exported
+docs mention cnvca prefix
+short cnvca{{alnum 20}} ignored
+
+# clickup-token
+2026-12-19T01:00:00Z INFO list «pk_{{digits 8}}_{{upper 32}}» synced
+docs mention pk_ format
+lowercase pk_12345678_my_long_snake_case_identifier_name ignored
+short pk_{{digits 8}}_{{upper 12}} ignored
+
+# contentful-token
+2026-12-19T01:00:00Z INFO space «CFPAT-{{url64 43}}» fetched
+docs mention CFPAT- prefix
+short CFPAT-{{alnum 16}} ignored
+
+# discord-bot-token
+2026-12-19T01:00:00Z INFO gw «MTA{{url64 23}}.{{url64 6}}.{{url64 27}}» connected
+2026-12-19T01:00:00Z INFO gw «OTY{{url64 23}}.{{url64 6}}.{{url64 27}}» connected
+hostname MT.internal.svc.cluster.local ignored
+short MT{{alnum 10}}.abc.def ignored
+
+# dropbox-token
+2026-12-19T01:00:00Z INFO upload «sl.{{url64 135}}» ok
+{"shortlived":"«sl.u.{{url64 140}}»"}
+file sl.config.yaml ignored
+short sl.{{url64 24}} ignored
+
+# dub-api-key
+2026-12-19T01:00:00Z INFO shorten «dub_{{alnum 24}}» ok
+identifier dub_link_shortener_service_name_prod ignored
+short dub_{{alnum 10}} ignored
+
+# duffel-token
+2026-12-19T01:00:00Z INFO offer «duffel_live_{{url64 43}}» fetched
+{"test":"«duffel_test_{{url64 43}}»"}
+docs mention duffel_live_ and duffel_test_ prefixes
+short duffel_live_{{alnum 12}} ignored
+
+# easypost-api-key
+2026-12-19T01:00:00Z INFO label «EZAK{{alnum 54}}» bought
+{"test":"«EZTK{{alnum 54}}»"}
+docs mention EZAK and EZTK prefixes
+short EZAK{{alnum 16}} ignored
+
+# facebook-access-token
+2026-12-19T01:00:00Z INFO graph «EAAG{{alnum 110}}» ok
+docs mention EAAG prefix
+short EAAG{{alnum 20}} ignored
+
+# flutterwave-key
+2026-12-19T01:00:00Z INFO pay «FLWSECK-{{hex 32}}-X» ok
+2026-12-19T01:00:00Z INFO test «FLWSECK_TEST-{{hex 32}}-X» ok
+{"enc":"«FLWSECK_TEST-{{hex 12}}»"}
+public key FLWPUBK_TEST-{{hex 32}}-X kept
+short FLWSECK-zz ignored
+
+# frameio-token
+2026-12-19T01:00:00Z INFO asset «fio-u-{{url64 64}}» uploaded
+docs mention fio-u- prefix
+short fio-u-{{alnum 16}} ignored
+
+# gcnotify-api-key
+2026-12-19T01:00:00Z INFO notify «gcntfy-my_key-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» ok
+docs mention gcntfy- prefix
+short gcntfy-my-key-1234 ignored
+
+# hubspot-token
+2026-12-19T01:00:00Z INFO crm «pat-na1-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» ok
+2026-12-19T01:00:00Z INFO crm «pat-na2-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» ok
+2026-12-19T01:00:00Z INFO crm «pat-eu1-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» ok
+{"ap":"«pat-ap1-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}»"}
+invalid pat-na1-not-a-uuid ignored
+
+# klaviyo-api-key
+2026-12-19T01:00:00Z INFO event «pk_{{lower 34}}» sent
+{"scoped":"«pk_{{alnum 6}}_{{lower 34}}»"}
+identifier pk_primaryKeyIdentifierForCustomerAccountTable ignored
+public stripe pk_live_{{alnum 24}} kept
+short pk_{{lower 16}} ignored
+
+# lob-api-key
+2026-12-19T01:00:00Z INFO mail «live_{{hex 35}}» queued
+{"test":"«test_{{hex 35}}»"}
+public lob live_pub_{{hex 31}} kept
+identifier live_environment_configuration_manager_v1 ignored
+short live_{{hex 16}} ignored
+
+# mailchimp-api-key
+2026-12-19T01:00:00Z INFO list «{{hex 32}}-us21» updated
+region {{hex 32}}-us-east-1 ignored
+short {{hex 16}}-us21 ignored
+
+# mailersend-api-token
+2026-12-19T01:00:00Z INFO send «mlsn.{{hex 64}}» ok
+docs mention mlsn. prefix
+short mlsn.{{alnum 12}} ignored
+
+# mailgun-api-key
+2026-12-19T01:00:00Z INFO domain «key-{{hex 32}}» ok
+public pubkey-{{hex 32}} kept
+name key-my-service-signing-key-production ignored
+short key-{{hex 16}} ignored
+
+# mapbox-secret-token
+2026-12-19T01:00:00Z INFO tiles «sk.eyJ{{url64 50}}.{{url64 22}}» ok
+public pk.eyJ{{url64 50}}.{{url64 22}} kept
+short sk.eyJabc.def ignored
+
+# maxmind-license-key
+2026-12-19T01:00:00Z INFO geoip «{{alnum 6}}_{{alnum 29}}_mmk» downloaded
+short {{alnum 4}}_{{alnum 10}}_mmk ignored
+
+# midtrans-key
+2026-12-19T01:00:00Z INFO snap «Mid-server-{{url64 24}}» ok
+public Mid-client-{{url64 24}} kept
+short Mid-server-{{alnum 8}} ignored
+
+# nightfall-api-key
+2026-12-19T01:00:00Z INFO scan «NF-{{alnum 32}}» done
+docs mention NF- prefix
+short NF-{{alnum 12}} ignored
+
+# onesignal-api-key
+2026-12-19T01:00:00Z INFO push «os_v2_app_{{base32 103}}» sent
+{"org":"«os_v2_org_{{base32 103}}»"}
+docs mention os_v2_app_ and os_v2_org_ prefixes
+short os_v2_app_{{base32 24}} ignored
+
+# ory-api-key
+2026-12-19T01:00:00Z INFO id «ory_pat_{{alnum 32}}» ok
+2026-12-19T01:00:00Z INFO id «ory_apikey_{{alnum 32}}» ok
+{"ws":"«ory_wak_{{alnum 32}}»"}
+docs mention ory_pat_ prefix
+short ory_pat_{{alnum 12}} ignored
+
+# paddle-api-key
+2026-12-19T01:00:00Z INFO bill «pdl_live_apikey_{{lower 26}}_{{alnum 22}}_{{alnum 3}}» ok
+{"sdbx":"«pdl_sdbx_apikey_{{lower 26}}_{{alnum 22}}_{{alnum 3}}»"}
+docs mention pdl_live_apikey_ prefix
+short pdl_live_apikey_short_123_abc ignored
+
+# persona-api-key
+2026-12-19T01:00:00Z INFO kyc «persona_production_{{url64 32}}» ok
+{"sandbox":"«persona_sandbox_{{url64 32}}»"}
+docs mention persona_production_ prefix
+short persona_production_short ignored
+
+# plaid-access-token
+2026-12-19T01:00:00Z INFO bank «access-production-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» ok
+2026-12-19T01:00:00Z INFO bank «access-sandbox-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}» ok
+{"dev":"«access-development-{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}»"}
+docs mention access-production- prefix
+invalid access-production-not-a-uuid ignored
+
+# polar-token
+2026-12-19T01:00:00Z INFO sub «polar_oat_{{alnum 43}}» ok
+2026-12-19T01:00:00Z INFO pat «polar_pat_{{alnum 43}}» ok
+{"at":"«polar_at_{{alnum 43}}»"}
+docs mention polar_oat_ prefix
+short polar_oat_{{alnum 10}} ignored
+
+# posthog-api-key
+2026-12-19T01:00:00Z INFO query «phx_{{alnum 43}}» ok
+public project key phc_{{alnum 43}} kept
+short phx_{{alnum 16}} ignored
+
+# ramp-api-secret
+2026-12-19T01:00:00Z INFO card «ramp_sec_{{alnum 48}}» ok
+public client ramp_id_{{alnum 40}} kept
+short ramp_sec_{{alnum 16}} ignored
+
+# resend-api-key
+2026-12-19T01:00:00Z INFO email «re_{{alnum 8}}_{{alnum 24}}» sent
+identifier re_compute_cache ignored
+short re_{{alnum 4}}_{{alnum 8}} ignored
+
+# salesforce-access-token
+2026-12-19T01:00:00Z INFO sf «00{{alnum 13}}!AQ{{url64 88}}» ok
+short 00{{alnum 13}}!AQ{{alnum 12}} ignored
+
+# segment-token
+2026-12-19T01:00:00Z INFO track «sgp_{{alnum 64}}» ok
+short sgp_{{alnum 20}} ignored
+
+# sendgrid-api-key
+2026-12-19T01:00:00Z INFO mail «SG.{{url64 22}}.{{url64 43}}» sent
+docs mention SG. prefix
+short SG.abc.def ignored
+
+# shippo-api-token
+2026-12-19T01:00:00Z INFO rate «shippo_live_{{hex 40}}» ok
+{"test":"«shippo_test_{{hex 40}}»"}
+docs mention shippo_live_ prefix
+short shippo_live_{{hex 12}} ignored
+
+# shopify-token
+2026-12-19T01:00:00Z INFO shop «shpat_{{hex 32}}» ok
+2026-12-19T01:00:00Z INFO custom «shpca_{{hex 32}}» ok
+2026-12-19T01:00:00Z INFO priv «shppa_{{hex 32}}» ok
+{"shared":"«shpss_{{hex 32}}»"}
+docs mention shpat_ and shpss_ prefixes
+short shpat_{{hex 12}} ignored
+
+# slack-token
+seen «xoxa-2-{{digits 10}}-{{alnum 24}}» here
+seen «xoxb-{{digits 12}}-{{digits 12}}-{{alnum 24}}» here
+seen «xoxb-{{hex 12}}-{{hex 13}}-{{alnum 24}}» here
+seen «xoxc-{{digits 12}}-{{digits 12}}-{{digits 12}}-{{hex 64}}» here
+seen «xoxd-{{base64 96}}» here
+seen «xoxp-{{digits 12}}-{{digits 12}}-{{digits 12}}-{{hex 32}}» here
+seen «xoxo-{{digits 12}}-{{alnum 24}}» here
+seen «xoxs-{{digits 12}}-{{alnum 24}}» here
+seen «xoxr-1-{{url64 30}}{{alnum 1}}» here
+seen «xoxe-1-{{url64 40}}{{alnum 1}}» here
+seen «xoxe.xoxb-{{alnum 50}}» here
+seen «xoxe.xoxp-{{alnum 50}}» here
+seen «xapp-1-{{upper 10}}-{{digits 13}}-{{hex 32}}» here
+seen «xwfp-{{digits 12}}-{{alnum 24}}» here
+docs mention xoxb-your-bot-token-here as an example
+trace xapp-trace-1705311000123456789 ok
+tag xapp-{{hex 32}} ok
+name xapp-config-internationalization ok
+short xoxb-12345-short ignored
+
+# square-token
+2026-12-19T01:00:00Z INFO oauth «sq0csp-{{url64 43}}» ok
+2026-12-19T01:00:00Z INFO pat «sq0atp-{{url64 22}}» ok
+{"token":"«EAAA{{url64 60}}»"}
+digest sha256:eaaa{{hex 60}} ignored
+short sq0atp-{{alnum 8}} ignored
+
+# stripe-client-secret
+2026-12-19T01:00:00Z INFO intent «pi_{{alnum 24}}_secret_{{alnum 25}}» created
+{"setup":"«seti_{{alnum 24}}_secret_{{alnum 25}}»"}
+docs mention pi_xxx_secret_yyy format
+short pi_123_secret_456 ignored
+
+# stripe-key
+STRIPE_KEY_«sk_live_{{alnum 24}}»
+running task_live_{{alnum 24}} and disk_test_{{alnum 24}}
+seen «sk_live_{{alnum 24}}» here
+seen «sk_test_{{alnum 24}}» here
+seen «sk_prod_{{alnum 24}}» here
+seen «sk_org_{{alnum 24}}» here
+seen «rk_live_{{alnum 24}}» here
+seen «rk_test_{{alnum 24}}» here
+seen «rk_prod_{{alnum 24}}» here
+seen «ek_live_{{url64 32}}» here
+seen «ek_test_{{url64 32}}» here
+public pk_live_{{alnum 24}} kept
+docs mention sk_live_your_example
+short sk_test_{{alnum 12}} ignored
+
+# stripe-webhook-secret
+2026-12-19T01:00:00Z INFO verify «whsec_{{alnum 32}}» ok
+docs mention whsec_ prefix
+short whsec_{{alnum 12}} ignored
+
+# stytch-secret
+2026-12-19T01:00:00Z INFO auth «secret-live-{{url64 43}}=» ok
+{"test":"«secret-test-{{url64 43}}=»"}
+docs mention secret-live- and secret-test- prefixes
+short secret-live-{{alnum 12}} ignored
+
+# twilio-api-key
+2026-12-19T01:00:00Z INFO call «SK{{hex 32}}» ok
+public account AC{{hex 32}} kept
+short SK{{hex 12}} ignored
+
+# typeform-token
+2026-12-19T01:00:00Z INFO form «tfp_{{url64 44}}» fetched
+docs mention tfp_ prefix
+short tfp_{{alnum 16}} ignored
+
+# ubidots-token
+2026-12-19T01:00:00Z INFO iot «BBFF-{{alnum 30}}» ok
+docs mention BBFF- prefix
+short BBFF-{{alnum 12}} ignored
+
+# voiceflow-api-key
+2026-12-19T01:00:00Z INFO dialog «VF.DM.{{hex 24}}.{{alnum 16}}» ok
+{"base":"«VF.{{hex 24}}.{{alnum 16}}»"}
+docs mention VF.DM. prefix
+short VF.abc.def ignored
+
+# workato-token
+2026-12-19T01:00:00Z INFO recipe «wrka-eyJ{{url64 20}}.{{url64 32}}.{{url64 48}}» ok
+{"eu":"«wrkaeu-eyJ{{url64 20}}.{{url64 32}}.{{url64 48}}»"}
+docs mention wrka- prefix
+short wrka-eyJabc.def.ghi ignored
+
+# xendit-api-key
+2026-12-19T01:00:00Z INFO invoice «xnd_production_{{alnum 56}}» ok
+{"dev":"«xnd_development_{{alnum 56}}»"}
+docs mention xnd_production_ prefix
+short xnd_production_{{alnum 12}} ignored
+
+# telegram-bot-token
+getUpdates with «{{digits 10}}:AA{{url64 33}}» ok
+GET https://api.telegram.org/bot«{{digits 9}}:AA{{url64 33}}»/getMe 200
+range 1234:AA{{url64 33}} ignored
+mac 00:AA:BB:CC:DD:EE ignored
+arn:aws:iam::123456789012:AssumeRoleWithWebIdentitySessionPolicy
+12345:ApplicationContextInitializerException

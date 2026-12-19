@@ -1,0 +1,433 @@
+package engine
+
+import "strings"
+
+// harmless reports whether v, the value of a name that holds a secret, is
+// plainly not one: empty, a boolean, a template, a mask, an env var name,
+// a file path, or a status word.
+func harmless(v string) bool {
+	if v == "" || v == Marker || isBlank(v) {
+		return true
+	}
+	if harmlessWords.has(v) {
+		return true
+	}
+	if strings.HasPrefix(v, "ENC[") && len(v) > 5 { // encrypted by SOPS
+		return true
+	}
+	if isTemplate(v) || isMask(v) || isEnvVarName(v) || isFilePath(v) {
+		return true
+	}
+	return false
+}
+
+func isBlank(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if !isSpace(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func isSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f'
+}
+
+var harmlessWords = wordSet{
+	// Booleans, nulls, and empty/sentinel literals.
+	"true", "false", "yes", "no", "on", "off",
+	"~", "null", "nil", "none", "undefined", "nan", "empty", "blank", "n/a", "na",
+	// Status and error words.
+	"expired", "invalid", "valid", "missing", "required", "optional",
+	"unset", "unconfigured", "configured", "revoked", "disabled", "enabled",
+	"unknown", "denied", "redacted", "rejected", "malformed", "failed", "fail",
+	"incorrect", "wrong", "mismatch", "mismatched", "unauthorized", "unauthenticated",
+	"forbidden", "masked", "hidden", "sanitized", "scrubbed", "omitted", "ignored",
+	"skipped", "corrupt", "corrupted", "deprecated", "unsupported", "unavailable",
+	"unreachable", "timeout", "refused", "accepted", "verified", "unverified",
+	"rotated", "refreshed", "unchanged", "pending", "present", "absent", "set",
+	"ok", "error", "err", "warn", "warning", "not_set", "not-set", "not_found", "not-found",
+	// Types, in a schema or source code.
+	"string", "str", "bool", "boolean", "int", "integer", "number", "object", "bytes", "any",
+	// Common prose/function words after a label (e.g. "password: must be ...").
+	"must", "is", "are", "was", "were", "be", "been", "being",
+	"has", "have", "had", "do", "does", "did",
+	"can", "cannot", "could", "will", "would", "shall", "should", "may", "might",
+	"the", "a", "an", "not", "nor", "for", "and", "or", "but", "yet",
+	"to", "of", "in", "at", "by", "as", "with", "without", "from", "into",
+	"if", "when", "where", "which", "that", "this", "these", "those",
+	"too", "only", "also", "already", "please", "never", "always",
+}
+
+// messageWords start a message about a password when more words follow, as in
+// password: reset email sent.
+var messageWords = wordSet{"reset", "authentication", "authenticating", "changed", "change", "changing", "updated", "update", "updating",
+	"validation", "verification", "checking", "check", "login", "policy", "length", "strength", "expires", "generated", "using",
+	"use", "enter", "new", "old", "same", "rotation", "rotating", "unable", "could", "there", "you", "your", "it", "no", "user"}
+
+// shellDefault returns where the default starts in ${NAME:-default}, or 0.
+func shellDefault(v string) int {
+	if len(v) < 5 || v[0] != '$' || v[1] != '{' || v[len(v)-1] != '}' {
+		return 0
+	}
+	i := 2
+	for i < len(v) && isWord(v[i]) {
+		i++
+	}
+	if v[i] == ':' {
+		i++
+	}
+	if i > 2 && (v[i] == '-' || v[i] == '=') && i+2 < len(v) {
+		return i + 1
+	}
+	return 0
+}
+
+// isTemplate reports whether v stands for a value that is filled in elsewhere.
+func isTemplate(v string) bool {
+	n := len(v)
+	if n < 2 {
+		return false
+	}
+	switch v[0] {
+	case '$':
+		// ${...}
+		if v[1] == '{' && v[n-1] == '}' && n >= 3 {
+			depth := 1
+			for i := 2; i < n; i++ {
+				if v[i] == '{' {
+					depth++
+				} else if v[i] == '}' {
+					depth--
+					if depth == 0 {
+						return i == n-1
+					}
+				}
+			}
+			return false
+		}
+		// $(...)
+		if v[1] == '(' && v[n-1] == ')' && n >= 3 {
+			depth := 1
+			for i := 2; i < n; i++ {
+				if v[i] == '(' {
+					depth++
+				} else if v[i] == ')' {
+					depth--
+					if depth == 0 {
+						return i == n-1
+					}
+				}
+			}
+			return false
+		}
+		// $UPPER_CASE
+		if n >= 3 && isUpper(v[1]) {
+			for i := 2; i < n; i++ {
+				c := v[i]
+				if !isUpper(c) && !isDigit(c) && c != '_' {
+					return false
+				}
+			}
+			return true
+		}
+	case '{':
+		// {{...}}
+		if n >= 4 && v[1] == '{' && v[n-2] == '}' && v[n-1] == '}' {
+			for i := 2; i+1 < n-2; i++ {
+				if v[i] == '}' && v[i+1] == '}' {
+					return false
+				}
+			}
+			return true
+		}
+	case '%':
+		return isPrintfVerb(v)
+	case '<':
+		// <password>, <YOUR_API_KEY>, <redacted>
+		if n >= 3 && v[n-1] == '>' && isAlpha(v[1]) {
+			var hasUpper, hasLower, hasDigit bool
+			for i := 1; i < n-1; i++ {
+				c := v[i]
+				switch {
+				case isUpper(c):
+					hasUpper = true
+				case isLower(c):
+					hasLower = true
+				case isDigit(c):
+					hasDigit = true
+				case c == '_' || c == '-' || c == '.' || c == ' ':
+				default:
+					return false
+				}
+			}
+			return !(hasUpper && hasLower && hasDigit)
+		}
+	}
+	return false
+}
+
+func isPrintfVerb(v string) bool {
+	n := len(v)
+	if n < 2 || v[0] != '%' {
+		return false
+	}
+	i := 1
+	// Python named format: %(name)s
+	if v[i] == '(' {
+		i++
+		start := i
+		for i < n && (isAlnum(v[i]) || v[i] == '_' || v[i] == '.' || v[i] == '-') {
+			i++
+		}
+		if i == start || i >= n || v[i] != ')' {
+			return false
+		}
+		i++
+	} else {
+		for i < n && (v[i] == '+' || v[i] == '-' || v[i] == '#' || v[i] == ' ' || v[i] == '0') {
+			i++
+		}
+		if i < n && v[i] == '[' {
+			i++
+			start := i
+			for i < n && isDigit(v[i]) {
+				i++
+			}
+			if i == start || i >= n || v[i] != ']' {
+				return false
+			}
+			i++
+		}
+		for i < n && isDigit(v[i]) {
+			i++
+		}
+		if i < n && v[i] == '.' {
+			i++
+			for i < n && isDigit(v[i]) {
+				i++
+			}
+		}
+	}
+	if i != n-1 {
+		return false
+	}
+	switch v[i] {
+	case 's', 'v', 'q', 'd', 'x', 'X', 'w', 't', 'f', 'F', 'g', 'G', 'e', 'E', 'o', 'O', 'b', 'p', 'T', 'c', 'u', 'i':
+		return true
+	}
+	return false
+}
+
+// isMask reports whether v consists solely of masking characters (*, x, X, ., •).
+// Pure x/X masks require at least three characters so a single "x" still counts
+// as a value.
+func isMask(v string) bool {
+	if len(v) == 0 {
+		return false
+	}
+	onlyX := true
+	for i := 0; i < len(v); {
+		switch v[i] {
+		case 'x', 'X':
+			i++
+		case '*', '.':
+			onlyX = false
+			i++
+		case 0xe2:
+			if i+2 < len(v) && v[i+1] == 0x80 && v[i+2] == 0xa2 {
+				onlyX = false
+				i += 3
+				continue
+			}
+			return false
+		default:
+			return false
+		}
+	}
+	if onlyX {
+		return len(v) >= 3
+	}
+	return true
+}
+
+// isEnvVarName reports whether v looks like an UPPER_CASE environment variable
+// name containing at least one underscore. One with digits must also have a
+// word for a secret in it, as DB_PASSWORD_2.
+func isEnvVarName(v string) bool {
+	n := len(v)
+	if n < 3 || !isUpper(v[0]) || v[n-1] == '_' {
+		return false
+	}
+	hasUnderscore := false
+	letters, digits := 0, 0
+	for i := 0; i < n; i++ {
+		c := v[i]
+		switch {
+		case isUpper(c):
+			letters++
+		case isDigit(c):
+			digits++
+		case c == '_':
+			if i > 0 && v[i-1] == '_' {
+				return false
+			}
+			hasUnderscore = true
+		default:
+			return false
+		}
+	}
+	if !hasUnderscore || letters < 2 {
+		return false
+	}
+	if digits == 0 {
+		return true
+	}
+	var buf [maxWords]string
+	for _, w := range splitWords(v, &buf) {
+		if isHead(strings.TrimRight(w, "0123456789")) {
+			return true
+		}
+	}
+	return false
+}
+
+var pathExtensions = []string{".key", ".pem", ".crt", ".json", ".yaml", ".yml", ".txt", ".env", ".p12", ".jks"}
+
+func isFilePath(v string) bool {
+	n := len(v)
+	if n < 2 {
+		return false
+	}
+
+	rooted := false
+	drive := false
+	start := 0
+	switch {
+	case v[0] == '/':
+		if v[1] == '/' {
+			return false
+		}
+		rooted = true
+		start = 1
+	case strings.HasPrefix(v, "./"):
+		rooted = true
+		start = 2
+	case strings.HasPrefix(v, "../"):
+		rooted = true
+		start = 3
+	case strings.HasPrefix(v, "~/"):
+		rooted = true
+		start = 2
+	case n >= 3 && isAlpha(v[0]) && v[1] == ':' && (v[2] == '\\' || v[2] == '/'):
+		rooted = true
+		drive = true
+		start = 3
+		if v[2] == '\\' && n >= 4 && v[3] == '\\' {
+			start = 4
+		}
+	}
+
+	if rooted {
+		return isRootedPath(v, start, drive)
+	}
+	return isRelativePathWithExt(v)
+}
+
+func isRootedPath(v string, start int, drive bool) bool {
+	n := len(v)
+	if start >= n {
+		return false
+	}
+	seps := 1
+	lastSep := start - 1
+	var hasUpper, hasLower, hasDotUnderDash bool
+	for i := start; i < n; i++ {
+		c := v[i]
+		switch {
+		case c == '/':
+			if i == lastSep+1 {
+				return false
+			}
+			seps++
+			lastSep = i
+		case c == '\\':
+			if !drive {
+				return false
+			}
+			// Allow escaped backslashes (\\) in JSON-encoded Windows paths.
+			if i+1 < n && v[i+1] == '\\' {
+				i++
+			}
+			seps++
+			lastSep = i
+		case isUpper(c):
+			hasUpper = true
+		case isLower(c):
+			hasLower = true
+		case isDigit(c):
+		case c == '.' || c == '_' || c == '-':
+			hasDotUnderDash = true
+		case c == '~' || c == '@':
+		default:
+			return false
+		}
+	}
+	// A base64 secret starting with '/' mixes cases and has no '.', '_' or '-'.
+	if v[0] == '/' && hasUpper && hasLower && !hasDotUnderDash {
+		return false
+	}
+	if seps >= 2 {
+		return true
+	}
+	return hasFileExtension(v[lastSep+1:])
+}
+
+func isRelativePathWithExt(v string) bool {
+	hasExt := false
+	for _, ext := range pathExtensions {
+		if hasSuffixFold(v, ext) {
+			hasExt = true
+			break
+		}
+	}
+	if !hasExt {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		if !isAlnum(c) && c != '.' && c != '_' && c != '-' && c != '/' && c != '\\' {
+			return false
+		}
+	}
+	return true
+}
+
+func hasFileExtension(base string) bool {
+	for _, ext := range pathExtensions {
+		if hasSuffixFold(base, ext) {
+			return true
+		}
+	}
+	dot := strings.LastIndexByte(base, '.')
+	if dot <= 0 || dot == len(base)-1 {
+		return false
+	}
+	ext := base[dot+1:]
+	if len(ext) > 10 {
+		return false
+	}
+	hasLetter := false
+	for i := 0; i < len(ext); i++ {
+		c := ext[i]
+		if isAlpha(c) {
+			hasLetter = true
+		} else if !isDigit(c) {
+			return false
+		}
+	}
+	return hasLetter
+}
+
+func isAlpha(c byte) bool { return isLower(c) || isUpper(c) }

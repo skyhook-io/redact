@@ -1,0 +1,276 @@
+# kubernetes-secret
+--- input
+apiVersion: v1
+kind: Secret
+metadata:
+  annotations:
+    note: |
+      -----BEGIN PRIVATE KEY-----
+      {{base64 48}}
+      -----END PRIVATE KEY-----
+data:
+  username: YWRtaW4=
+...
+apiVersion: v1
+kind: ConfigMap
+data:
+  env: production
+--- want
+apiVersion: v1
+kind: Secret
+metadata:
+  annotations:
+    note: |
+      [REDACTED]
+data:
+  username: [REDACTED]
+...
+apiVersion: v1
+kind: ConfigMap
+data:
+  env: production
+--- end
+
+--- input
+apiVersion: v1
+data:
+  ca.crt: aGVsbG8=
+  foo: "aGVsbG8="
+  empty: ""
+  notes: |
+    one
+
+    two
+kind: Secret
+metadata:
+  name: db-password
+  labels:
+    app: api
+type: Opaque
+--- want
+apiVersion: v1
+data:
+  ca.crt: [REDACTED]
+  foo: "[REDACTED]"
+  empty: ""
+  notes: |
+    [REDACTED]
+
+kind: Secret
+metadata:
+  name: db-password
+  labels:
+    app: api
+type: Opaque
+--- end
+
+--- input
+apiVersion: v1
+items:
+- apiVersion: v1
+  data:
+    mode: fast
+  kind: ConfigMap
+- apiVersion: v1
+  data:
+    foo: aGVsbG8=
+  kind: Secret
+  metadata:
+    name: one
+- apiVersion: v1
+  data:
+    mode: slow
+  kind: ConfigMap
+kind: List
+--- want
+apiVersion: v1
+items:
+- apiVersion: v1
+  data:
+    mode: fast
+  kind: ConfigMap
+- apiVersion: v1
+  data:
+    foo: [REDACTED]
+  kind: Secret
+  metadata:
+    name: one
+- apiVersion: v1
+  data:
+    mode: slow
+  kind: ConfigMap
+kind: List
+--- end
+
+--- input
+kind: Secret # for the api
+apiVersion: v1
+metadata:
+  name: db
+stringData:
+  user: app # not secret, but how would we know
+  greeting: {{ .Values.greeting | quote }}
+---
+kind: ConfigMap
+data:
+  mode: fast
+--- want
+kind: Secret # for the api
+apiVersion: v1
+metadata:
+  name: db
+stringData:
+  user: [REDACTED] # not secret, but how would we know
+  greeting: {{ .Values.greeting | quote }}
+---
+kind: ConfigMap
+data:
+  mode: fast
+--- end
+
+--- input
+{
+    "apiVersion": "v1",
+    "data": {
+        "foo": "aGVsbG8=",
+        "bar": "aGVsbG8="
+    },
+    "kind": "Secret",
+    "metadata": {
+        "name": "db"
+    }
+}
+--- want
+{
+    "apiVersion": "v1",
+    "data": {
+        "foo": "[REDACTED]",
+        "bar": "[REDACTED]"
+    },
+    "kind": "Secret",
+    "metadata": {
+        "name": "db"
+    }
+}
+--- end
+
+{"apiVersion":"v1","data":{"foo":"«aGVsbG8=»","bar":"«aGVsbG8=»"},"kind":"Secret","metadata":{"name":"db"}}
+{"kind": "Secret", "stringData": {"mode": "«fast»"}}
+msg="applied {\"kind\":\"Secret\",\"data\":{\"foo\":\"«aGVsbG8=»\"}}"
+{"apiVersion":"v1","data":{"mode":"fast"},"kind":"ConfigMap"}
+{"kind":"Secret","name":"db","namespace":"prod"}
+involvedObject: {kind: Secret, name: db}
+
+--- input
+sourceRef:
+  kind: Secret
+  name: db
+mode: fast
+--- end
+
+--- input
+kind: SecretStore
+data:
+  mode: fast
+--- end
+
+--- input
+apiVersion: v1
+kind: Secret
+data: {user: {{base64 12}}, pass: {{base64 16}}}
+--- want
+apiVersion: v1
+kind: Secret
+data: {[REDACTED]}
+--- end
+
+--- input
+apiVersion: v1
+kind: Secret
+stringData:
+  first: «{{alnum 16}}»
+# a comment
+  second: "«two words»"
+  # third: later
+type: Opaque
+--- end
+
+--- input
+apiVersion: v1
+data:
+  kind: «{{base64 16}}»
+  user: «{{base64 16}}»
+kind: Secret
+--- end
+
+--- input
+apiVersion: v1
+kind: Secret
+stringData:
+  text: "a long value that
+    goes on here"
+  other: «{{alnum 8}}»
+--- want
+apiVersion: v1
+kind: Secret
+stringData:
+  text: "[REDACTED]
+  other: [REDACTED]
+--- end
+
+# kubernetes-secret
+--- input
+apiVersion: v1
+data:
+  apiVersion: «QUJDRA==»
+  user: «ZGVtbw==»
+kind: Secret
+--- end
+
+--- input
+apiVersion: v1
+metadata:
+  ownerReferences:
+  - apiVersion: apps/v1
+    kind: ReplicaSet
+data:
+  user: «ZGVtbw==»
+kind: Secret
+--- end
+
+[{"kind":"Secret","data":{"x":"«ZGVtbw==»"}},{"kind":"ConfigMap","data":{"mode":"fast"}}]
+{"kind":"List","items":[{"data":{"mode":"fast"},"kind":"ConfigMap"},{"data":{"x":"«ZGVtbw==»"},"kind":"Secret"}]}
+it"s {"kind":"Secret","data":{"x":"«ZGVtbw==»"}}
+{"apiVersion":"v1","kind":"Secret","data":{"a":"«ZGVtbw==»","b":null,"c":"«ZGVtbw==»"}}
+{"kind":"SecretList","items":[{"metadata":{"name":"s"},"data":{"a":"«ZGVtbw==»"}}]}
+--- input
+apiVersion: v1
+data:
+  foo: |
+    line1
+    password=mysecretvalue
+    line3
+kind: Secret
+--- want
+apiVersion: v1
+data:
+  foo: |
+    [REDACTED]
+kind: Secret
+--- end
+
+--- input
+apiVersion: v1
+kind: Secret
+data: { }
+stringData: {«a: secret»} # comment }
+--- end
+
+--- input
+{
+  "apiVersion": "v1",
+  "kind": "Secret",
+  "data": {"a": "«ZGVtbw==»"},
+  "type": "Opaque"
+}
+--- end

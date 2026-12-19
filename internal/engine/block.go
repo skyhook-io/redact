@@ -1,0 +1,205 @@
+package engine
+
+import "strings"
+
+// block is what an earlier line opened: a private key over several lines, a
+// name/value pair whose value is on one of the next lines, a YAML block scalar,
+// or a Kubernetes Secret.
+type block struct {
+	kind opens
+	// left is how many lines the value of a pair can still be away, and name
+	// its name, which is on the line before.
+	left int
+	name name
+	// indent is how far the field that holds a block scalar is indented, and
+	// shown says that the scalar's marker is written. quote is the one around
+	// a value over several lines.
+	indent int
+	shown  bool
+	quote  byte
+
+	// rule is whose a block of base64 is, and width how long its lines are if
+	// they are all equal but the last.
+	rule  string
+	width int
+
+	// inManifest says that the private key is in a Kubernetes Secret, which goes
+	// on after it.
+	manifest   manifest
+	inManifest bool
+
+	// For a private key: whether it is a PGP key, whether a header was before,
+	// after which the blank line is part of it, and which lines were.
+	pgp, afterHeader    bool
+	seenLine, seenShort bool
+}
+
+// start opens a block at line[at:], where a private key's header is.
+func (b *block) start(line string, kind opens, at int) {
+	*b = block{kind: kind, left: 1, manifest: b.manifest, inManifest: b.kind == opensManifest}
+	if kind == opensPair {
+		b.name = name{start: at, end: at}
+		for b.name.start > 0 && isNameByte(line[b.name.start-1]) {
+			b.name.start--
+		}
+		if b.name.class, _ = classify(line[b.name.start:at]); b.name.class == classNone {
+			b.name.class = classStrong // Cookie and Authorization, in a list of headers
+		}
+		b.name.inPair(line)
+	}
+	if kind == opensPair && strings.HasSuffix(strings.TrimRight(line, " \t\r"), "{") {
+		b.left = 4 // "password": {"sensitive": true, "type": "string", "value": "…"}
+	}
+	if kind == opensManifest {
+		b.manifest = manifest{indent: at, key: -1}
+	}
+	if kind == opensPuTTY {
+		b.rule = "putty-key"
+	}
+	if kind == opensEncoded {
+		b.rule, b.shown = "encoded-secret", true
+		b.width = trimEOL(line) - at
+	}
+	if kind == opensText || kind == opensValue || kind == opensQuoted {
+		b.indent = len(line) - len(strings.TrimLeft(line, " -"))
+	}
+	if kind == opensQuoted {
+		b.quote = line[at-1]
+	}
+	if kind == opensKey {
+		label, _, _ := parsePEMHeader(line[at:])
+		b.pgp = strings.Contains(label, "PGP")
+		b.afterHeader = b.pgp // its headers are optional, the blank line is not
+	}
+}
+
+// next looks at the next line, given with its line break. It returns what to
+// hide in it, and whether that is all there is to do with the line.
+func (b *block) next(line string) (f Finding, skip bool) {
+	bodyEnd := trimEOL(line)
+	content := line[:bodyEnd]
+	if b.kind == opensManifest {
+		f, inside, data := b.manifest.next(line)
+		if !inside {
+			b.kind = opensNothing
+		}
+		return f, data
+	}
+	if b.kind == opensText {
+		start := skipHSpace(content, 0)
+		if start == len(content) {
+			return f, true
+		}
+		if start > b.indent {
+			if b.shown {
+				return Finding{Rule: "named-value", Start: 0, End: len(line), hasWith: true}, true
+			}
+			b.shown = true
+			return Finding{Rule: "named-value", Start: start, End: bodyEnd}, true
+		}
+		b.kind = opensNothing
+		return f, false
+	}
+	if b.kind == opensValue {
+		return b.value(content), false
+	}
+	if b.kind == opensQuoted {
+		start := skipHSpace(content, 0)
+		if start == len(content) {
+			return f, false
+		}
+		if start <= b.indent {
+			b.kind = opensNothing
+			return f, false
+		}
+		end, after := scanQuoted(content, start, b.quote, 0)
+		if after > end {
+			b.kind = opensNothing
+		}
+		return Finding{Rule: "named-value", Start: start, End: end}, after == end
+	}
+	if b.kind == opensPair {
+		if rest := strings.TrimLeft(content, " \t"); rest == "" || rest[0] == '#' {
+			return f, false
+		}
+		if b.left--; b.left == 0 || strings.IndexByte(content, '}') >= 0 {
+			b.kind = opensNothing
+		}
+		if at, ok := valueField(content, skipHSpace(content, 0)); ok {
+			b.kind = opensNothing
+			if isBlockScalar(content[at:]) && !b.name.weak {
+				b.start(content, opensText, at)
+				return f, false
+			}
+			var buf [1]Finding
+			if fs, _ := hideValue(content, at, formPair, name{unsure: b.name.unsure, weak: b.name.weak, env: b.name.env}, buf[:0], 0); len(fs) > 0 {
+				f = fs[0]
+				f.Rule = "named-value"
+			}
+		}
+		return f, false
+	}
+
+	if b.kind == opensPuTTY || b.kind == opensEncoded {
+		lead := skipHSpace(content, 0)
+		if r, end := scanBase64(content, lead); r.n < 4 || end != len(content) || b.width > 0 && r.n > b.width {
+			b.kind = opensNothing
+			return Finding{}, false
+		}
+		if len(content)-lead < b.width {
+			b.kind = opensNothing // the last line
+		}
+		if b.shown {
+			return Finding{Rule: b.rule, End: len(line), hasWith: true}, true
+		}
+		b.shown = true
+		return Finding{Rule: b.rule, Start: lead, End: len(content)}, true
+	}
+
+	f, skip = b.keyLine(line)
+	if b.kind == opensNothing && b.inManifest {
+		b.kind = opensManifest
+		if !skip && f.End == 0 {
+			return b.next(line)
+		}
+	}
+	return f, skip
+}
+
+// value looks for the value of a field in the line after it: one word or a
+// string in quotes, and nothing else.
+func (b *block) value(content string) (f Finding) {
+	start := skipHSpace(content, 0)
+	if start == len(content) || content[start] == '#' {
+		return f
+	}
+	b.kind = opensNothing
+	if start <= b.indent {
+		return f
+	}
+	v, after, ok := quoted(content, start)
+	if !ok {
+		after = start
+		for after < len(content) && !isSpace(content[after]) {
+			after++
+		}
+		v = span{start, after}
+	}
+	s := content[v.start:v.end]
+	if rest := strings.Trim(content[after:], " \t,"); rest != "" && rest[0] != '#' ||
+		!ok && (strings.IndexByte("-[{<(&*!|>", s[0]) >= 0 || s[len(s)-1] == ':') || len(s) <= maxHarmlessLen && harmless(s) {
+		return f
+	}
+	return Finding{Rule: "named-value", Start: v.start, End: v.end}
+}
+
+// isBlockScalar reports whether s is | or > as YAML writes it before a value
+// on the next lines.
+func isBlockScalar(s string) bool {
+	if s == "" || s[0] != '|' && s[0] != '>' {
+		return false
+	}
+	s = strings.TrimLeft(s[1:], "+-123456789")
+	s = strings.TrimLeft(s, " \t\r")
+	return s == "" || s[0] == '#'
+}

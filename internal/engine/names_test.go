@@ -1,0 +1,58 @@
+package engine
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestClassify(t *testing.T) {
+	for want, names := range map[class]string{
+		classStrong: `password Password DB_PASSWORD dbPassword db-password config.db.password dbpassword passwd passphrase
+			PASSWORD_2 password1 MYSQL_ROOT_PASSWORD DB_PASS DB_PWD client_secret clientSecret client-secret CLIENT_SECRET
+			apiKey api_key API_KEY APIKey x-api-key X-Api-Key STRIPE_API_KEY apikey private_key privateKey secretKey
+			SECRET_KEY_BASE AWS_SECRET_ACCESS_KEY access_token accessToken auth_token refreshToken SLACK_TOKEN
+			API_KEY_PROD webhookSecret passwords API_KEYS access_tokens sharedAccessKey AccountKey`,
+		classPass:   `pass PWD pwd`,
+		classWeak:   `key auth credentials creds keys REDIS_AUTH STRIPE_KEY`,
+		classSecret: `secret SECRET secrets db.secrets MY_SECRET`,
+		classToken:  `token TOKEN tokens build_token`,
+		classReference: `secretName secret_name tokenSecretRef passwordFile PASSWORD_FILE secretKeyRef.name token-file
+			existingSecret tls.secret imagePullSecret imagePullSecrets passwordRef api_key_id AWS_ACCESS_KEY_ID privateKeyPath`,
+		classNone: `MAX_TOKENS max_tokens prompt_tokens nextPageToken next-page-token continue_token cancellationToken
+			tokenExpirationSeconds allowEmptyPassword hasPassword requirePassword passwordPolicy publicKey public_key
+			cacheKey partition_key sortKey s3.key foreign_key compass bypass monkey keyboard tokenizer author authority
+			authorization replicas automountServiceAccountToken passed keys_total secretsCount use_token`,
+	} {
+		for _, n := range strings.Fields(names) {
+			if got, _ := classify(n); got != want {
+				t.Errorf("classify(%q) = %d, want %d", n, got, want)
+			}
+		}
+	}
+	for n, want := range map[string]bool{"passwords": true, "API_KEYS": true, "tokens": true, "password": false, "pass": false, "DB_PASS": false} {
+		if _, got := classify(n); got != want {
+			t.Errorf("classify(%q) plural = %v, want %v", n, got, want)
+		}
+	}
+}
+
+// Every word that can end a weak or strong name must hold an anchor, or text
+// with that name is never looked at.
+func TestNameAnchors(t *testing.T) {
+	heads := append([]string{"password", "passwd", "passphrase", "passcode", "pass", "pwd", "secret", "token", "key", "auth", "credential", "cred", "passwort", "passord", "seedphrase", "seed_phrase", "db_pw"}, compoundSecrets...)
+	for _, h := range heads {
+		ok := false
+		for _, a := range nameAnchors {
+			ok = ok || strings.Contains(h, a)
+		}
+		if !ok {
+			t.Errorf("%q holds none of %q", h, nameAnchors)
+		}
+	}
+}
+
+func TestClassifyDoesNotAllocate(t *testing.T) {
+	if n := testing.AllocsPerRun(100, func() { classify("config.prod.dbPasswordBase64"); classify("tokenExpirationSeconds") }); n != 0 {
+		t.Errorf("%v allocations", n)
+	}
+}

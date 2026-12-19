@@ -1,0 +1,58 @@
+# command-password
+docker login -u "$USER" -p '«{{alnum 12}}!»' ghcr.io
+mysql -u 'root' -p«{{alnum 12}}!» orders
+redis-cli -h 'localhost' -a "«{{alnum 12}}»" ping
+sh -c "mysql -u root -p"
+
+sshpass -p «{{alnum 8}}» ssh root@10.0.0.1
+sshpass -p'«{{alnum 8}}»' ssh root@10.0.0.1
++ docker login -u bob -p «{{alnum 8}}» ghcr.io
+docker login -p "«{{alnum 8}} {{alnum 4}}»" -u bob ghcr.io
+helm registry login -u bob -p «{{alnum 8}}» ghcr.io
+az login --service-principal -u app -p «{{alnum 12}}» --tenant contoso
+mysql -uroot -p«{{alnum 8}}» -h db app
+/usr/bin/mysqldump -h db -p'«{{alnum 8}}»' app
+mariadb -p«{{alnum 8}}» app
+podman login -u bob -p «{{alnum 8}}» quay.io
+mongosh -u root -p «{{alnum 8}}» mongodb://db:27017
+redis-cli -h cache -a «{{alnum 8}}» ping
+{"cmd":"redis-cli -a «{{alnum 8}}» ping"}
+vault login «{{alnum 26}}»
+vault login -no-print «{{alnum 26}}»
+
+sshpass -e ssh root@10.0.0.1
+sshpass -p "$SSH_PASSWORD" ssh root@10.0.0.1
+docker run -p 8080:80 nginx
+docker login -u bob --password-stdin ghcr.io
+docker login ghcr.io && docker run -p 8080:80 nginx
+mysql -u root -p app
+mysql -P 3306 -h db app
+mkdir -p /data; docker login -u bob
+redis-cli -h cache ping
+vault login -method=oidc role=dev
+vault login command failed
+kubectl exec db -- mysql -p
+az aks list -p production
+
+# sql-password
+
+CREATE USER 'app'@'%' IDENTIFIED BY '«{{alnum 8}}»';
+alter user app identified by "«{{alnum 8}}»"
+{"sql":"ALTER USER 'app' IDENTIFIED BY '«{{alnum 8}}»'"}
+CREATE USER app IDENTIFIED WITH mysql_native_password BY '«{{alnum 8}}»';
+GRANT ALL ON app.* TO 'app' IDENTIFIED BY PASSWORD '«{{alnum 8}}»';
+
+CREATE USER app IDENTIFIED BY '';
+CREATE USER app IDENTIFIED WITH auth_socket;
+the pod is identified by its name
+CREATE USER app IDENTIFIED BY '${APP_PASSWORD}';
+
+# openssl-password
+
+openssl rsa -passin pass:«{{alnum 8}}» -in k.pem
+openssl pkcs12 -export -passout pass:"«{{alnum 8}}»" -in c.pem
+openssl enc -d -aes256 -pass pass:«{{alnum 8}}» -in a
+
+openssl rsa -passin env:KEY_PASS -in k.pem
+openssl rsa -passin pass:$KEY_PASS -in k.pem
+openssl rsa -passin pass: -in k.pem

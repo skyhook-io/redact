@@ -1,0 +1,726 @@
+[
+  {
+    "name": "deployment_env_args_probes_volumes",
+    "input": {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "web",
+        "namespace": "prod",
+        "annotations": {
+          "deployment.kubernetes.io/revision": "7"
+        }
+      },
+      "spec": {
+        "replicas": 3,
+        "template": {
+          "spec": {
+            "containers": [
+              {
+                "name": "api",
+                "image": "registry.example.com/api:v1.2.3",
+                "args": [
+                  "--host",
+                  "db.internal",
+                  "--password",
+                  "hunter2-arg",
+                  "-password",
+                  "hunter2-short",
+                  "--token",
+                  "hunter2-tok",
+                  "--secret",
+                  "my-secret-ref",
+                  "--password",
+                  "--verbose",
+                  "--max-tokens",
+                  "100"
+                ],
+                "env": [
+                  {
+                    "name": "DB_PASSWORD",
+                    "value": "hunter2-prod"
+                  },
+                  {
+                    "name": "DB_PASS",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "db-secret",
+                        "key": "password"
+                      }
+                    }
+                  },
+                  {
+                    "name": "SECRET",
+                    "value": "hunter2-weak-secret"
+                  },
+                  {
+                    "name": "TOKEN",
+                    "value": "hunter2-weak-token"
+                  },
+                  {
+                    "name": "KEY",
+                    "value": "q8Zr2LmX9vTk4WcY7nBd"
+                  },
+                  {
+                    "name": "AUTH",
+                    "value": "Xw3Pz9KtB6mRj2VhQ5sN"
+                  },
+                  {
+                    "name": "MAX_TOKENS",
+                    "value": "4096"
+                  },
+                  {
+                    "name": "DB_SECRET_NAME",
+                    "value": "prod-db-creds"
+                  },
+                  {
+                    "name": "EMPTY_PASSWORD",
+                    "value": ""
+                  }
+                ],
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/healthz",
+                    "port": 8080,
+                    "httpHeaders": [
+                      {
+                        "name": "X-Health-Check",
+                        "value": "ok"
+                      },
+                      {
+                        "name": "X-Api-Key",
+                        "value": "hunter2-probe"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "volumes": [
+              {
+                "name": "tls",
+                "secret": {
+                  "secretName": "app-tls",
+                  "items": [
+                    {
+                      "key": "tls.key",
+                      "path": "server.key"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "vault-token",
+                "projected": {
+                  "sources": [
+                    {
+                      "serviceAccountToken": {
+                        "audience": "vault",
+                        "expirationSeconds": 3600,
+                        "path": "token"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "want": {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "web",
+        "namespace": "prod",
+        "annotations": {
+          "deployment.kubernetes.io/revision": "7"
+        }
+      },
+      "spec": {
+        "replicas": 3,
+        "template": {
+          "spec": {
+            "containers": [
+              {
+                "name": "api",
+                "image": "registry.example.com/api:v1.2.3",
+                "args": [
+                  "--host",
+                  "db.internal",
+                  "--password",
+                  "[REDACTED]",
+                  "-password",
+                  "[REDACTED]",
+                  "--token",
+                  "[REDACTED]",
+                  "--secret",
+                  "my-secret-ref",
+                  "--password",
+                  "--verbose",
+                  "--max-tokens",
+                  "100"
+                ],
+                "env": [
+                  {
+                    "name": "DB_PASSWORD",
+                    "value": "[REDACTED]"
+                  },
+                  {
+                    "name": "DB_PASS",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "db-secret",
+                        "key": "password"
+                      }
+                    }
+                  },
+                  {
+                    "name": "SECRET",
+                    "value": "[REDACTED]"
+                  },
+                  {
+                    "name": "TOKEN",
+                    "value": "[REDACTED]"
+                  },
+                  {
+                    "name": "KEY",
+                    "value": "[REDACTED]"
+                  },
+                  {
+                    "name": "AUTH",
+                    "value": "[REDACTED]"
+                  },
+                  {
+                    "name": "MAX_TOKENS",
+                    "value": "4096"
+                  },
+                  {
+                    "name": "DB_SECRET_NAME",
+                    "value": "prod-db-creds"
+                  },
+                  {
+                    "name": "EMPTY_PASSWORD",
+                    "value": ""
+                  }
+                ],
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/healthz",
+                    "port": 8080,
+                    "httpHeaders": [
+                      {
+                        "name": "X-Health-Check",
+                        "value": "ok"
+                      },
+                      {
+                        "name": "X-Api-Key",
+                        "value": "[REDACTED]"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "volumes": [
+              {
+                "name": "tls",
+                "secret": {
+                  "secretName": "app-tls",
+                  "items": [
+                    {
+                      "key": "tls.key",
+                      "path": "server.key"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "vault-token",
+                "projected": {
+                  "sources": [
+                    {
+                      "serviceAccountToken": {
+                        "audience": "vault",
+                        "expirationSeconds": 3600,
+                        "path": "token"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "secret_data_and_stringdata",
+    "input": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+        "name": "app-creds",
+        "namespace": "prod"
+      },
+      "type": "Opaque",
+      "data": {
+        "tls.key": "aHVudGVyMi1rZXk=",
+        "ca.crt": "aHVudGVyMi1jcnQ=",
+        "secretName": "not-a-ref-inside-secret",
+        "nested": {
+          "user": "admin",
+          "pin": 1234,
+          "list": [
+            "a",
+            2
+          ]
+        }
+      },
+      "stringData": {
+        "config.yaml": "host: db.local",
+        "empty": "",
+        "pin": 9876
+      }
+    },
+    "want": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+        "name": "app-creds",
+        "namespace": "prod"
+      },
+      "type": "Opaque",
+      "data": {
+        "tls.key": "[REDACTED]",
+        "ca.crt": "[REDACTED]",
+        "secretName": "[REDACTED]",
+        "nested": {
+          "user": "[REDACTED]",
+          "pin": "[REDACTED]",
+          "list": [
+            "[REDACTED]",
+            "[REDACTED]"
+          ]
+        }
+      },
+      "stringData": {
+        "config.yaml": "[REDACTED]",
+        "empty": "",
+        "pin": "[REDACTED]"
+      }
+    }
+  },
+  {
+    "name": "secret_without_apiversion",
+    "input": {
+      "kind": "Secret",
+      "metadata": {
+        "name": "minimal"
+      },
+      "data": {
+        "app.key": "c2VjcmV0"
+      }
+    },
+    "want": {
+      "kind": "Secret",
+      "metadata": {
+        "name": "minimal"
+      },
+      "data": {
+        "app.key": "[REDACTED]"
+      }
+    }
+  },
+  {
+    "name": "list_with_secret_and_configmap",
+    "input": {
+      "apiVersion": "v1",
+      "kind": "List",
+      "items": [
+        {
+          "apiVersion": "v1",
+          "kind": "Secret",
+          "metadata": {
+            "name": "s1"
+          },
+          "data": {
+            "tls.key": "c2VjcmV0",
+            "app.conf": "aG9zdD1kYg=="
+          }
+        },
+        {
+          "apiVersion": "v1",
+          "kind": "ConfigMap",
+          "metadata": {
+            "name": "cm1"
+          },
+          "data": {
+            "tls.key": "public-ref",
+            "app.conf": "host=db.local"
+          }
+        }
+      ]
+    },
+    "want": {
+      "apiVersion": "v1",
+      "kind": "List",
+      "items": [
+        {
+          "apiVersion": "v1",
+          "kind": "Secret",
+          "metadata": {
+            "name": "s1"
+          },
+          "data": {
+            "tls.key": "[REDACTED]",
+            "app.conf": "[REDACTED]"
+          }
+        },
+        {
+          "apiVersion": "v1",
+          "kind": "ConfigMap",
+          "metadata": {
+            "name": "cm1"
+          },
+          "data": {
+            "tls.key": "public-ref",
+            "app.conf": "host=db.local"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "secret_list_items_without_kind",
+    "input": {
+      "apiVersion": "v1",
+      "kind": "SecretList",
+      "items": [
+        {
+          "metadata": {
+            "name": "s1"
+          },
+          "data": {
+            "db.pass": "aHVudGVyMg=="
+          }
+        },
+        {
+          "metadata": {
+            "name": "s2"
+          },
+          "stringData": {
+            "note": "private-note"
+          }
+        }
+      ]
+    },
+    "want": {
+      "apiVersion": "v1",
+      "kind": "SecretList",
+      "items": [
+        {
+          "metadata": {
+            "name": "s1"
+          },
+          "data": {
+            "db.pass": "[REDACTED]"
+          }
+        },
+        {
+          "metadata": {
+            "name": "s2"
+          },
+          "stringData": {
+            "note": "[REDACTED]"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "configmap_with_embedded_json",
+    "input": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+        "name": "app-config"
+      },
+      "data": {
+        "app.conf": "host=db.local",
+        "config.json": "{\"host\":\"db.local\",\"dbPassword\":\"hunter2-prod\"}"
+      }
+    },
+    "want": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+        "name": "app-config"
+      },
+      "data": {
+        "app.conf": "host=db.local",
+        "config.json": "{\"dbPassword\":\"[REDACTED]\",\"host\":\"db.local\"}"
+      }
+    }
+  },
+  {
+    "name": "last_applied_configuration_secret",
+    "input": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+        "name": "db-creds",
+        "annotations": {
+          "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"data\":{\"password\":\"aHVudGVyMg==\"},\"kind\":\"Secret\",\"metadata\":{\"name\":\"db-creds\"}}\n"
+        }
+      },
+      "data": {
+        "password": "aHVudGVyMg=="
+      }
+    },
+    "want": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+        "name": "db-creds",
+        "annotations": {
+          "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"data\":{\"password\":\"[REDACTED]\"},\"kind\":\"Secret\",\"metadata\":{\"name\":\"db-creds\"}}\n"
+        }
+      },
+      "data": {
+        "password": "[REDACTED]"
+      }
+    }
+  },
+  {
+    "name": "external_secret_key_names",
+    "input": {
+      "apiVersion": "external-secrets.io/v1",
+      "kind": "ExternalSecret",
+      "metadata": {
+        "name": "db"
+      },
+      "spec": {
+        "data": [
+          {
+            "secretKey": "password",
+            "remoteRef": {
+              "key": "prod/db",
+              "property": "password"
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "apiVersion": "external-secrets.io/v1",
+      "kind": "ExternalSecret",
+      "metadata": {
+        "name": "db"
+      },
+      "spec": {
+        "data": [
+          {
+            "secretKey": "password",
+            "remoteRef": {
+              "key": "prod/db",
+              "property": "password"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "weak_names_need_a_generated_value",
+    "input": {
+      "kind": "Secret",
+      "apiVersion": "example.com/v1",
+      "metadata": {
+        "annotations": {
+          "nginx.ingress.kubernetes.io/auth-secret": "basic-auth"
+        }
+      },
+      "config": {
+        "auths": {
+          "ghcr.io": {
+            "auth": "dXNlcjpwYXNzd29yZA=="
+          }
+        },
+        "auth": "basic",
+        "secret": "c2VjcmV0IGlzIHNlY3VyZSBlbm91Z2g5OQ==",
+        "credentials": "default"
+      }
+    },
+    "want": {
+      "kind": "Secret",
+      "apiVersion": "example.com/v1",
+      "metadata": {
+        "annotations": {
+          "nginx.ingress.kubernetes.io/auth-secret": "basic-auth"
+        }
+      },
+      "config": {
+        "auths": {
+          "ghcr.io": {
+            "auth": "[REDACTED]"
+          }
+        },
+        "auth": "basic",
+        "secret": "[REDACTED]",
+        "credentials": "default"
+      }
+    }
+  },
+  {
+    "name": "http_headers",
+    "input": {
+      "spec": {
+        "httpHeaders": [
+          {
+            "name": "Authorization",
+            "value": "Basic dXNlcjpwYXNz"
+          },
+          {
+            "name": "Host",
+            "value": "db"
+          }
+        ]
+      },
+      "request": {
+        "headers": {
+          "Authorization": "Basic dXNlcjpwYXNz",
+          "Proxy-Authorization": [
+            "Negotiate YIIGhgYGKwYBBQUC"
+          ],
+          "X-Auth": "basic"
+        }
+      }
+    },
+    "want": {
+      "spec": {
+        "httpHeaders": [
+          {
+            "name": "Authorization",
+            "value": "Basic [REDACTED]"
+          },
+          {
+            "name": "Host",
+            "value": "db"
+          }
+        ]
+      },
+      "request": {
+        "headers": {
+          "Authorization": "Basic [REDACTED]",
+          "Proxy-Authorization": [
+            "Negotiate [REDACTED]"
+          ],
+          "X-Auth": "basic"
+        }
+      }
+    }
+  },
+  {
+    "name": "secret_with_keys_of_an_external_secret",
+    "input": {
+      "kind": "Secret",
+      "data": {
+        "remoteRef": "aGVsbG8=",
+        "secretKey": "aHVudGVyMg=="
+      }
+    },
+    "want": {
+      "kind": "Secret",
+      "data": {
+        "remoteRef": "[REDACTED]",
+        "secretKey": "[REDACTED]"
+      }
+    }
+  },
+  {
+    "name": "command_lists",
+    "input": {
+      "spec": {
+        "containers": [
+          {
+            "command": [
+              "redis-cli",
+              "-h",
+              "db",
+              "-a",
+              "hunter2"
+            ]
+          },
+          {
+            "args": [
+              "/usr/bin/curl",
+              "-s",
+              "-u",
+              "alice:hunter2",
+              "https://example.com"
+            ]
+          },
+          {
+            "command": [
+              "mysql",
+              "-uroot",
+              "-phunter22",
+              "my db"
+            ]
+          },
+          {
+            "command": [
+              "cp",
+              "-p",
+              "config",
+              "backup"
+            ]
+          }
+        ]
+      }
+    },
+    "want": {
+      "spec": {
+        "containers": [
+          {
+            "command": [
+              "redis-cli",
+              "-h",
+              "db",
+              "-a",
+              "[REDACTED]"
+            ]
+          },
+          {
+            "args": [
+              "/usr/bin/curl",
+              "-s",
+              "-u",
+              "alice:[REDACTED]",
+              "https://example.com"
+            ]
+          },
+          {
+            "command": [
+              "mysql",
+              "-uroot",
+              "-p[REDACTED]",
+              "my db"
+            ]
+          },
+          {
+            "command": [
+              "cp",
+              "-p",
+              "config",
+              "backup"
+            ]
+          }
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,261 @@
+package engine
+
+import (
+	"slices"
+	"strings"
+)
+
+// A command takes a password in an argument whose name does not tell, such as
+// -p or -a.
+type command struct {
+	name string
+	// sub is the subcommand that takes it, if only one does.
+	sub string
+	// flag is the option before the password: "-p" for "-p PASSWORD" and
+	// "-pPASSWORD". If empty, the password is the first argument after sub.
+	flag string
+	// glued says that the password must follow the flag without a space.
+	glued bool
+}
+
+var commands = []command{
+	{name: "sshpass", flag: "-p"},
+	{name: "docker", sub: "login", flag: "-p"},
+	{name: "podman", sub: "login", flag: "-p"},
+	{name: "helm", sub: "login", flag: "-p"},
+	{name: "az", sub: "login", flag: "-p"},
+	{name: "mysql", flag: "-p", glued: true},
+	{name: "mysqldump", flag: "-p", glued: true},
+	{name: "mariadb", flag: "-p", glued: true},
+	{name: "redis-cli", flag: "-a"},
+	{name: "mongosh", flag: "-p"},
+	{name: "vault", sub: "login"},
+}
+
+func commandDetectors() []detector {
+	byName := map[string]command{}
+	var names []string
+	for _, c := range commands {
+		byName[c.name] = c
+		names = append(names, c.name+" ")
+	}
+	return []detector{
+		{
+			id:      "command-password",
+			anchors: names,
+			match: func(line string, from, at int, out []Finding) ([]Finding, int) {
+				end := at + strings.IndexByte(line[at:], ' ')
+				if at > 0 && isNameByte(line[at-1]) {
+					return out, end
+				}
+				return matchCommand(line, end, byName[line[at:end]], out)
+			},
+		},
+		{
+			id:      "sql-password",
+			anchors: []string{"identified by ", "identified with "},
+			fold:    true,
+			match:   matchSQLPassword,
+		},
+		{
+			id:      "openssl-password",
+			anchors: []string{"-passin pass:", "-passout pass:", "-pass pass:"},
+			match: func(line string, from, at int, out []Finding) ([]Finding, int) {
+				start := at + strings.IndexByte(line[at:], ':') + 1
+				return hideArgument(line, start, out)
+			},
+		},
+	}
+}
+
+// matchCommand reads the arguments of c, which start at i, up to the end of the
+// command.
+func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int) {
+	inSub := c.sub == ""
+	for {
+		i = skipHSpace(line, i)
+		if i >= len(line) || strings.IndexByte("|;&)`#", line[i]) >= 0 {
+			return out, i
+		}
+		end := argumentEnd(line, i)
+		if end == i {
+			return out, i
+		}
+		v := unquote(line, i, end)
+		switch arg := line[v.start:v.end]; {
+		case !inSub:
+			inSub = arg == c.sub
+		case c.flag == "" && !strings.HasPrefix(arg, "-"):
+			if isCredential(arg) {
+				out = append(out, Finding{Start: v.start, End: v.end})
+			}
+			return out, end
+		case c.flag != "" && arg == c.flag:
+			if c.glued {
+				return out, end // it asks for the password
+			}
+			if i = skipHSpace(line, end); i < len(line) && line[i] == '-' {
+				return out, i
+			}
+			return hideArgument(line, i, out)
+		case c.flag != "" && strings.HasPrefix(arg, c.flag):
+			return hideArgument(line, v.start+len(c.flag), out)
+		}
+		i = end
+	}
+}
+
+// commandArguments returns what to hide in the arguments of a command given as a
+// list, such as ["mysql", "-psecret"], by position in the list.
+func commandArguments(args []string) map[int][]Finding {
+	if len(args) < 2 {
+		return nil
+	}
+	first := args[0][strings.LastIndexByte(args[0], '/')+1:]
+	if first == "curl" {
+		return curlArguments(args)
+	}
+	j := slices.IndexFunc(commands, func(c command) bool { return c.name == first })
+	if j < 0 {
+		return nil
+	}
+	c := commands[j]
+	inSub := c.sub == ""
+	hide := func(i, start int) map[int][]Finding {
+		if i >= len(args) || harmless(args[i][start:]) {
+			return nil
+		}
+		return map[int][]Finding{i: {{Start: start, End: len(args[i])}}}
+	}
+	for i := 1; i < len(args); i++ {
+		switch arg := args[i]; {
+		case !inSub:
+			inSub = arg == c.sub
+		case c.flag == "" && !strings.HasPrefix(arg, "-"):
+			if !isCredential(arg) {
+				return nil
+			}
+			return hide(i, 0)
+		case c.flag != "" && arg == c.flag:
+			if c.glued || i+1 < len(args) && strings.HasPrefix(args[i+1], "-") {
+				return nil
+			}
+			return hide(i+1, 0)
+		case c.flag != "" && strings.HasPrefix(arg, c.flag):
+			return hide(i, len(c.flag))
+		}
+	}
+	return nil
+}
+
+// curlArguments is commandArguments for curl.
+func curlArguments(args []string) map[int][]Finding {
+	found := map[int][]Finding{}
+	for i := 1; i < len(args); i++ {
+		option, value := curlOption(args[i])
+		if option == 0 {
+			continue
+		}
+		if value == len(args[i]) {
+			if i++; i == len(args) {
+				break
+			}
+			value = 0
+		}
+		var fs []Finding
+		switch arg := args[i]; option {
+		case 'b':
+			fs, _ = cookies(arg, value, false, false, nil)
+		case 't':
+			if !harmless(arg[value:]) {
+				fs = []Finding{{Start: value, End: len(arg)}}
+			}
+		default:
+			fs = hideUser(arg, value, len(arg), false, nil)
+		}
+		if len(fs) > 0 {
+			found[i] = fs
+		}
+	}
+	return found
+}
+
+// curlOption returns which option of curl that takes a secret arg is, u for a
+// user, b for cookies and t for a token,
+// and where its value starts in it: at its end if the next argument is the
+// value.
+func curlOption(arg string) (option byte, value int) {
+	if strings.HasPrefix(arg, "--") {
+		flag, _, glued := strings.Cut(arg, "=")
+		value = len(flag)
+		if glued {
+			value++
+		}
+		switch flag {
+		case "--user", "--proxy-user":
+			return 'u', value
+		case "--cookie":
+			return 'b', value
+		case "--oauth2-bearer":
+			return 't', value
+		}
+		return 0, 0
+	}
+	if len(arg) < 2 || arg[0] != '-' {
+		return 0, 0
+	}
+	for i := 1; i < len(arg); i++ {
+		switch arg[i] {
+		case 'u', 'U':
+			return 'u', i + 1
+		case 'b':
+			return 'b', i + 1
+		}
+		if strings.IndexByte("fgiIjkLnNOpqsSvZ0123469#", arg[i]) < 0 {
+			break // not a switch: the rest is its value
+		}
+	}
+	return 0, 0
+}
+
+// hideArgument hides the argument at i, which may be in quotes.
+func hideArgument(line string, i int, out []Finding) ([]Finding, int) {
+	if i >= len(line) {
+		return out, len(line)
+	}
+	var end, after int
+	if k := countBackslashesForward(line, i); i+k < len(line) && (line[i+k] == '"' || line[i+k] == '\'') {
+		i += k + 1
+		end, after = scanQuoted(line, i, line[i-1], k)
+	} else {
+		end = scanUnquoted(line, i)
+		after = end
+	}
+	if end <= i || len(line[i:end]) <= maxHarmlessLen && harmless(line[i:end]) {
+		return out, max(after, i)
+	}
+	return hideTail(line, max(after, end), append(out, Finding{Start: i, End: end}))
+}
+
+// matchSQLPassword reads IDENTIFIED BY 'x' and IDENTIFIED WITH plugin BY 'x'.
+func matchSQLPassword(line string, from, at int, out []Finding) ([]Finding, int) {
+	i := at + len("identified ")
+	if eqFold(line[i:i+1], "w") {
+		i = skipHSpace(line, i+len("with "))
+		for i < len(line) && !isSpace(line[i]) {
+			i++
+		}
+		i = skipHSpace(line, i)
+		if len(line)-i < 3 || !eqFold(line[i:i+3], "by ") {
+			return out, i
+		}
+	}
+	i = skipHSpace(line, i+len("by "))
+	if len(line)-i >= len("password ") && eqFold(line[i:i+len("password ")], "password ") {
+		i = skipHSpace(line, i+len("password "))
+	}
+	if q := i + countBackslashesForward(line, i); q >= len(line) || line[q] != '\'' && line[q] != '"' {
+		return out, i
+	}
+	return hideArgument(line, i, out)
+}

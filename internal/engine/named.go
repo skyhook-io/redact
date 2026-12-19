@@ -1,0 +1,699 @@
+package engine
+
+import (
+	"encoding/base64"
+	"strings"
+)
+
+// form is how a name and its value are written.
+type form uint8
+
+const (
+	formNone    form = iota
+	formAssign       // name=value, name := value, name => value, ["name"] = value
+	formField        // "name": "value"
+	formColon        // name: value
+	formFlag         // --name value, "--name", "value"
+	formElement      // <name>value</name>
+	formPair         // name: NAME, value: VALUE
+	formSpace        // name value
+)
+
+// matchNamedValue hides the value beside a name that says it is a secret.
+func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) {
+	start, end := at, at
+	for start > from && isNameByte(line[start-1]) {
+		start--
+	}
+	for end < len(line) && isNameByte(line[end]) {
+		end++
+	}
+	// Anchors before next are in the same name.
+	next := end
+	start = skipEscape(line, start, end)
+	for end > start && line[end-1] == '.' {
+		end--
+	}
+	if start >= end || end-start > maxNameLen {
+		return out, next
+	}
+	c, plural := classify(line[start:end])
+	if c == classNone || c == classReference {
+		return out, next
+	}
+	n := name{start: start, end: end, class: c, plural: plural}
+	n.readQuote(line)
+	if n.quote == 0 && n.readPhrase(line, from) {
+		c = n.class
+	}
+
+	if after, ok := n.pairValue(line); ok {
+		if !c.maybe() {
+			return out, next
+		}
+		n.inPair(line)
+		if after == len(line) {
+			// The value is on the next line.
+			return append(out, Finding{Start: end, End: end, opens: opensPair}), next
+		}
+		return hideValue(line, after, formPair, n, out, next)
+	}
+	f, val := n.separator(line)
+	if f == formNone || val >= len(line) {
+		if outer, _ := n.outer(); c == classStrong && (f == formColon || f == formField) && startsLine(line, outer) {
+			return append(out, Finding{Start: end, End: end, opens: opensValue}), next
+		}
+		return out, next
+	}
+	if c == classStrong && line[val] == '{' && f != formFlag && f != formSpace {
+		// "password": {"value": "…"}
+		if i := skipHSpace(line, val+1); i == len(line) || line[i] == '\r' {
+			return append(out, Finding{Start: end, End: end, opens: opensPair}), next
+		}
+		// The field can come after others: {"sensitive": true, "value": "…"}.
+		fields := line[:min(len(line), val+maxHarmlessLen)]
+		if i := strings.IndexByte(fields[val:], '}'); i >= 0 {
+			fields = fields[:val+i]
+		}
+		if i := strings.Index(fields[val:], `value`); i > 0 {
+			if i, ok := valueField(line, val+i); ok {
+				return hideValue(line, i, formField, n, out, next)
+			}
+		}
+	}
+	if outer, _ := n.outer(); c == classStrong && (f == formColon || f == formField) && startsLine(line, outer) && isBlockScalar(line[skipYAMLProperty(line, val):]) {
+		return append(out, Finding{Start: end, End: end, opens: opensText}), next
+	}
+	if n.quote == 0 && start > 0 && line[start-1] == '$' && f == formColon {
+		return out, next // curl -u "$TOKEN:"
+	}
+	if start > 1 && line[start-2:start] == "${" && line[end] == ':' {
+		// ${TOKEN:-default} is the only one of these with a value in it.
+		if val = end + 2; val >= len(line) || line[val-1] != '-' && line[val-1] != '=' || line[val] == '}' {
+			return out, next
+		}
+	}
+	if f == formColon && isURLUser(line, start) {
+		return out, next // https://x-access-token:…@host
+	}
+	if !n.holdsSecret(line, f) {
+		// "API key: …": the words before it complete the name.
+		if n.quote == 0 && (f != formSpace || isAlpha(line[n.start])) && n.joined(line, from) {
+			n.unsure = true
+			n.weak = f == formSpace
+		} else if f == formAssign || f == formField || f == formColon {
+			n.unsure = true
+			n.weak = true
+			n.env = n.start < n.end-4 && isAllUpperName(line[n.start:n.end])
+		} else {
+			return out, next
+		}
+	}
+	if line[val] == '[' && (c == classStrong || f == formAssign) && !strings.HasPrefix(line[val:], Marker) {
+		return hideList(line, val, f, n, out, next)
+	}
+	return hideValue(line, val, f, n, out, next)
+}
+
+// hideList hides the strings in the list that starts at line[at:], as JSON or
+// as Go prints values: X-Api-Key:[abc], password=[abc].
+func hideList(line string, at int, f form, n name, out []Finding, next int) ([]Finding, int) {
+	i := at + 1
+	if f == formColon && line[at-1] == ':' || f == formAssign && line[at-1] == '=' {
+		end := i
+		for end < len(line) && line[end] != ']' && !isSpace(line[end]) {
+			end++
+		}
+		if v := line[i:end]; v == "" || strings.HasPrefix(v, Marker[:len(Marker)-1]) || n.keeps(v, f) {
+			return out, next
+		}
+		return append(out, Finding{Start: i, End: end}), end
+	}
+	for f == formField {
+		i = skipHSpace(line, i)
+		v, after, ok := quoted(line, i)
+		if !ok {
+			break
+		}
+		if s := line[v.start:v.end]; s != Marker && !n.keeps(s, f) {
+			out = append(out, Finding{Start: v.start, End: v.end})
+		}
+		next = after
+		if i = skipHSpace(line, after); i == len(line) || line[i] != ',' {
+			break
+		}
+		i++
+	}
+	return out, next
+}
+
+// isURLUser reports whether the name at start is in the user part of a URL.
+func isURLUser(line string, start int) bool {
+	i := start
+	for i > 0 && start-i < maxPrefix && !isSpace(line[i-1]) && line[i-1] != '"' && line[i-1] != '/' {
+		i--
+	}
+	return i >= 3 && strings.HasSuffix(line[:i], "//")
+}
+
+// name is a name found in a line, at line[start:end].
+type name struct {
+	start, end int
+	class      class
+	plural     bool
+	quote      byte // the quote around it, or 0
+	escape     int  // number of backslashes before that quote
+	// unsure asks for a value that looks like a credential, weak for one that
+	// cannot be much else.
+	unsure, weak bool
+	// env says that the name is that of an environment variable: HEROKU_KEY.
+	env bool
+}
+
+// inPair sets what value to ask for when the name is in a pair like
+// {"name": "KEY", "value": "us-east-1"}.
+func (n *name) inPair(line string) {
+	n.weak = n.class < classSecret
+	n.env = isAllUpperName(line[n.start:n.end])
+}
+
+func isNameByte(c byte) bool { return isAlnum(c) || c == '_' || c == '.' || c == '-' }
+
+// readQuote finds the quotes around the name.
+func (n *name) readQuote(line string) {
+	k := countBackslashesForward(line, n.end)
+	if i := n.end + k; i < len(line) && n.start > 0 && (line[i] == '"' || line[i] == '\'') &&
+		line[n.start-1] == line[i] && backslashes(line, n.start-1)%(2*(k+1)) == k {
+		n.quote, n.escape = line[i], k
+	}
+}
+
+// readPhrase reads a name of several words in quotes, "API key", of which the
+// last one was found.
+func (n *name) readPhrase(line string, from int) bool {
+	k := countBackslashesForward(line, n.end)
+	i := n.end + k
+	if n.start == 0 || line[n.start-1] != ' ' || i+1 >= len(line) || line[i] != '"' || line[i+1] != ':' {
+		return false
+	}
+	start := n.start - 1
+	for start > from && n.start-start < maxPrefix && (isAlnum(line[start-1]) || line[start-1] == ' ' || line[start-1] == '_') {
+		start--
+	}
+	if start == 0 || line[start-1] != '"' || backslashes(line, start-1) != k {
+		return false
+	}
+	n.start, n.quote, n.escape = start, '"', k
+	n.class, n.plural = classify(line[n.start:n.end])
+	return true
+}
+
+// outer returns the name's bounds with its quotes.
+func (n *name) outer() (start, end int) {
+	if n.quote == 0 {
+		return n.start, n.end
+	}
+	return n.start - 1 - n.escape, n.end + n.escape + 1
+}
+
+// separator returns how the value is written and where it starts.
+func (n *name) separator(line string) (form, int) {
+	start, end := n.outer()
+	i := skipHSpace(line, end)
+	if i >= len(line) {
+		return formNone, 0
+	}
+	if line[i] == '[' && i > end && n.quote == 0 {
+		// aws configure asks: AWS Secret Access Key [None]: …
+		if j := strings.Index(line[i:min(len(line), i+64)], "]:"); j >= 0 {
+			return formColon, skipHSpace(line, i+j+2)
+		}
+	}
+	flag := isLongFlag(line[n.start:n.end])
+	if n.quote != 0 {
+		switch {
+		case line[i] == ':' && !isDoubleColonOrAssign(line, i):
+			val := skipHSpace(line, i+1)
+			// Kubernetes writes: volume "db-password" : secret "db-password" not found
+			if i > end && val < len(line) && isAlpha(line[val]) {
+				return formNone, 0
+			}
+			return formField, val
+		case assignOpLen(line, i) > 0:
+			return formAssign, skipHSpace(line, i+assignOpLen(line, i))
+		case line[i] == ']' && start > 0 && line[start-1] == '[':
+			// os.environ["DB_PASSWORD"] = "…"
+			if i = skipHSpace(line, i+1); assignOpLen(line, i) > 0 {
+				return formAssign, skipHSpace(line, i+assignOpLen(line, i))
+			}
+		case flag && line[i] == ',' && isListElemBefore(line, start):
+			return formFlag, skipHSpace(line, i+1)
+		}
+		return formNone, 0
+	}
+	switch op := assignOpLen(line, i); {
+	case op == 1 && i == end:
+		// name= value has no value, name= "value" has.
+		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'') {
+			return formAssign, val
+		}
+		return formAssign, i + 1
+	case op > 0:
+		return formAssign, skipHSpace(line, i+op)
+	case strings.HasPrefix(line[i:], "?="), strings.HasPrefix(line[i:], "::="), strings.HasPrefix(line[i:], ":::="): // make
+		return formAssign, skipHSpace(line, strings.IndexByte(line[i:], '=')+i+1)
+	case line[i] == ':' && !isColonExcluded(line, i):
+		return formColon, skipHSpace(line, i+1)
+	case line[i] == '>' && i == end && start > 0 && line[start-1] == '<':
+		return formElement, i + 1
+	case i > end && flag:
+		return formFlag, i
+	case i > end:
+		return formSpace, i
+	}
+	return formNone, 0
+}
+
+// holdsSecret is the policy for text: whether the value beside the name is a
+// secret unless it plainly is not.
+func (n *name) holdsSecret(line string, f form) bool {
+	switch {
+	case f == formSpace:
+		n.unsure = true
+		return n.class == classStrong
+	case n.class == classStrong:
+		return true
+	case f == formFlag || f == formElement:
+		return n.class.likely()
+	case isAllUpperName(line[n.start:n.end]):
+		return n.class >= classSecret
+	default:
+		return n.class.likely() && f != formColon
+	}
+}
+
+// joined reports whether the name is the end of one written as separate words,
+// such as Client Secret or API key.
+func (n *name) joined(line string, from int) bool {
+	i := n.start - 1
+	if i <= from || line[i] != ' ' {
+		return false
+	}
+	for i > from && isAlnum(line[i-1]) {
+		i--
+	}
+	c, _ := classify(line[i:n.end])
+	return c == classStrong
+}
+
+// pairValue reports whether the name is itself the value of a field called
+// name or key, as in {"name": "DB_PASSWORD", "value": "…"}, and returns where
+// the value field's value starts: len(line) if it is on the next line.
+func (n *name) pairValue(line string) (int, bool) {
+	start, end := n.outer()
+	i := start
+	for i > 0 && (line[i-1] == ' ' || line[i-1] == '\t') {
+		i--
+	}
+	if i == 0 || line[i-1] != ':' && line[i-1] != '=' {
+		return 0, false
+	}
+	i--
+	for i > 0 && (line[i-1] == '"' || line[i-1] == '\'' || line[i-1] == '\\' || line[i-1] == ' ') {
+		i--
+	}
+	field := i
+	for field > 0 && isNameByte(line[field-1]) {
+		field--
+	}
+	field = skipEscape(line, field, i)
+	if f := line[field:i]; !eqFold(f, "name") && !eqFold(f, "key") {
+		return 0, false
+	}
+	i = skipHSpace(line, end)
+	if i < len(line) && line[i] == ',' {
+		i = skipHSpace(line, i+1)
+	}
+	if strings.Trim(line[i:], "\r") == "" || i > end && line[i] == '#' {
+		return len(line), true
+	}
+	return valueField(line, i)
+}
+
+// valueField returns where the value starts if line[i:] is value: … or
+// "value": … or value=….
+func valueField(line string, i int) (int, bool) {
+	i += countBackslashesForward(line, i)
+	if i < len(line) && (line[i] == '"' || line[i] == '\'') {
+		i++
+	}
+	const field = "value"
+	if len(line)-i < len(field) || !eqFold(line[i:i+len(field)], field) {
+		return 0, false
+	}
+	i += len(field)
+	i += countBackslashesForward(line, i)
+	if i < len(line) && (line[i] == '"' || line[i] == '\'') {
+		i++
+	}
+	i = skipHSpace(line, i)
+	if i == len(line) || line[i] != ':' && line[i] != '=' {
+		return 0, false
+	}
+	i = skipHSpace(line, i+1)
+	return i, i < len(line)
+}
+
+// hideValue appends the value at line[at:], if it is one to hide, and returns
+// the first position after it, or next if nothing was hidden.
+func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]Finding, int) {
+	if limit := at + maxHarmlessLen/2; n.unsure && limit < len(line) {
+		// Decide on the start of a long value. Reading to its end for each of
+		// the names in it would take forever.
+		if fs, _ := hideValue(line[:limit], at, f, n, out, next); len(fs) == len(out) {
+			return out, next
+		}
+	}
+	if f == formColon || f == formPair {
+		at = skipYAMLProperty(line, at)
+	}
+	if f == formAssign { // Terraform, for a value that is new
+		for _, old := range []string{`null -> "`, `"" -> "`} {
+			if strings.HasPrefix(line[at:], old) {
+				at += len(old) - 1
+			}
+		}
+	}
+	k := countBackslashesForward(line, at)
+	if q := at + k; q < len(line) && (line[q] == '"' || line[q] == '\'') {
+		start := q + 1
+		end, after := scanQuoted(line, start, line[q], k)
+		if n.quote != 0 && f == formFlag {
+			if i := skipHSpace(line, after); i < len(line) && line[i] == ':' {
+				return out, next // {"flag": "--password", "user": …}
+			}
+		}
+		v := line[start:end]
+		if v == "" || v == Marker {
+			return out, after
+		}
+		if i := shellDefault(v); i > 0 {
+			start, end = start+i, end-1
+			v = line[start:end]
+		}
+		if f == formFlag && v[0] == '-' || n.keeps(v, f) {
+			return out, next
+		}
+		if after == len(line) && end == after && k == 0 && (f == formColon || f == formField) && n.class == classStrong && !n.unsure {
+			if outer, _ := n.outer(); startsLine(line, outer) {
+				return append(out, Finding{Start: start, End: end, opens: opensQuoted}), after
+			}
+		}
+		out = append(out, Finding{Start: start, End: end})
+		if k == 0 && (f == formAssign || f == formFlag) {
+			out, after = hideTail(line, after, out)
+		}
+		// Terraform shows a change as "old" -> "new".
+		if i := skipHSpace(line, after); f == formAssign && strings.HasPrefix(line[i:], `-> "`) {
+			return hideValue(line, i+3, f, n, out, after)
+		}
+		return out, after
+	}
+
+	if n.quote != 0 && f == formFlag || f == formFlag && line[at] == '-' || isNonScalarStart(line, at, f) || isPlaceholder(line, at) {
+		return out, next
+	}
+	if isCall(line, at) {
+		return out, next
+	}
+	var end int
+	switch {
+	case f == formElement:
+		end = strings.IndexByte(line[at:], '<')
+		if end <= 0 || !strings.HasPrefix(line[at+end:], "</") {
+			return out, next
+		}
+		end += at
+	default:
+		end = scanUnquoted(line, at)
+		if end > at+1 && line[end-1] == '.' && line[end-2] != '.' && (end == len(line) || isSpace(line[end])) {
+			end-- // the end of a sentence
+		}
+	}
+	if end <= at {
+		return out, next
+	}
+	if f == formPair && startsLine(line, n.start) {
+		end = restOfValue(line, end)
+	}
+	v := line[at:end]
+	if v == Marker {
+		return out, end
+	}
+	if i := shellDefault(v); i > 0 {
+		at, end = at+i, end-1
+		v = line[at:end]
+	}
+	if n.keeps(v, f) || isExpression(line, at, end) {
+		return out, next
+	}
+	if f == formColon && !n.unsure && startsLine(line, n.start) {
+		rest := restOfValue(line, end)
+		if rest > end && messageWords.has(v) {
+			return out, next
+		}
+		end = rest
+	}
+	if f == formField && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
+		return append(out, Finding{Start: at, End: end, with: quotedMarker(n.quote, n.escape), hasWith: true}), end
+	}
+	return append(out, Finding{Start: at, End: end}), end
+}
+
+// hideTail removes what wordTail finds at i: "pass"word is one secret.
+func hideTail(line string, i int, out []Finding) ([]Finding, int) {
+	end := wordTail(line, i)
+	if end > i {
+		out = append(out, Finding{Start: i, End: end, hasWith: true})
+	}
+	return out, end
+}
+
+// wordTail returns the end of what follows the closing quote before i without a
+// space, which to a shell is the same word, or i if that is something else.
+func wordTail(line string, i int) int {
+	if i == len(line) || !isWord(line[i]) {
+		v, after, ok := quoted(line, i)
+		if !ok || v.end == after || v.start == v.end || isSpace(line[v.start]) || strings.IndexByte(",;:)}]>/", line[v.start]) >= 0 {
+			return i
+		}
+		i = after
+	}
+	for i < len(line) && isWord(line[i]) {
+		i++
+	}
+	return i
+}
+
+// keeps reports whether v, beside the name, is plainly not a secret.
+func (n *name) keeps(v string, f form) bool {
+	if n.weak && !n.class.fits(v) && !(n.env && isRandom(v, false)) || n.unsure && !n.weak && !isCredential(v) && !n.class.fits(v) {
+		return true
+	}
+	if len(v) > maxHarmlessLen {
+		return false
+	}
+	return n.plural && isPlainNumber(v) || f == formFlag && flagProseWords.has(v) || harmless(v)
+}
+
+// fits reports whether v, beside a name that only may hold a secret, can hardly
+// be anything else.
+func (c class) fits(v string) bool {
+	if c == classPass {
+		return isPassword(v)
+	}
+	return isRandom(v, c < classSecret) || isBasicAuth(v)
+}
+
+// isPassword reports whether v, the value of pass or pwd, can be a password: it
+// is not a count, a directory or a word that says how a test went.
+func isPassword(v string) bool {
+	v = v[:min(len(v), maxHarmlessLen/2)]
+	return len(v) >= 6 && !isLowerWords(v) && !isNumeric(v) &&
+		strings.IndexByte("/~.$%", v[0]) < 0 && !strings.Contains(v, ":\\") && !harmless(v)
+}
+
+// isNumeric reports whether v is made of digits and what is written between
+// them in numbers, ratios and times.
+func isNumeric(v string) bool { return strings.Trim(v, "0123456789.,:/%+-") == "" }
+
+// isBasicAuth reports whether v is user:password in base64, which is what auth
+// holds in a Docker configuration.
+func isBasicAuth(v string) bool {
+	v = v[:min(len(v), maxHarmlessLen/2)]
+	if len(v) < 8 || len(v)%4 != 0 {
+		return false
+	}
+	var buf [maxHarmlessLen / 2]byte
+	n, err := base64.StdEncoding.Decode(buf[:], []byte(v))
+	if err != nil {
+		return false
+	}
+	colon := false
+	for _, b := range buf[:n] {
+		if b < ' ' || b > '~' {
+			return false
+		}
+		colon = colon || b == ':'
+	}
+	return colon
+}
+
+// isCredential reports whether v looks made up for a machine or a careful
+// person: eight characters or more, with letters and digits.
+func isCredential(v string) bool {
+	if isRandom(v, false) {
+		return true
+	}
+	letter, digit := false, false
+	for i := 0; i < min(len(v), maxHarmlessLen/2); i++ {
+		switch c := v[i]; {
+		case isDigit(c):
+			digit = true
+		case isAlpha(c):
+			letter = true
+		case c == '-' || c == '.' || c == ':' || c == '/' || isSpace(c):
+			return false // a version, an object name, a path
+		}
+	}
+	return len(v) >= 8 && letter && digit
+}
+
+// isRandom reports whether v looks generated: 12 characters or more, with
+// letters and digits well mixed. Names of Kubernetes objects do not, though
+// they can end in a few random characters. With strict it takes both cases
+// and 20 characters.
+func isRandom(v string, strict bool) bool {
+	if len(v) < 12 || strict && len(v) < 20 {
+		return false
+	}
+	var upper, lower, digit, sep bool
+	turns, last := 0, byte(0)
+	run := 0 // letters and digits since the last separator
+	for i := 0; i < min(len(v), maxHarmlessLen/2); i++ {
+		var kind byte
+		switch c := v[i]; {
+		case isUpper(c):
+			upper, kind = true, 'a'
+		case isLower(c):
+			lower, kind = true, 'a'
+		case isDigit(c):
+			digit, kind = true, '1'
+		case c == '=' && i+1 < len(v) && v[i+1] != '=':
+			return false // another name and value
+		case c == '+' || c == '=' || c == '_' || c == '~':
+			continue
+		case c == '-' || c == '.' || c == '/':
+			sep, run = true, 0
+			continue
+		default:
+			return false
+		}
+		run++
+		if last != 0 && kind != last {
+			turns++
+		}
+		last = kind
+	}
+	if !digit || !upper && !lower || turns < 3 && (len(v) < 20 || !isMixedCase(v)) {
+		return false
+	}
+	return upper && lower || !strict && (!sep || run >= 32 || isUUID(v[max(0, len(v)-36):]))
+}
+
+func isUUID(v string) bool {
+	if len(v) != 36 {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if v[i] != '-' {
+				return false
+			}
+		} else if !isHex(v[i : i+1]) {
+			return false
+		}
+	}
+	return true
+}
+
+var sqlTypes = wordSet{"char", "varchar", "nvarchar", "varchar2", "binary", "varbinary", "text"}
+
+// isCall reports whether the unquoted value is source code that gets the secret
+// from elsewhere, such as os.Getenv("…"), or the type of a column.
+func isCall(line string, at int) bool {
+	i := at
+	for i < len(line) && (isWord(line[i]) || line[i] == '.') {
+		i++
+	}
+	if i+1 >= len(line) || i == at || isDigit(line[at]) || line[i] != '(' {
+		return false
+	}
+	return strings.IndexByte(`"')&`, line[i+1]) >= 0 || strings.IndexByte(line[at:i], '.') > 0 || sqlTypes.has(line[at:i])
+}
+
+// isExpression reports whether the unquoted value is a field or a variable in
+// source code, such as cfg.Password.
+func isExpression(line string, at, end int) bool {
+	i := at
+	for i < end && (isWord(line[i]) || line[i] == '.') {
+		i++
+	}
+	if i != end || isDigit(line[at]) || strings.IndexByte(line[at:end], '.') <= 0 {
+		return false
+	}
+	if line[at-1] == ' ' && strings.Count(line[at:end], ".") > 1 && strings.Trim(line[at:end], "._abcdefghijklmnopqrstuvwxyz") == "" {
+		return true // password = random_password.db.result
+	}
+	c, _ := classify(line[at:end])
+	return c == classStrong
+}
+
+// skipYAMLProperty skips the &anchor or !!type that can be before a value.
+func skipYAMLProperty(line string, at int) int {
+	if line[at] == '&' || strings.HasPrefix(line[at:], "!!") {
+		if i := strings.IndexByte(line[at:min(len(line), at+64)], ' '); i > 1 {
+			if i = skipHSpace(line, at+i); i < len(line) {
+				return i
+			}
+		}
+	}
+	return at
+}
+
+// startsLine reports whether only indentation and list dashes are before i, as
+// for a field in YAML.
+func startsLine(line string, i int) bool {
+	for i > 0 && (line[i-1] == ' ' || line[i-1] == '\t' || line[i-1] == '-') {
+		i--
+	}
+	return i == 0
+}
+
+// restOfValue extends an unquoted YAML value that ends at end to the rest of
+// the line, unless that looks like something else.
+func restOfValue(line string, end int) int {
+	rest := line[end:]
+	if i := strings.Index(rest, " #"); i >= 0 {
+		rest = rest[:i]
+	}
+	rest = strings.TrimRight(rest, " \t\r")
+	if strings.ContainsAny(rest, "=:{}[]\"'") {
+		return end
+	}
+	return end + len(rest)
+}
+
+func isLongFlag(name string) bool {
+	return len(name) > 2 && name[0] == '-' && name[1] == '-' && name[2] != '-'
+}
