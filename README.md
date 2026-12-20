@@ -19,14 +19,37 @@ It replaces each secret with `[REDACTED]` and keeps what you need to debug: name
 
 [The numbers](#how-it-compares-with-other-redaction-tools) are below, with their fine print. See also the [charts](docs/comparison.md#at-a-glance) and [where other tools win](docs/comparison.md#when-to-use-another-tool).
 
-> **Status:** new. v0.1.0 is the first release, and the API may still change.
+> **Status:** new. Until v1.0, the API may still change.
 
-## Install and use
+## Install
 
 ```sh
+brew install skyhook-io/tap/redact                           # command, on macOS and Linux
+go install github.com/skyhook-io/redact/cmd/redact@latest    # command, with Go
 go get github.com/skyhook-io/redact                          # library
-go install github.com/skyhook-io/redact/cmd/redact@latest    # command
 ```
+
+Or take a file for Linux, macOS or Windows from the [latest release](https://github.com/skyhook-io/redact/releases/latest).
+
+**Try it on a log of your own.** This prints where the secrets are and which rule found them, never the secrets:
+
+```console
+$ redact --explain < app.log
+1:41 url-password
+2:13 named-value
+```
+
+## Hide secrets from Claude Code
+
+```sh
+redact install claude-code
+```
+
+From then on, Claude Code gets the output of shell commands and the results of MCP tools without the secrets in them. That includes commands that fail or run in the background, which a Claude Code hook alone can't change. Your permission rules go on working, as they see the original command. `redact uninstall claude-code` undoes it.
+
+It does not cover files that Claude opens with its Read tool, or MCP calls that fail. **[How it works, and what it doesn't cover](docs/claude-code.md)**
+
+## Use
 
 **Text**, such as logs, command output and error messages:
 
@@ -44,17 +67,28 @@ safe, err := redact.Object(map[string]any{"user": "app", "password": "hunter2"})
 
 Use `Object` when you have the structure, as it sees which value belongs to which field. It takes what `encoding/json` and YAML decoders return, such as `map[string]any` or the content of an `unstructured.Unstructured`; convert typed structs first. It returns a copy. On a type it doesn't know you get an error and no data.
 
-Pass `Text` the whole text when you can. Given one line at a time, it can't tell that a private key or a Kubernetes Secret spans several lines. The command can: it reads a stream line by line and remembers what it is in.
+**Lines** that arrive one by one, such as a log you follow:
+
+```go
+var lines redact.Lines // one for each log
+for scanner.Scan() {
+	fmt.Println(lines.Next(scanner.Text()))
+}
+```
+
+It remembers the lines before, so it also finds a private key that spans several. `Text` sees only what you pass in one call.
+
+Running it twice is safe: what is hidden already stays as it is.
 
 **On the command line:**
 
 ```sh
 kubectl logs -f my-pod | redact                          # line by line, as they come
 kubectl get deploy my-app -o json | redact --json        # valid JSON in, valid JSON out
-redact --explain < app.log                               # where each secret is, and which rule
+redact -c 'terraform apply'                              # runs a command, and keeps its exit code
 ```
 
-**In front of an AI agent or in an MCP server**, at the one place all tool results pass through:
+**In your own AI agent or MCP server**, at the one place all tool results pass through:
 
 ```go
 out, err := runTool(ctx, call)
@@ -133,6 +167,8 @@ No redactor catches everything. **Limit what an agent can read as well.**
 ## Questions
 
 **Is it a secret scanner?** No. Scanners such as betterleaks search code and git history, so that you can revoke what leaked. `redact` cleans text on its way out, and also hides ordinary passwords, which have no known format.
+
+**How do I stop Claude Code from reading my secrets?** `redact install claude-code` hides them in shell output and MCP results. For files such as `.env`, add a rule to Claude Code's settings that denies reading them. [Both, step by step](docs/claude-code.md)
 
 **Does it send anything anywhere?** No. It makes no network calls, and it doesn't check whether a key works.
 

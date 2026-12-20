@@ -1,0 +1,182 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// The test program is also the command, for tests that need a real process.
+func TestMain(m *testing.M) {
+	if os.Getenv("REDACT_TEST_AS_COMMAND") != "" {
+		main()
+	}
+	os.Exit(m.Run())
+}
+
+func program(t *testing.T, args ...string) *exec.Cmd {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a Unix shell")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(self, args...)
+	cmd.Env = append(os.Environ(), "REDACT_TEST_AS_COMMAND=1")
+	return cmd
+}
+
+// shellRun runs redact -c with files as its output, as Claude Code does.
+func shellRun(t *testing.T, command string) (stdout, stderr string, code int) {
+	t.Helper()
+	dir := t.TempDir()
+	o, err := os.Create(filepath.Join(dir, "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer o.Close()
+	e, err := os.Create(filepath.Join(dir, "err"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	cmd := program(t, "-c", command)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader("from stdin\n"), o, e
+	_ = cmd.Run()
+	return read(t, o.Name()), read(t, e.Name()), cmd.ProcessState.ExitCode()
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name, command, out, err string
+		code                    int
+	}{
+		{"succeeds", "echo DB_PASSWORD=hunter2", "DB_PASSWORD=[REDACTED]\n", "", 0},
+		{"fails", "echo DB_PASSWORD=hunter2; exit 3", "DB_PASSWORD=[REDACTED]\n", "", 3},
+		{"standard error", "echo fine; echo DB_PASSWORD=hunter2 >&2", "fine\n", "DB_PASSWORD=[REDACTED]\n", 0},
+		{"no final newline", "printf DB_PASSWORD=hunter2", "DB_PASSWORD=[REDACTED]", "", 0},
+		{"reads standard input", "cat", "from stdin\n", "", 0},
+		{"is killed", "echo so far; kill -9 $$", "so far\n", "", 137},
+		{"is empty", "", "", "", 0},
+		{"keeps files as they are", `f=$(mktemp); echo DB_PASSWORD=hunter2 > "$f"; wc -c < "$f" | tr -d " "; rm "$f"`, "20\n", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			out, errOut, code := shellRun(t, tc.command)
+			if out != tc.out || errOut != tc.err || code != tc.code {
+				t.Errorf("got %q, %q, exit %d; want %q, %q, exit %d", out, errOut, code, tc.out, tc.err, tc.code)
+			}
+		})
+	}
+}
+
+func TestCommandWritesAllOfALongOutput(t *testing.T) {
+	out, _, code := shellRun(t, "i=0; while [ $i -lt 20000 ]; do echo line $i; i=$((i+1)); done")
+	if n := strings.Count(out, "\n"); n != 20000 || code != 0 || !strings.HasSuffix(out, "line 19999\n") {
+		t.Errorf("got %d lines, exit %d", n, code)
+	}
+}
+
+// Standard output and standard error in one file keep their order.
+func TestCommandKeepsTheOrder(t *testing.T) {
+	f, err := os.Create(filepath.Join(t.TempDir(), "both"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cmd := program(t, "-c", "for i in 1 2 3 4 5; do echo out $i; echo err $i >&2; done")
+	cmd.Stdout, cmd.Stderr = f, f
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	want := "out 1\nerr 1\nout 2\nerr 2\nout 3\nerr 3\nout 4\nerr 4\nout 5\nerr 5\n"
+	if got := read(t, f.Name()); got != want {
+		t.Errorf("got %q", got)
+	}
+}
+
+// What a command leaves in the background goes on, redacted, and isn't waited for.
+func TestCommandWithSomethingInTheBackground(t *testing.T) {
+	f, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cmd := program(t, "-c", "(sleep 4; echo DB_PASSWORD=hunter2; echo end) & echo started")
+	cmd.Stdout, cmd.Stderr = f, f
+	start := time.Now()
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 3500*time.Millisecond {
+		t.Errorf("it waited %v", took)
+	}
+	if got := read(t, f.Name()); got != "started\n" {
+		t.Errorf("got %q at first", got)
+	}
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if strings.HasSuffix(read(t, f.Name()), "end\n") {
+			break
+		}
+	}
+	if got, want := read(t, f.Name()), "started\nDB_PASSWORD=[REDACTED]\nend\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// Stopping it stops the command, and what was printed until then is kept.
+func TestCommandIsStopped(t *testing.T) {
+	f, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cmd := program(t, "-c", "echo DB_PASSWORD=hunter2; exec sleep 60")
+	cmd.Stdout, cmd.Stderr = f, f
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && read(t, f.Name()) == ""; {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	_ = cmd.Wait()
+	if code := cmd.ProcessState.ExitCode(); code != 128+15 {
+		t.Errorf("exit %d", code)
+	}
+	if got := read(t, f.Name()); got != "DB_PASSWORD=[REDACTED]\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestCommandArguments(t *testing.T) {
+	for _, args := range [][]string{{"-c"}, {"-c", "echo", "more"}, {"-c", "echo", "--json"}, {"--explain", "-c", "echo"}, {"install"}, {"install", "cursor"}, {"hook", "x"}} {
+		var out, errOut bytes.Buffer
+		if code := run(args, strings.NewReader(""), &out, &errOut); code != 2 || out.Len() > 0 || errOut.Len() == 0 {
+			t.Errorf("%q: exit %d, %q, %q", args, code, out.String(), errOut.String())
+		}
+	}
+	var out, errOut bytes.Buffer
+	if code := run([]string{"--version"}, nil, &out, &errOut); code != 0 || !strings.HasPrefix(out.String(), "redact ") || len(out.String()) < len("redact x\n") {
+		t.Errorf("--version: exit %d, %q", code, out.String())
+	}
+}
