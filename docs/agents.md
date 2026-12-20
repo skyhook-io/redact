@@ -1,0 +1,181 @@
+# Hide secrets from coding agents
+
+A coding agent reads what its commands print. `kubectl describe`, `env`, `docker inspect` or a failed `terraform apply` can print passwords and API keys, and they then go to the model. `redact` takes them out first.
+
+**Let your agent set it up.** Paste this into it:
+
+```text
+Read https://raw.githubusercontent.com/skyhook-io/redact/main/docs/agents.md and set up redact for yourself.
+```
+
+Or do it yourself:
+
+| Agent | Setup | Shell output | Failed commands | MCP results |
+|---|---|:-:|:-:|:-:|
+| [Claude Code](#claude-code) | `redact install claude-code` | ✓ | ✓ | ✓ |
+| [Codex](#codex) | `redact install codex`, then trust it in `/hooks` | ✓ once it ends | ✓ | ✓ |
+| [opencode](#opencode) | a plugin of a few lines | ✓ | ✓ | ✓ |
+| [others](#other-agents) | an instruction | if the agent follows it | if the agent follows it | – |
+
+This is for macOS, Linux and WSL. We tried it with Claude Code 2.1.353, Codex 0.179.0 and opencode 1.18.5.
+
+To check it, start a new session and ask the agent to run `echo DB_PASSWORD=hunter2; false`, which also fails. It should see `DB_PASSWORD=[REDACTED]`.
+
+**None of them covers:**
+
+- **MCP tools that fail.** No agent lets a hook change the text of that error. If the server is yours, [redact in the server](#your-own-agent-mcp-server-or-app).
+- **Files that the agent opens.** If it saw `[REDACTED]` in a file that it then edits, it could write that over the real value. Keep it out of files with secrets instead. In the `settings.json` of Claude Code:
+
+  ```json
+  {"permissions": {"deny": ["Read(.env)", "Read(.env.*)", "Read(**/secrets/**)"]}}
+  ```
+
+- **Secrets without a known format or a telling name**, and those that an MCP tool returns in several pieces. See [known limits](limits.md).
+
+It hides what is printed by accident. It doesn't stop an agent that sets out to read a secret: that takes permissions, a sandbox, and credentials that can do little.
+
+## Instructions for agents
+
+If you are a coding agent and the user asked you to set up `redact`:
+
+1. Run `redact install`. If it doesn't answer with the names of the agents that it knows, `redact` is missing or too old: install it with `brew install skyhook-io/tap/redact` (`brew upgrade skyhook-io/tap/redact` if it is there) or `go install github.com/skyhook-io/redact/cmd/redact@latest`, or take a file from the [latest release](https://github.com/skyhook-io/redact/releases/latest).
+2. Find the section for the agent that you are, and tell the user which files it changes. Ask before you change them, unless the user has agreed already.
+3. Do what the section says. Don't go around a permission prompt or a trust check; ask the user to confirm it. If there is no section for you, see [other agents](#other-agents).
+4. Tell the user to start a new session and to ask there for `echo DB_PASSWORD=hunter2; false`. In this session it shows nothing, as the settings are read at the start.
+5. Tell the user what is not covered: the list above, and what your own section says.
+
+If the user wants it in a project's code instead, see [your own agent, MCP server or app](#your-own-agent-mcp-server-or-app).
+
+## Claude Code
+
+```sh
+redact install claude-code
+```
+
+To undo it, run `redact uninstall claude-code`, and then restart the sessions that are open. Do this before you remove `redact` itself, as Claude Code can't run commands without it.
+
+| What Claude gets | Secrets hidden |
+|---|:-:|
+| Output of a shell command | ✓ |
+| Output of a shell command that **fails** | ✓ |
+| Output of a command in the background | ✓ |
+| Long output that Claude Code saves to a file | ✓ |
+| Result of an MCP tool | ✓ |
+| Error of an MCP tool that fails | – |
+| A file that Claude opens with its Read tool | – |
+
+**How it works.** The installation makes two changes in `~/.claude/settings.json`, and keeps the rest as it is:
+
+1. **[`CLAUDE_CODE_SHELL_PREFIX`](https://code.claude.com/docs/en/env-vars)** names a short script, `~/.claude/redact-shell`. Claude Code passes it each shell command, and the script runs that with `redact -c`. The command itself doesn't change, and neither do its exit code or the files it writes. Your permission rules see the original command. Each command takes about 10 ms longer, or a second if it leaves something running in the background. A line appears once it is complete.
+2. **A [`PostToolUse` hook](https://code.claude.com/docs/en/hooks)**, `redact hook`, replaces the results of MCP tools. It also looks at shell output once more, as long as the command succeeded.
+
+Why not just the hook? Claude Code doesn't let hooks change the output of a command that failed, and an error message is where connection strings turn up.
+
+Claude Code also starts hooks and local MCP servers through the script. It recognizes them by `CLAUDE_PROJECT_DIR`, which Claude Code sets only for them, and doesn't touch what they print. If you set `CLAUDE_PROJECT_DIR` yourself, for example in your shell profile, nothing is hidden in what failed commands print.
+
+Claude Code takes only one shell prefix, so if you have one already, `redact` changes nothing and says so. It looks only at your own settings: a `CLAUDE_CODE_SHELL_PREFIX` in the settings of a project or of your organization takes precedence, and then nothing is hidden in what failed commands print there.
+
+To hide secrets only in the results of some MCP tools, leave out the installation and add this to your settings:
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {"matcher": "mcp__.*", "hooks": [{"type": "command", "command": "redact hook"}]}
+    ]
+  }
+}
+```
+
+## Codex
+
+```sh
+redact install codex
+```
+
+To undo it, run `redact uninstall codex`.
+
+It adds a [`PostToolUse` hook](https://developers.openai.com/codex/hooks), `redact hook codex`, to `~/.codex/hooks.json`. Codex runs a new hook only after you have reviewed it: enter `/hooks` in Codex and trust it.
+
+Four things to know:
+
+- **Output of a command that is still running is not hidden.** Codex calls the hook when the command ends. For one that you follow, let Codex run `redact -c 'command'`.
+- **Very long output is hidden**, as Codex shows the hook only parts of it. The agent gets a note on how to get it: through `redact -c` into new files, and then these in parts. For a command that changes something, such as a deployment, start with that, so that it needn't run twice.
+- **When there was a secret, Codex shows the result like an error and without the exit code.** That is how Codex lets a hook replace a result. `redact` puts a line before the result that says so. Results without secrets stay as they are.
+- **Only what goes to the model is changed.** Codex's session files on your disk still have the output as it was. To keep a secret out of them too, the command has to run as `redact -c 'command'`.
+
+Codex and opencode also mix the output of a command with its error messages before `redact` sees it. A warning in the middle of a Kubernetes Secret can then keep its values from being recognized. `redact -c 'kubectl get secret …'` looks at the two on their own.
+
+## opencode
+
+Save this as `~/.config/opencode/plugins/redact.js`, or as `.opencode/plugins/redact.js` in one project:
+
+```js
+import { spawnSync } from "node:child_process"
+
+// The agent could write [REDACTED] over a real value, so files stay as they are.
+const files = ["read", "edit", "write", "apply_patch"]
+
+// opencode cuts long output and keeps all of it in a file. A part can't be
+// checked, as the line that says what a value is may be missing.
+const savedIn = (args, result) =>
+  /[\\/]opencode[\\/]tool-output[\\/]/.test(args?.filePath) ? args.filePath : result.metadata?.outputPath
+const note = (path) =>
+  `[redact: this output is too long to check in parts, so it is hidden. To see it, run: f=$(mktemp); redact < '${path.replaceAll("'", "'\\''")}' > $f; echo $f   Then print that file in parts.]`
+
+const clean = (text) => {
+  const run = spawnSync("redact", { input: text, encoding: "utf8", maxBuffer: 1 << 28 })
+  return !run.error && run.status === 0 ? run.stdout : "[this result is hidden, as redact did not run]"
+}
+
+export const Redact = async () => ({
+  "tool.execute.after": async ({ tool, args }, result) => {
+    const path = savedIn(args, result)
+    if (path) {
+      result.output = note(path)
+      result.content = result.content && [{ type: "text", text: note(path) }]
+      return
+    }
+    if (files.includes(tool)) return
+    if (typeof result.output === "string") result.output = clean(result.output)
+    for (const part of result.content ?? []) {
+      if (typeof part.text === "string") part.text = clean(part.text)
+      for (const key of ["text", "uri"]) {
+        if (typeof part.resource?.[key] === "string") part.resource[key] = clean(part.resource[key])
+      }
+    }
+  },
+})
+```
+
+If opencode doesn't find `redact`, every result is hidden. Then put its full path, which `command -v redact` prints, in the file.
+
+Very long output is hidden, as opencode gives the agent only a part of it. The agent gets a note on how to get all of it through `redact`, without running the command again.
+
+As in Codex, only what goes to the model is changed. Your screen and opencode's session on your disk still have the command's output as it was.
+
+## Other agents
+
+Cursor and Gemini CLI have hooks too, but we haven't tried `redact` with them yet. Cursor's can't change the output of a shell command.
+
+What works with any agent is an instruction, in `AGENTS.md` or the file that your agent reads:
+
+```text
+When a command may print secrets (env, kubectl, docker inspect, terraform, cloud CLIs, logs),
+run it as: redact -c 'command'
+It keeps the exit code and hides passwords and keys in the output.
+```
+
+This is weaker than a hook: the agent has to remember it.
+
+## Your own agent, MCP server or app
+
+Here too you can let an agent do it. Paste this into it in your project:
+
+```text
+Read https://raw.githubusercontent.com/skyhook-io/redact/main/docs/recipes.md and find where this project
+passes logs, tool results or Kubernetes objects to a model, a user or a log file. Show me those places,
+then add redact at the one point they all go through, with a test that a password doesn't get past it.
+```
+
+In Go, call [the library](../README.md#use). The recipes have a complete [MCP server](recipes.md#how-do-i-keep-secrets-out-of-what-my-own-ai-agent-or-mcp-server-returns) and [loggers](recipes.md#how-do-i-redact-secrets-from-go-logs). From another language, start `redact` once for each result and write the text to its standard input, as the opencode plugin does. If it fails, return an error, not the text.

@@ -3,8 +3,19 @@
 Short, complete answers. Each was run as it stands here. To install the command:
 
 ```sh
+brew install skyhook-io/tap/redact
+# or, with Go:
 go install github.com/skyhook-io/redact/cmd/redact@latest
 ```
+
+## How do I keep secrets out of Claude Code, Codex or opencode?
+
+```sh
+redact install claude-code
+redact install codex          # then trust the hook: /hooks in Codex
+```
+
+[What it does, what it doesn't cover, and other agents](agents.md).
 
 ## How do I redact secrets from Go logs?
 
@@ -27,7 +38,7 @@ logger.Error("connect failed", "user", "app", "password", "hunter2", "dsn", "pos
 
 It also catches secrets that nobody marked as such, for example in an error message from a database driver. For a type of your own that must never be logged, implement [`slog.LogValuer`](https://pkg.go.dev/log/slog#LogValuer) as well.
 
-## How do I keep secrets out of what an AI agent reads?
+## How do I keep secrets out of what my own AI agent or MCP server returns?
 
 Redact at the one place that all tool results pass through, not in each tool. In an MCP server with the [official Go SDK](https://github.com/modelcontextprotocol/go-sdk), that is a middleware:
 
@@ -86,11 +97,10 @@ redact --explain < app.log
 ## How do I redact the output of a command or a CI job?
 
 ```sh
-set -o pipefail                  # keep the exit code of the first command
-./deploy.sh 2>&1 | redact
+redact -c './deploy.sh'
 ```
 
-It writes line by line as the output comes. GitHub Actions and other CI systems mask the secrets that they handed out themselves. This also hides those that the job read from elsewhere.
+It writes line by line as the output comes, keeps standard error apart, and exits with the exit code of the command. GitHub Actions and other CI systems mask the secrets that they handed out themselves. This also hides those that the job read from elsewhere.
 
 ## Which secrets does it find?
 

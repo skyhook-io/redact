@@ -35,3 +35,6 @@ go.work.sum
 
 # Work files of scripts/noise.sh and make compare
 /.work/
+
+# What goreleaser builds
+/dist/
