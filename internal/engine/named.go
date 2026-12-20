@@ -410,16 +410,19 @@ func isEnvWithEquals(line string, start, end int) bool {
 	rest := line
 	if before := line[:start]; before != "" && before != "export " && !(strings.HasSuffix(before, "- ") && startsLine(line, start)) {
 		quote := before[len(before)-1]
+		if quote != '"' && quote != '\'' {
+			return false
+		}
 		i := strings.IndexByte(line[end:], quote)
-		if quote != '"' && quote != '\'' || i < 0 || end+i+1 < len(line) && strings.IndexByte(",]} \t\r", line[end+i+1]) < 0 {
+		if i < 0 || end+i+1 < len(line) && strings.IndexByte(",]} \t\r", line[end+i+1]) < 0 {
 			return false
 		}
 		rest = strings.TrimRight(line[:end+i], "\\")
 	}
 	val := end + countEquals(rest[end:])
 	after := scanUnquoted(rest, val)
-	v := strings.TrimRight(rest[val:after], "=")
-	return isCredential(v) && strings.IndexAny(v, "=:[](){}#\"',;") < 0 && skipHSpace(rest, after) == len(rest)
+	v := rest[val:after] // without = and :, so that it has no other name and value in it
+	return isCredential(v) && !isAllUpperName(v) && strings.IndexAny(v, "=:[](){}#\"',;") < 0 && skipHSpace(rest, after) == len(rest)
 }
 
 func countEquals(s string) int {

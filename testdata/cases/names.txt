@@ -203,7 +203,7 @@ password=""
 password: 
 DB_PASSWORD==«a3J8qa610x»
 DB_PASSWORD===«hunter22»
-DB_PASSWORD==«a3J8qa610x==»
+DB_PASSWORD==a3J8qa610x==
 export DB_PASSWORD==«hunter22»
 - DB_PASSWORD==«a3J8qa610x»
 HEROKU_KEY==«{{alnum 24}}»
@@ -215,6 +215,10 @@ HEROKU_KEY==«{{alnum 24}}»
 "DB_PASSWORD==DB_PASSWORD_2"
 "DB_PASSWORD==SHA256WithRSA"
 assert("DB_PASSWORD==expected1")
+when: "PASSWORD1==PASSWORD2"
+Assertion 'TOKEN==TOK_INT32' failed.
+{"msg":"DB_PASSWORD==hunter22|password=\"« Bluebird7»\""}
+'DB_PASSWORD==hunter22password='« Bluebird7»
 DB_PASSWORD==expected && enabled
 DB_PASSWORD==expected1)
 DB_PASSWORD===undefined
