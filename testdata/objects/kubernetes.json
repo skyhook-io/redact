@@ -800,5 +800,41 @@
         "foo": "[REDACTED]"
       }
     }
+  },
+  {
+    "name": "names_of_secret_keys_in_helm_values",
+    "input": {
+      "auth": {
+        "existingSecret": "my-db",
+        "secretKeys": {
+          "adminPasswordKey": "postgres-password",
+          "userPasswordKey": "password"
+        }
+      }
+    },
+    "want": {
+      "auth": {
+        "existingSecret": "my-db",
+        "secretKeys": {
+          "adminPasswordKey": "postgres-password",
+          "userPasswordKey": "password"
+        }
+      }
+    }
+  },
+  {
+    "name": "secret_keys_themselves",
+    "input": {
+      "secretKeys": {
+        "stripe": "hunter2hunter",
+        "adminKey": "hunter2hunter"
+      }
+    },
+    "want": {
+      "secretKeys": {
+        "stripe": "[REDACTED]",
+        "adminKey": "[REDACTED]"
+      }
+    }
   }
 ]

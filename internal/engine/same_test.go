@@ -33,6 +33,7 @@ var textShows = map[string]struct {
 	"numbers_after_secret_names":         {"123456", "the name is that of the list"},
 	"bundler_and_described_secret":       {"aB3xK9mZ2qP8wL4v", "db_secret: in text is often the name of one"},
 	"pairs_in_other_languages":           {"hunter2-prod", "other languages are read only right before the value"},
+	"secret_keys_themselves":             {"hunter2hunter", "services and their keys under secretKeys:"},
 	"two_defaults":                       {"YAML:${HOST} YAML:and", "only a variable is left"},
 	"secret_data_and_stringdata":         {"JSON:1234 JSON:9876 JSON:aHVudGVyMi1rZXk= JSON:admin JSON:not-a-ref-inside-secret indented:9876 indented:aHVudGVyMi1rZXk= indented:not-a-ref-inside-secret", "no Secret has objects in its data"},
 }

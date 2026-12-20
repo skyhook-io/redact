@@ -79,6 +79,8 @@ type walkCtx struct {
 	env          bool
 	secretData   bool
 	pluralStrong bool
+	// secretKeys says that the map is called so, as in a Bitnami chart.
+	secretKeys bool
 	directHide   bool
 	directNoNum  bool
 	inSecretList bool
@@ -301,7 +303,7 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 			return nil, false, &walkError{msg: "redact: cyclic reference"}
 		}
 	}
-	if isFieldSchema(m) {
+	if isFieldSchema(m) || ctx.secretKeys && namesKeys(m) {
 		ctx.pluralStrong = false
 	}
 	kind, _ := m["kind"].(string)
@@ -366,12 +368,31 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 // apiKeySecret: openai, apiKeySecretKey: api-key.
 func namesSecretKey(m map[string]any, k, s string) bool {
 	secret, ok := strings.CutSuffix(k, "Key")
-	if !ok || len(secret) <= len("Secret") || !strings.HasSuffix(secret, "Secret") || s == "" || len(s) > 40 {
+	if !ok || len(secret) <= len("Secret") || !strings.HasSuffix(secret, "Secret") || s == "" {
 		return false
 	}
 	name, _ := m[secret].(string)
 	if name == "" || Text(secret+"="+name) != secret+"="+name {
 		return false // the field before it holds a secret itself
+	}
+	return isSecretKeyName(s)
+}
+
+// namesKeys reports whether m, called secretKeys, has the names of the keys in a
+// Secret, as in adminPasswordKey: postgres-password.
+func namesKeys(m map[string]any) bool {
+	for k, v := range m {
+		if s, ok := v.(string); !ok || !strings.HasSuffix(k, "Key") || !isSecretKeyName(s) {
+			return false
+		}
+	}
+	return true
+}
+
+// isSecretKeyName reports whether s can be the name of a key that a person chose.
+func isSecretKeyName(s string) bool {
+	if len(s) > 40 {
+		return false
 	}
 	for i := 0; i < len(s); i++ {
 		if !isAlpha(s[i]) && s[i] != '-' && s[i] != '_' && s[i] != '.' {
@@ -475,6 +496,7 @@ func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pair string
 		child.directRule = "named-value"
 		child.strong = c == classStrong
 		child.pluralStrong = ctx.pluralStrong || child.strong && plural
+		child.secretKeys = k == "secretKeys"
 	default:
 		child.weak, child.env = c, len(name) > len("_KEY") && isAllUpperName(name)
 		child.pluralStrong = ctx.pluralStrong
