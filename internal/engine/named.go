@@ -379,7 +379,7 @@ func (n *name) separator(line string) (form, int) {
 	case op == 1 && i == end:
 		// In name= word the word is the value if it ends the line or looks like one.
 		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'' ||
-			val > i+1 && (isOneValue(restOfLine(line, val)) || isCredential(firstWord(line[val:])))) {
+			val > i+1 && isValueAfterSpace(line, val)) {
 			return formAssign, val
 		}
 		return formAssign, i + 1
@@ -433,6 +433,21 @@ func isPasswordName(name string) bool {
 // logger as in INFO:app.auth:, is before i.
 func startsMessage(line string, i int) bool {
 	return startsLine(line, i) || i <= maxHarmlessLen && line[i-1] == ':' && strings.IndexAny(line[:i], " \t=") < 0
+}
+
+// isValueAfterSpace reports whether the word at line[at:], after name= and a
+// space, is the value: it ends the line or looks like one. It reads no more than
+// the word, as a long line can have many names.
+func isValueAfterSpace(line string, at int) bool {
+	end := at
+	for end < len(line) && !isSpace(line[end]) {
+		end++
+	}
+	after := skipHSpace(line, end)
+	if ends := after == len(line) || line[after] == '#' || line[after] == '\r' || line[after] == '\n'; ends && isOneValue(line[at:end]) {
+		return true
+	}
+	return isCredential(firstWord(line[at:end]))
 }
 
 // firstWord returns s up to the first space, or nothing if that is name=value.
