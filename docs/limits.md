@@ -8,7 +8,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 - **A readable value after a bare `secret`, `token:` or `key`**, such as `secret=Sommerberlin42`. There it is often a name or a word. After `DB_SECRET=` it is hidden.
 - **A session id that is short or only digits**, such as `sid=abc123`, and the value of other names that end in `id`.
 - **A value after `pw`,** unless it has at least 8 characters, with letters and digits. The name also stands for a pulse width or a `PrintWriter`.
-- **A value that starts with `=`**, as in `password==a3J8…`: it looks like a comparison. In what `env` prints, after an all-caps name that starts the line, it is hidden if it looks like a password: a word of at least 8 characters with letters and digits, and not a duration like `1234567s`.
+- **A value that starts with `=`**, as in `password==a3J8…`: it looks like a comparison. In what `env` prints, after an all-caps name that starts the line, it is hidden if it looks like a password: one word of at least 8 characters, with letters from a to z and digits, without brackets or another `=`, and not a number with a unit like `1234567s`.
 - **Names that are not in English**, except the word for password in about 30 languages, and for key or token in some.
 - **An argument of a function in source code**, such as `login(user, "hunter2")`.
 
@@ -28,8 +28,8 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 - **An unquoted password with spaces in it**, as in `password = correct horse`: only the first word is hidden. In a sentence, such as `the password is "correct horse"`, a quoted one with spaces stays as well.
 - **The second line of a password in quotes** in an `.env` file.
-- **A value on the line after its name**, unless it is YAML or JSON. In other text, a word that looks like a password, as above, is hidden if it is alone on its line, except after a name in all caps and in a Kubernetes Secret.
-- **A password after `password=` and a space**, if there is text before the name: it is hidden only at the end of the line, if it looks like a password, and not after a name in all caps or a flag like `--password=`.
+- **A value on the line after its name**, unless it is YAML or JSON. In other text it is hidden after `password:` or `password=` if it looks like a password, as above, and is alone on its line. That isn't done in indented text, or after a name in all caps or a flag.
+- **A value after `=` and a space**, if there is text before the name, other than a prefix like `INFO:root:`. At the end of the line it is hidden after `password=` if it looks like a password, as above. That isn't done after a name in all caps or a flag, as in `--password=` or `docker run -e password=`.
 - **Other places where a hidden value appears again** without its name.
 - **A password with an unescaped `/` in a URL.** In the URL of a database it is hidden, unless it starts like a port: `app:1234/abc@db`.
 

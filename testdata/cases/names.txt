@@ -215,6 +215,14 @@ DB_PASSWORD= «hunter2»	HOST=db
 GET /login?password= HTTP/1.1
 mysql --password= --host=db
 mysql -u root --password= staging2
+docker run -e api_key= alpine319
+docker run --rm -e password= 8c3a5b76d290
+login password= {{alnum 256}},password: «hunter2»
+DB_PASSWORD=«=a3J8qa610x==»
+"DB_PASSWORD==a3J8qa610x"{"password: "«q6zxmx»
+{"Env":["DB_PASSWORD=«=a3J8qa610x»","PORT=80"]}
+{\"Env\":[\"DB_PASSWORD=«=a3J8qa610x»\",\"PORT=80\"]}
+HEROKU_KEY=«={{alnum 24}}»
 env DB_PASSWORD= printenv
 DB_PASSWORD==expected && enabled
 DB_PASSWORD==expected)
@@ -355,6 +363,53 @@ Sommerberlin42
 --- input
 password=
 AWS_S3_BUCKET
+--- end
+--- input
+DB_PASSWORD==hunter22|name=password
+value=«Bluebird7»
+--- end
+--- input
+mysql -N -e "SHOW DATABASES" --password=
+accounts1
+--- end
+--- input
++ password=
++ sha256sum
+--- end
+--- input
+const api_key =
+  defaultV2;
+--- end
+--- input
+switch k {
+case password:
+	sha256sum
+}
+--- end
+--- input
+ERROR invalid session_token:
+550e8400-e29b-41d4-a716-446655440000
+--- end
+--- input
+password: # TODO rotate
+worker01
+--- end
+--- input
+# Rotate the token:
+worker01
+--- end
+--- input
+kind: ConfigMap
+metadata:
+  name: app
+  password:
+someword123
+--- end
+--- input
+env:
+- name: DB_PASSWORD
+  value:
+  worker01
 --- end
 --- input
 passwords:

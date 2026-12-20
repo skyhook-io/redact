@@ -91,13 +91,13 @@ func (b *block) start(line string, kind opens, at int) {
 	if kind == opensText || kind == opensValue || kind == opensQuoted {
 		b.indent = len(line) - len(strings.TrimLeft(line[lineStart(line):], " -"))
 	}
-	if kind == opensText || kind == opensValue || kind == opensWord {
+	if kind == opensText || kind == opensValue {
 		for b.name.start = at; b.name.start > 0 && isNameByte(line[b.name.start-1]); {
 			b.name.start--
 		}
 		b.name.class, _ = classify(line[b.name.start:at])
-		if isAllUpperName(line[b.name.start:at]) {
-			b.left = -1 // DB_PASSWORD: has no password on a line further down
+		if b.indent > 0 || b.name.class != classStrong || !asksForPassword(line, b.name.start, at) {
+			b.left = -1 // then a word that isn't indented is something else
 		}
 		b.inQuotes = at < len(line) && (line[at] == '"' || line[at] == '\'')
 		b.list = strings.HasSuffix(strings.TrimRight(line, " \t"), "[")
@@ -416,7 +416,7 @@ func (b *block) word(content string) (f Finding) {
 		return f
 	}
 	b.kind = opensNothing
-	if s := content[start:]; b.left >= 0 && isLonePassword(s) && (b.name.class == classStrong || b.name.class.fits(strings.TrimSpace(s))) {
+	if s := content[start:]; b.left >= 0 && isLonePassword(s) {
 		f = Finding{Rule: "named-value", Start: start, End: len(strings.TrimRight(content, " \t"))}
 	}
 	return f

@@ -96,7 +96,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		if c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) {
 			return append(out, Finding{Start: end, End: end, opens: opensValue}), next
 		}
-		if c >= classToken && (f == formColon || f == formAssign) && n.quote == 0 && !isAllUpperName(line[n.start:n.end]) && skipHSpace(line, val) == len(line) {
+		if c == classStrong && asksForPassword(line, n.start, n.end) {
 			return append(out, Finding{Start: end, End: end, opens: opensWord}), next
 		}
 		return out, next
@@ -380,7 +380,7 @@ func (n *name) separator(line string) (form, int) {
 		// name= value has no value, name= "value" has, as has a whole line, or a
 		// password at the end of one.
 		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'' ||
-			val > i+1 && (startsMessage(line, start) && isOneValue(restOfLine(line, val)) || !flag && !isAllUpperName(line[start:end]) && isLonePassword(restOfLine(line, val)))) {
+			val > i+1 && (startsMessage(line, start) && isOneValue(restOfLine(line, val)) || len(line)-val <= maxHarmlessLen && isLonePassword(line[val:]) && canBeEmptyBefore(line, start, i))) {
 			return formAssign, val
 		}
 		if skipHSpace(line, i+1) == len(line) {
@@ -424,13 +424,16 @@ func isEnvWithEquals(line string, start, end int) bool {
 	rest := line // up to the closing quote
 	if quote != 0 {
 		i := strings.IndexByte(line[end:], quote)
-		if i < 0 {
+		if i < 0 || end+i+1 < len(line) && strings.IndexByte(",]}) \t\r", line[end+i+1]) < 0 {
 			return false
 		}
 		rest = strings.TrimRight(line[:end+i], "\\")
 	}
 	after := scanUnquoted(rest, end+1)
 	v := strings.TrimLeft(rest[end:after], "=")
+	if strings.IndexByte(strings.TrimRight(v, "="), '=') >= 0 {
+		return false // another name and value
+	}
 	return isCredential(v) && v[len(v)-1] != ':' && skipHSpace(rest, after) == len(rest)
 }
 
@@ -452,6 +455,27 @@ func startsMessage(line string, i int) bool {
 	return startsLine(line, i) || i <= maxHarmlessLen && line[i-1] == ':' && strings.IndexAny(line[:i], " \t=") < 0
 }
 
+// asksForPassword reports whether nothing but a colon or a = comes after the
+// name of a password at line[start:end], as where the next line has it. Comments,
+// code and commands that a shell prints are left out.
+func asksForPassword(line string, start, end int) bool {
+	// That the line ends comes first, as a long line can have many names.
+	if end == len(line) || line[end] != ':' && line[end] != '=' || skipHSpace(line, end+1) != len(line) || !canBeEmptyBefore(line, start, end) {
+		return false
+	}
+	text := strings.TrimLeft(line, " \t")
+	return !slices.ContainsFunc([]string{"#", "//", "+ ", "if ", "elif ", "case "}, func(s string) bool { return strings.HasPrefix(text, s) })
+}
+
+// canBeEmptyBefore reports whether a password can come further on, after a space
+// or a line break, when there is none right after its name at line[start:end].
+// After a variable or a flag that is just empty, and after other names there is
+// often an id.
+func canBeEmptyBefore(line string, start, end int) bool {
+	s, before := line[start:end], line[:start]
+	return isPasswordName(s) && !isAllUpperName(s) && s[0] != '-' && !strings.HasSuffix(before, "-e ") && !strings.HasSuffix(before, "--env ")
+}
+
 // isLonePassword reports whether s is nothing but a word that looks like a
 // password. After an empty NAME= it can be anything else: another name, the
 // command that a shell runs with it, the rest of a message.
@@ -460,7 +484,7 @@ func isLonePassword(s string) bool {
 	if isAllUpperName(s) && strings.IndexByte(s, '_') >= 0 {
 		return false // AWS_S3_BUCKET
 	}
-	return isCredential(s) && strings.IndexAny(s, " \t=[](){}#\"'") < 0 && !harmless(s)
+	return isCredential(s) && strings.IndexAny(s, " \t=[](){}#\"',;") < 0 && !harmless(s)
 }
 
 // isOneValue reports whether s, after name= and a space, is a value with maybe a
@@ -1093,7 +1117,7 @@ func isRandom(v string, strict bool) bool {
 			lower, kind = true, 'a'
 		case isDigit(c):
 			digit, kind = true, '1'
-		case c == '=' && i+1 < len(v) && v[i+1] != '=':
+		case c == '=' && i > 0 && i+1 < len(v) && v[i+1] != '=':
 			return false // another name and value
 		case c == '+' || c == '=' || c == '_' || c == '~':
 			continue
