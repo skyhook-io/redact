@@ -443,3 +443,18 @@ see the docs for the tr_prod_ prefix
 signing in with «tr_oat_{{lower 40}}» for CI
 logging in with «tr_pat_{{alnum 42}}» from CI
 see the docs for the tr_pat_ prefix
+
+# password-hash
+ERROR auth failed, entry admin:«$apr1${{alnum 8}}${{alnum 22}}»
+basic_auth_users: {admin: «$2y$10${{alnum 53}}»}
+- --basic-auth=admin:«$2a$12${{alnum 53}}»
+hash: "«$2b$10${{alnum 53}}»"
+root:«$6${{alnum 16}}${{alnum 86}}»:19000:0:99999:7:::
+root:«$6$rounds=5000${{alnum 8}}${{alnum 86}}»:19000:0:99999:7:::
+app:«$5${{alnum 16}}${{alnum 43}}»:19000::::::
+root:«$y$j9T${{alnum 22}}${{alnum 43}}»:19000:0:99999:7:::
+{"hash":"«$argon2id$v=19$m=65536,t=3,p=4${{alnum 22}}${{alnum 43}}»"}
+old «$1${{alnum 8}}${{alnum 22}}» and «$2x$05${{alnum 53}}» found
+«$argon2i$v=19$m=4096,t=3,p=1${{alnum 22}}${{alnum 43}}»
+«$argon2d$v=19$m=4096,t=3,p=1${{alnum 22}}${{alnum 43}}»
+awk '{print $1$2, $5$6}' cost $2a$ and $6$ are prefixes

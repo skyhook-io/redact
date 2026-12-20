@@ -11,6 +11,7 @@ docker login -p "«{{alnum 8}} {{alnum 4}}»" -u bob ghcr.io
 helm registry login -u bob -p «{{alnum 8}}» ghcr.io
 az login --service-principal -u app -p «{{alnum 12}}» --tenant contoso
 mysql -uroot -p«{{alnum 8}}» -h db app
+sh -c "mysqladmin ping -h localhost -p«{{alnum 12}}»"
 /usr/bin/mysqldump -h db -p'«{{alnum 8}}»' app
 mariadb -p«{{alnum 8}}» app
 podman login -u bob -p «{{alnum 8}}» quay.io

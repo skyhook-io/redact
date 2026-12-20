@@ -20,7 +20,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 - **Some forms of a Kubernetes Secret:**
   - YAML on one line with braces, `{kind: Secret, data: {…}}`, or with its `data` in braces above its `kind`
   - JSON with several fields on a line and its `data` on another
-  - one with a timestamp or pod name before every line
+  - one with a timestamp or pod name before every line. In Go, pass the lines without it to `redact.Lines`
   - one in a list above 2 MB whose items start with something other than their `apiVersion`, or don't say that they are Secrets
 
 ## Values in several parts

@@ -660,6 +660,25 @@ func valueField(line string, i int) (int, bool) {
 	return i, i < len(line)
 }
 
+// closesMessage reports whether the quote at line[q], after k backslashes, ends
+// the string that the name is in, as in {"msg":"Enter password:","id":7}.
+func closesMessage(line string, q, k int) bool {
+	from := max(0, q-k-4096)
+	p := from + strings.LastIndexByte(line[from:q-k], line[q])
+	if p < from || backslashes(line, p) != k {
+		return false
+	}
+	p -= k
+	for p > 0 && line[p-1] == ' ' {
+		p--
+	}
+	if p == 0 || strings.IndexByte(":,[{=", line[p-1]) < 0 {
+		return false
+	}
+	after := skipHSpace(line, q+1)
+	return after == len(line) || strings.IndexByte(",}]", line[after]) >= 0 || line[p-1] == '=' && after > q+1
+}
+
 // hideValue appends the value at line[at:], if it is one to hide, and returns
 // the first position after it, or next if nothing was hidden.
 func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]Finding, int) {
@@ -685,6 +704,9 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	}
 	k := countBackslashesForward(line, at)
 	if q := at + k; q < len(line) && (line[q] == '"' || line[q] == '\'') {
+		if f != formPair && n.quote == 0 && closesMessage(line, q, k) {
+			return out, next
+		}
 		start := q + 1
 		end, after := scanQuoted(line, start, line[q], k)
 		if n.quote != 0 && f == formFlag {
@@ -747,6 +769,13 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		end += at
 	default:
 		end = scanUnquoted(line, at)
+		if end == at && at+2 < len(line) && line[at] == '\\' {
+			// password=\reallysecret123: what looks like the end of a line may
+			// be the start of the value.
+			if e := scanUnquoted(line, at+2); isCredential(line[at+1:e]) && !strings.ContainsAny(line[at+1:e], "=:") {
+				end = e
+			}
+		}
 		if end > at+1 && line[end-1] == '.' && line[end-2] != '.' && (end == len(line) || isSpace(line[end])) {
 			end-- // the end of a sentence
 		}
@@ -1034,7 +1063,27 @@ func isRandom(v string, strict bool) bool {
 	if !digit || !upper && !lower || turns < 3 && (len(v) < 20 || !isMixedCase(v)) {
 		return false
 	}
-	return upper && lower || !strict && (!sep || run >= 32 || isUUID(v[max(0, len(v)-36):]))
+	return upper && lower && !isObjectPath(v) || !strict && (!sep || run >= 32 || isUUID(v[max(0, len(v)-36):]))
+}
+
+// isObjectPath reports whether v is a path of names and kinds, such as
+// argocd/Application/checkout-v2-pr-123: each part is in lower case, or words
+// that start with a capital letter and have no digits.
+func isObjectPath(v string) bool {
+	if !strings.Contains(v, "/") {
+		return false
+	}
+	for part := range strings.SplitSeq(v, "/") {
+		name, kind := true, len(part) > 1 && isUpper(part[0])
+		for i := 0; i < len(part); i++ {
+			name = name && !isUpper(part[i])
+			kind = kind && (isLower(part[i]) || isUpper(part[i]) && i+1 < len(part) && isLower(part[i+1]))
+		}
+		if !name && !kind {
+			return false
+		}
+	}
+	return true
 }
 
 // isGenerated reports whether v, in an environment variable that may hold a

@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/skyhook-io/redact"
 )
@@ -60,4 +61,21 @@ func ExampleText_logger() {
 	logger.Error("connect failed", "user", "app", "password", "hunter2", "dsn", "postgres://app:hunter2@db/shop")
 	// Output:
 	// {"level":"ERROR","msg":"connect failed","user":"app","password":"[REDACTED]","dsn":"postgres://app:[REDACTED]@db/shop"}
+}
+
+// Lines that have a timestamp before them still belong together.
+func ExampleLines() {
+	var lines redact.Lines
+	for _, line := range []string{
+		"2026-01-02T03:04:05Z db:",
+		"2026-01-02T03:04:05Z   password:",
+		"2026-01-02T03:04:05Z     hunter2",
+	} {
+		timestamp, text, _ := strings.Cut(line, " ")
+		fmt.Println(timestamp, lines.Next(text))
+	}
+	// Output:
+	// 2026-01-02T03:04:05Z db:
+	// 2026-01-02T03:04:05Z   password:
+	// 2026-01-02T03:04:05Z     [REDACTED]
 }

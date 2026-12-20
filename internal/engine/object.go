@@ -79,6 +79,8 @@ type walkCtx struct {
 	env          bool
 	secretData   bool
 	pluralStrong bool
+	// secretKeys says that the map is called so, as in a Bitnami chart.
+	secretKeys   bool
 	directHide   bool
 	directNoNum  bool
 	inSecretList bool
@@ -301,10 +303,11 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 			return nil, false, &walkError{msg: "redact: cyclic reference"}
 		}
 	}
-	if isFieldSchema(m) {
+	if isFieldSchema(m) || ctx.secretKeys && namesKeys(m) {
 		ctx.pluralStrong = false
 	}
-	isSecret := ctx.inSecretList || isK8sSecret(m)
+	kind, _ := m["kind"].(string)
+	isSecret := ctx.inSecretList && (kind == "" || kind == "Secret") || isK8sSecret(m)
 	isSecretList := isK8sSecretList(m)
 
 	var out map[string]any
@@ -333,6 +336,9 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 			// In an ExternalSecret this is the name of a key.
 			child = walkCtx{depth: ctx.depth + 1}
 		}
+		if s, ok := val.(string); ok && !ctx.secretData && namesSecretKey(m, k, s) {
+			child = walkCtx{depth: ctx.depth + 1}
+		}
 		if w.collect {
 			w.path = append(w.path, pathStep{key: k, index: -1})
 		}
@@ -355,6 +361,45 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		w.leave(id)
 	}
 	return out, changed, nil
+}
+
+// namesSecretKey reports whether field k of m, with value s, is the name of a
+// key in the Kubernetes Secret that the field before it names, as in
+// apiKeySecret: openai, apiKeySecretKey: api-key.
+func namesSecretKey(m map[string]any, k, s string) bool {
+	secret, ok := strings.CutSuffix(k, "Key")
+	if !ok || len(secret) <= len("Secret") || !strings.HasSuffix(secret, "Secret") || s == "" {
+		return false
+	}
+	name, _ := m[secret].(string)
+	if name == "" || Text(secret+"="+name) != secret+"="+name {
+		return false // the field before it holds a secret itself
+	}
+	return isSecretKeyName(s)
+}
+
+// namesKeys reports whether m, called secretKeys, has the names of the keys in a
+// Secret, as in adminPasswordKey: postgres-password.
+func namesKeys(m map[string]any) bool {
+	for k, v := range m {
+		if s, ok := v.(string); !ok || !strings.HasSuffix(k, "Key") || !isSecretKeyName(s) {
+			return false
+		}
+	}
+	return true
+}
+
+// isSecretKeyName reports whether s can be the name of a key that a person chose.
+func isSecretKeyName(s string) bool {
+	if len(s) > 40 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if !isAlpha(s[i]) && s[i] != '-' && s[i] != '_' && s[i] != '.' {
+			return false
+		}
+	}
+	return true
 }
 
 // isFieldSchema reports whether m describes a field, as a JSON Schema does for
@@ -451,6 +496,7 @@ func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pair string
 		child.directRule = "named-value"
 		child.strong = c == classStrong
 		child.pluralStrong = ctx.pluralStrong || child.strong && plural
+		child.secretKeys = k == "secretKeys"
 	default:
 		child.weak, child.env = c, len(name) > len("_KEY") && isAllUpperName(name)
 		child.pluralStrong = ctx.pluralStrong
@@ -736,7 +782,25 @@ func isV1API(m map[string]any) bool {
 
 func isK8sSecret(m map[string]any) bool {
 	k, ok := m["kind"].(string)
-	return ok && k == "Secret" && isV1API(m)
+	return ok && k == "Secret" && isV1API(m) && !describesSecret(m)
+}
+
+// describesSecret reports whether m only says something about a Secret, as a
+// node of a graph does: {"kind": "Secret", "name": "db", "data": {"keys": 3}}.
+// In the data of a Secret itself, every value is a string.
+func describesSecret(m map[string]any) bool {
+	if _, named := m["name"].(string); !named || m["apiVersion"] != nil || m["metadata"] != nil {
+		return false
+	}
+	data, _ := m["data"].(map[string]any)
+	for _, v := range data {
+		switch v.(type) {
+		case nil, string, []byte:
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 func isK8sSecretList(m map[string]any) bool {

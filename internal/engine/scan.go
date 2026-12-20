@@ -173,7 +173,7 @@ func endsString(line string, i int) bool {
 
 // endsUnquoted are the bytes that can end a value without quotes.
 var endsUnquoted = func() (t [256]bool) {
-	for _, c := range []byte(" \t\r\n\v\f\"[\\\x1b'`)]}>;&,") {
+	for _, c := range []byte("\x00 \t\r\n\v\f\"[\\\x1b'`)]}>;&,") {
 		t[c] = true
 	}
 	return t
@@ -189,7 +189,7 @@ func scanUnquoted(line string, start int) int {
 			i++
 			continue
 		}
-		if isSpace(c) || c == '"' {
+		if isSpace(c) || c == '"' || c == 0 { // /proc/1/environ has zeros between values
 			return i
 		}
 		if c == '[' && strings.HasPrefix(line[i:], Marker) {
@@ -328,7 +328,7 @@ func isEscapedDelimiter(line string, j int) bool {
 		return true
 	case 'u':
 		if j+5 <= n {
-			if eqFold(line[j+1:j+5], "0026") {
+			if code := line[j+1 : j+5]; code == "0026" || code == "0000" {
 				return true
 			}
 			if eqFold(line[j+1:j+5], "001b") && skipColor(line, j+5, n) > j+5 {
@@ -352,7 +352,7 @@ func isValueOverAfter(line string, pos int) bool {
 		return true
 	}
 	c := line[pos]
-	if isSpace(c) {
+	if isSpace(c) || c == 0 {
 		return true
 	}
 	switch c {
