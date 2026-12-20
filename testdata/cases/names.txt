@@ -272,6 +272,10 @@ passed=10
 DB_PASSWORD==hunter22|name=password
 value=«Bluebird7»
 --- end
+--- input
+DB_PASSWORD==a1b2c3D/name:APP1_DB2_PASSWORD
+value=«Bluebird7»
+--- end
 
 // --- Keep cases: harmless values (booleans, statuses, templates, masks, env vars, paths) ---
 password=true
@@ -548,7 +552,7 @@ WARNING:app.auth.tokens:Refreshing 3 tokens
 INFO:api.keys:«hunter2»
 INFO:password:«Wintermonkey» is wrong
 INFO:app.password:«Wintermonkey» is wrong
-INFO:app.api_key:«QBox» «{{alnum 16}}»
+INFO:app.api_key:«QBox» «{{alnum 40}}»
 ERROR:app.api_key:«AbCdEfGhIjKlMnOpQrStUvWxYz» status=401
 passwd:         files systemd
 password: «files systemd»

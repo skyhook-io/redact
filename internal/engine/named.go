@@ -419,7 +419,7 @@ func isEnvWithEquals(line string, start, end int) bool {
 	val := end + countEquals(rest[end:])
 	after := scanUnquoted(rest, val)
 	v := strings.TrimRight(rest[val:after], "=")
-	return isCredential(v) && strings.IndexAny(v, "=[](){}#\"',;") < 0 && skipHSpace(rest, after) == len(rest)
+	return isCredential(v) && strings.IndexAny(v, "=:[](){}#\"',;") < 0 && skipHSpace(rest, after) == len(rest)
 }
 
 func countEquals(s string) int {

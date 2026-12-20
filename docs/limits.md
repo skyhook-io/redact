@@ -29,7 +29,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 - **An unquoted password with spaces in it**, as in `password = correct horse`: only the first word is hidden. In a sentence, such as `the password is "correct horse"`, a quoted one with spaces stays as well.
 - **The second line of a password in quotes** in an `.env` file.
 - **A value on the line after its name**, except in YAML and JSON. What follows `password:` in a terminal is mostly the output of a command.
-- **A value after `=` and a space, if there is text before the name**, as in `login password= hunter2`. Mostly the value is empty there and the next argument or field follows, as in `mysql --password= mydb`.
+- **A value without quotes after `=` and a space, if there is text before the name**, as in `login password= hunter2`, other than a prefix like `INFO:root:`. Mostly the value is empty there and the next argument or field follows, as in `mysql --password= mydb`.
 - **Other places where a hidden value appears again** without its name.
 - **A password with an unescaped `/` in a URL.** In the URL of a database it is hidden, unless it starts like a port: `app:1234/abc@db`.
 
