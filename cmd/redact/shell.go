@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -80,7 +81,12 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 		f.commandEnded()
 	}
 	for _, f := range filters {
-		ferr := f.wait()
+		<-f.written
+	}
+	timeout, cancel := context.WithTimeout(context.Background(), drainTime)
+	defer cancel()
+	for _, f := range filters {
+		ferr := f.wait(timeout)
 		if ferr != nil && !brokenPipe(ferr) { // whoever read it has enough
 			return fail(fmt.Errorf("some output of the command is missing: %w", ferr))
 		}

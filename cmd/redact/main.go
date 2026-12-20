@@ -70,7 +70,7 @@ func versionText() string {
 
 func main() {
 	var in io.Reader = os.Stdin
-	if mark := os.Getenv(markName); mark != "" {
+	if mark := os.Getenv(markName); mark != "" && len(os.Args) == 1 {
 		in = &filterInput{in: in, mark: []byte("\x00" + mark + "\x00"), to: os.NewFile(3, "report")}
 	}
 	os.Exit(run(os.Args[1:], in, os.Stdout, os.Stderr))

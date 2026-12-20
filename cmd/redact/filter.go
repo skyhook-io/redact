@@ -2,12 +2,12 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"io"
 	"os"
 	"os/exec"
 	"runtime"
-	"time"
 )
 
 // filter is a redact process that the output of a command goes through.
@@ -74,16 +74,16 @@ func (f *filter) commandEnded() {
 	f.in.Close()
 }
 
-// wait returns when what the command printed is out.
-func (f *filter) wait() error {
-	<-f.written
+// wait returns when the process has ended, or when the time is up and something
+// in the background still holds the pipe.
+func (f *filter) wait(timeout context.Context) error {
 	select {
 	case <-f.readAll:
 		return <-f.done
 	case err := <-f.done:
 		return err
-	case <-time.After(drainTime):
-		return nil // it goes on for what is in the background
+	case <-timeout.Done():
+		return nil
 	}
 }
 

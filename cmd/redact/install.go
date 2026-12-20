@@ -488,7 +488,7 @@ func isOurPrefix(prefix, script string) bool {
 	}
 	there, err := os.Stat(prefix)
 	if errors.Is(err, fs.ErrNotExist) {
-		return filepath.Base(prefix) == filepath.Base(script)
+		return filepath.IsAbs(prefix) && filepath.Base(prefix) == filepath.Base(script)
 	}
 	st, serr := os.Stat(script)
 	return prefix == script || err == nil && serr == nil && os.SameFile(there, st)

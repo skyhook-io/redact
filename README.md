@@ -85,7 +85,7 @@ for scanner.Scan() {
 }
 ```
 
-It remembers the lines before, so it also finds a private key that spans several. `Text` sees only what you pass in one call.
+It remembers the lines before, so it also finds a private key that spans several. It never holds a line back, so it misses the values in the YAML of a Secret that says `kind: Secret` only at the end, as `kubectl` prints it. Use `Text` or the command for that. `Text` sees only what you pass in one call.
 
 Running it twice is safe: what is hidden already stays as it is.
 

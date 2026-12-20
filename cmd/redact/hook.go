@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 
 	"github.com/skyhook-io/redact/internal/engine"
@@ -16,15 +15,13 @@ import (
 const codexNote = "[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\n"
 
 // Codex gives a hook only the start and the end of a long result, though its
-// scripts get all of it. codexCut is how such a result begins, and codexGap is
-// between the two parts. What comes after the gap can't be checked, as the line
-// that says what it is may be missing, such as the start of a Secret.
+// scripts get all of it. codexCut is how such a result begins. The parts can't be
+// checked either, as the line that says what a value is may be missing: kubectl
+// prints "kind: Secret" last. So the agent gets cutNote instead.
 const (
 	codexCut = "Warning: truncated output (original token count:"
-	cutNote  = "[redact: this result was too long to check, so you get only its beginning. That does not mean that the call failed. To get the rest, write the output to a file and print it in parts.]\n"
+	cutNote  = "[redact: this result was too long to check for secrets, so it is hidden. That does not mean that the call failed. To see it, run the command again as: redact -c 'command' > file   Then print the file in parts.]"
 )
-
-var codexGap = regexp.MustCompile(`…\d+ (tokens|chars) truncated…`)
 
 // runHook is a PostToolUse hook for Claude Code and Codex: it reads the call as
 // JSON and, if there is a secret in the result, writes what the agent is to get
@@ -36,7 +33,6 @@ func runHook(codex bool, in io.Reader, out io.Writer) error {
 		Response json.RawMessage `json:"tool_response"`
 	}
 	var clean any
-	var cut bool
 	err := json.NewDecoder(in).Decode(&call)
 	if err == nil {
 		if call.Event != "PostToolUse" {
@@ -45,7 +41,7 @@ func runHook(codex bool, in io.Reader, out io.Writer) error {
 		if len(call.Response) == 0 {
 			return nil
 		}
-		clean, cut, err = redactResult(codex, call.Response)
+		clean, err = redactResult(codex, call.Response)
 	}
 	if err != nil {
 		// Saying nothing would let the result through as it is.
@@ -69,8 +65,8 @@ func runHook(codex bool, in io.Reader, out io.Writer) error {
 			text = string(b)
 		}
 		note := codexNote
-		if cut {
-			note = cutNote
+		if err != nil || clean == cutNote {
+			note = "" // the text says it
 		}
 		reply = map[string]any{"decision": "block", "reason": note + text}
 	}
@@ -82,30 +78,23 @@ func runHook(codex bool, in io.Reader, out io.Writer) error {
 	return err
 }
 
-// redactResult returns nil if there is nothing to hide. It says whether a part
-// of the result is missing.
-func redactResult(codex bool, raw []byte) (clean any, cut bool, err error) {
+// redactResult returns nil if there is nothing to hide.
+func redactResult(codex bool, raw []byte) (any, error) {
 	doc, err := engine.Decode(raw)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if codex {
 		removeMeta(doc)
 		if s, _ := doc.(string); strings.HasPrefix(s, codexCut) {
-			cut = true
-			gap := codexGap.FindStringIndex(s)
-			if gap == nil {
-				return "", true, nil
-			}
-			doc = s[:gap[1]]
+			return cutNote, nil
 		}
 	}
 	found, err := engine.FindObject(doc)
-	if err != nil || len(found) == 0 && !cut {
-		return nil, false, err
+	if err != nil || len(found) == 0 {
+		return nil, err
 	}
-	clean, err = engine.Object(doc)
-	return clean, cut, err
+	return engine.Object(doc)
 }
 
 // removeMeta takes out the parts of an MCP result that Codex keeps from the
@@ -117,12 +106,12 @@ func removeMeta(doc any) {
 	}
 	delete(result, "_meta")
 	content, _ := result["content"].([]any)
-	if result["structuredContent"] != nil {
-		delete(result, "content") // the model gets only one of them
-	}
 	for _, c := range content {
 		if c, ok := c.(map[string]any); ok {
 			delete(c, "_meta")
+			if resource, ok := c["resource"].(map[string]any); ok {
+				delete(resource, "_meta")
+			}
 		}
 	}
 }

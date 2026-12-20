@@ -38,7 +38,7 @@ It hides what is printed by accident. It doesn't stop an agent that sets out to 
 
 If you are a coding agent and the user asked you to set up `redact`:
 
-1. Run `redact install`. If it doesn't answer with the names of the agents that it knows, `redact` is missing or too old: install or upgrade it with `brew install skyhook-io/tap/redact` or `go install github.com/skyhook-io/redact/cmd/redact@latest`.
+1. Run `redact install`. If it doesn't answer with the names of the agents that it knows, `redact` is missing or too old: install it with `brew install skyhook-io/tap/redact` (`brew upgrade redact` if it is there) or `go install github.com/skyhook-io/redact/cmd/redact@latest`.
 2. Find the section for the agent that you are, and tell the user which files it changes. Ask before you change them, unless the user has agreed already.
 3. Do what the section says. Don't go around a permission prompt or a trust check; ask the user to confirm it. If there is no section for you, see [other agents](#other-agents).
 4. Tell the user to start a new session and to ask there for `echo DB_PASSWORD=hunter2; false`. In this session it shows nothing, as the settings are read at the start.
@@ -100,7 +100,7 @@ It adds a [`PostToolUse` hook](https://developers.openai.com/codex/hooks), `reda
 Three things to know:
 
 - **Output of a command that is still running is not hidden.** Codex calls the hook when the command ends. For one that you follow, let Codex run `redact -c 'command'`.
-- **Of a very long output, Codex gets only the beginning**, as that is what `redact` can check, with a note on how to get the rest.
+- **Very long output is hidden**, as Codex shows the hook only parts of it. The agent gets a note on how to get it: `redact -c 'command' > file`, and then the file in parts.
 - **When there was a secret, Codex shows the result like an error and without the exit code.** That is how Codex lets a hook replace a result. `redact` puts a line before the result that says so. Results without secrets stay as they are.
 
 ## opencode

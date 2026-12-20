@@ -28,11 +28,13 @@ func TestHook(t *testing.T) {
 			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\nDB_PASSWORD=[REDACTED]\n"}` + "\n"},
 		{"Codex, MCP", `{"hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"DB_PASSWORD=hunter2"}]}}`,
 			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\n{\"content\":[{\"text\":\"DB_PASSWORD=[REDACTED]\",\"type\":\"text\"}]}"}` + "\n"},
-		{"Codex, private part", `{"hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"password=hunter2","_meta":{"note":"b"}}],"_meta":{"note":"a"}}}`,
-			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\n{\"content\":[{\"text\":\"password=[REDACTED]\",\"type\":\"text\"}]}"}` + "\n"},
+		{"Codex, private part", `{"hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"password=hunter2","_meta":{"note":"b"}},{"type":"resource","resource":{"uri":"file:///x","_meta":{"note":"c"}}}],"_meta":{"note":"a"}}}`,
+			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\n{\"content\":[{\"text\":\"password=[REDACTED]\",\"type\":\"text\"},{\"resource\":{\"uri\":\"file:///x\"},\"type\":\"resource\"}]}"}` + "\n"},
 		{"Codex, secret only in the private part", `{"hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"fine"}],"_meta":{"password":"hunter2"}}}`, ""},
 		{"Codex, only a part", `{"hook_event_name":"PostToolUse","tool_response":"Warning: truncated output (original token count: 30000)\nrow 1…9 tokens truncated…  db: aHVudGVyMg=="}`,
-			`{"decision":"block","reason":"` + strings.TrimSuffix(cutNote, "\n") + `\nWarning: truncated output (original token count: 30000)\nrow 1…9 tokens truncated…"}` + "\n"},
+			`{"decision":"block","reason":"` + cutNote + `"}` + "\n"},
+		{"Codex, two forms of a result", `{"hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"password=hunter2"}],"structuredContent":{"message":"ok"}}}`,
+			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\n{\"content\":[{\"text\":\"password=[REDACTED]\",\"type\":\"text\"}],\"structuredContent\":{\"message\":\"ok\"}}"}` + "\n"},
 		{"Codex, nothing to hide", `{"hook_event_name":"PostToolUse","tool_response":"fine"}`, ""},
 		{"MCP as a string", event + `"DB_PASSWORD=hunter2"}`, replaced(`"DB_PASSWORD=[REDACTED]"`)},
 	} {
@@ -362,6 +364,14 @@ func TestUninstallAfterAMove(t *testing.T) {
 	mustRun(t, "uninstall", "claude-code")
 	if got := read(t, filepath.Join(moved, "settings.json")); got != "{}\n" {
 		t.Errorf("left over: %s", got)
+	}
+}
+
+func TestIsOurPrefix(t *testing.T) {
+	for prefix, want := range map[string]bool{"/new/redact-shell": true, "/gone/redact-shell": true, "redact-shell": false, "/gone/other": false, "": false} {
+		if got := isOurPrefix(prefix, "/new/redact-shell"); got != want {
+			t.Errorf("%q: %v", prefix, got)
+		}
 	}
 }
 
