@@ -54,6 +54,27 @@ fi
 exec %[1]s -c "$1"
 `
 
+// passThrough replaces wrapper on uninstall. Sessions that are open keep the
+// prefix until they are restarted, and without a script there they couldn't run
+// a command. It runs them as redact -c would, without hiding anything.
+const passThrough = `#!/bin/sh
+` + wrapperMark + `
+` + passThroughMark + `
+if [ -n "$CLAUDE_PROJECT_DIR" ]; then # a hook or an MCP server
+	command -v bash >/dev/null && exec bash -c -- "$1"
+	exec sh -c -- "$1"
+fi
+for s in "$CLAUDE_CODE_SHELL" "$SHELL"; do
+	case "${s##*/}" in bash | zsh) command -v "$s" >/dev/null && exec "$s" -c -- "$1" ;; esac
+done
+for s in zsh bash; do
+	command -v "$s" >/dev/null && exec "$s" -c -- "$1"
+done
+exec sh -c -- "$1"
+`
+
+const passThroughMark = "# redact uninstall claude-code left it to pass commands on unchanged, for sessions that were open. Once they are restarted, it can go."
+
 // agent is a coding agent that this program can set up.
 type agent struct {
 	dirEnv, dir string // where its configuration is
@@ -195,16 +216,24 @@ func uninstall(name string, out io.Writer) error {
 	}
 	msg := "Done. From its next session on, it gets everything as it is again.\n"
 	if ours {
-		switch err := os.Remove(script); { // only now, as without it no command would run
-		case err == nil:
-			removed = true
-			msg += "Restart the sessions that are open now: they can't run commands any more.\n"
-		case !errors.Is(err, fs.ErrNotExist):
+		// Only now, and not removed: sessions that are open still run their
+		// commands through it.
+		switch b, err := os.ReadFile(script); {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
 			return err
+		case !bytes.Contains(b, []byte(passThroughMark)):
+			if err := replaceFile(script, []byte(passThrough), 0o755, func() error { return nil }); err != nil {
+				return err
+			}
+			removed = true
+			fallthrough
+		default:
+			msg += "Sessions that are open now run commands without hiding anything. Once they are restarted, " + script + " can go.\n"
 		}
 	}
 	if !removed {
-		msg = "Nothing to undo: it was not installed.\n"
+		msg = "Nothing to undo: it was not installed.\n" + strings.TrimPrefix(msg, "Done. From its next session on, it gets everything as it is again.\n")
 	}
 	_, err = io.WriteString(out, msg)
 	return err

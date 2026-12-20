@@ -52,7 +52,7 @@ If the user wants it in a project's code instead, see [your own agent, MCP serve
 redact install claude-code
 ```
 
-To undo it, run `redact uninstall claude-code`, and then restart the sessions that are open. Do this before you remove `redact` itself, as Claude Code can't run commands without it.
+To undo it, run `redact uninstall claude-code`. Sessions that are open go on running commands, without hiding anything, and once they are restarted you can delete `~/.claude/redact-shell`. Uninstall before you remove `redact` itself, as Claude Code can't run commands without it while it is installed.
 
 | What Claude gets | Secrets hidden |
 |---|:-:|
