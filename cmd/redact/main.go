@@ -4,7 +4,7 @@
 //	kubectl logs -f my-pod | redact
 //	kubectl get deploy my-app -o json | redact --json
 //	redact --explain < app.log
-//	redact -c 'terraform apply'
+//	redact -c 'terraform plan'
 //	redact install claude-code
 package main
 
@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -26,14 +27,14 @@ import (
 
 const usageText = `Usage: redact [--json] [--explain] < input > output
        redact -c 'command'
-       redact install claude-code
+       redact install claude-code|codex
 
 Reads text or JSON, hides the secrets in it, and writes the rest unchanged.
 
 Flags:
   -c 'command'
              run a shell command, hide the secrets in what it prints, and exit
-             with its exit code
+             with its exit code; not for commands that ask questions
   --json     read one JSON document: finds more than plain text mode, knows
              Kubernetes objects, and always writes valid JSON
   --explain  instead of the text, print line:column (or the path in JSON) and
@@ -41,17 +42,18 @@ Flags:
   --version  print the version
   -h         show this help
 
-Claude Code:
-  redact install claude-code    hide secrets in all shell output and MCP results
-                                before Claude reads them
-  redact uninstall claude-code  undo that
-  redact hook                   the hook that it installs, for settings of your own
+Coding agents:
+  redact install claude-code    hide secrets in shell output and MCP results
+  redact install codex          before the agent reads them
+  redact uninstall ...          undo that
+  redact hook                   the hook itself, for settings of your own
+Others, and your own code: https://github.com/skyhook-io/redact/blob/main/docs/agents.md
 
 Examples:
   kubectl logs -f my-pod | redact
   kubectl get deploy my-app -o json | redact --json
   redact --explain < app.log
-  redact -c 'terraform apply'
+  redact -c 'terraform plan'
 `
 
 // version is set when a release is built.
@@ -70,22 +72,22 @@ func main() {
 }
 
 func run(args []string, in io.Reader, out, errOut io.Writer) int {
-	if len(args) > 0 {
-		var err error
-		switch what := strings.Join(args, " "); {
-		case what == "hook":
-			err = runHook(in, out)
-		case what == "install claude-code":
-			err = installClaude(out)
-		case what == "uninstall claude-code":
-			err = uninstallClaude(out)
-		case args[0] == "hook" || args[0] == "install" || args[0] == "uninstall":
-			fmt.Fprintf(errOut, "redact: %q is not a command; these are: hook, install claude-code, uninstall claude-code\n", what)
-			return 2
-		default:
-			return runFlags(args, in, out, errOut)
+	if len(args) > 0 && (args[0] == "hook" || args[0] == "install" || args[0] == "uninstall") {
+		known := len(args) == 2
+		if known {
+			_, known = agents[args[1]]
 		}
-		return report(err, errOut)
+		switch {
+		case args[0] == "hook" && len(args) == 1:
+			return report(runHook(in, out), errOut)
+		case args[0] == "install" && known:
+			return report(install(args[1], out), errOut)
+		case args[0] == "uninstall" && known:
+			return report(uninstall(args[1], out), errOut)
+		}
+		names := strings.Join(slices.Sorted(maps.Keys(agents)), " or ")
+		fmt.Fprintf(errOut, "redact: the commands are: hook, and install or uninstall with %s\n", names)
+		return 2
 	}
 	return runFlags(args, in, out, errOut)
 }

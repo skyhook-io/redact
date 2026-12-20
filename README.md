@@ -39,15 +39,24 @@ $ redact --explain < app.log
 2:13 named-value
 ```
 
-## Hide secrets from Claude Code
+## Hide secrets from Claude Code, Codex and other agents
+
+Paste this into your agent:
+
+```text
+Read https://raw.githubusercontent.com/skyhook-io/redact/main/docs/agents.md and set up redact for yourself.
+```
+
+Or do it yourself:
 
 ```sh
 redact install claude-code
+redact install codex          # then trust the hook: /hooks in Codex
 ```
 
-From then on, Claude Code gets the output of shell commands and the results of MCP tools without the secrets in them. That includes commands that fail or run in the background, which a Claude Code hook alone can't change. Your permission rules go on working, as they see the original command. `redact uninstall claude-code` undoes it.
+From then on, the agent gets the output of shell commands and the results of MCP tools without the secrets in them, also when a command fails. `redact uninstall ...` undoes it. For opencode there is [a short plugin](docs/agents.md#opencode), and for others [an instruction](docs/agents.md#other-agents).
 
-It does not cover files that Claude opens with its Read tool, or MCP calls that fail. **[How it works, and what it doesn't cover](docs/claude-code.md)**
+It does not cover files that the agent opens, or MCP calls that fail. **[How it works with each agent, and what it doesn't cover](docs/agents.md)**
 
 ## Use
 
@@ -85,7 +94,7 @@ Running it twice is safe: what is hidden already stays as it is.
 ```sh
 kubectl logs -f my-pod | redact                          # line by line, as they come
 kubectl get deploy my-app -o json | redact --json        # valid JSON in, valid JSON out
-redact -c 'terraform apply'                              # runs a command, and keeps its exit code
+redact -c 'terraform plan'                               # runs a command, and keeps its exit code
 ```
 
 **In your own AI agent or MCP server**, at the one place all tool results pass through:
@@ -168,7 +177,7 @@ No redactor catches everything. **Limit what an agent can read as well.**
 
 **Is it a secret scanner?** No. Scanners such as betterleaks search code and git history, so that you can revoke what leaked. `redact` cleans text on its way out, and also hides ordinary passwords, which have no known format.
 
-**How do I stop Claude Code from reading my secrets?** `redact install claude-code` hides them in shell output and MCP results. For files such as `.env`, add a rule to Claude Code's settings that denies reading them. [Both, step by step](docs/claude-code.md)
+**How do I stop Claude Code or Codex from reading my secrets?** `redact install claude-code` or `redact install codex` hides them in shell output and MCP results. For files such as `.env`, use the agent's own settings to deny reading them. [Both, step by step](docs/agents.md)
 
 **Does it send anything anywhere?** No. It makes no network calls, and it doesn't check whether a key works.
 

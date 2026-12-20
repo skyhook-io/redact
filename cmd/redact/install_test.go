@@ -23,6 +23,11 @@ func TestHook(t *testing.T) {
 			replaced(`[{"text":"DB_PASSWORD=[REDACTED]","type":"text"},{"data":"iVBORw0KGgo=","mimeType":"image/png","type":"image"}]`)},
 		{"MCP with JSON in the text", event + `[{"type":"text","text":"{\"user\":\"app\",\"password\":\"hunter2\"}"}]}`,
 			replaced(`[{"text":"{\"password\":\"[REDACTED]\",\"user\":\"app\"}","type":"text"}]`)},
+		{"Codex", `{"turn_id":"1","hook_event_name":"PostToolUse","tool_response":"DB_PASSWORD=hunter2\n"}`,
+			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\nDB_PASSWORD=[REDACTED]\n"}` + "\n"},
+		{"Codex, MCP", `{"turn_id":"1","hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"DB_PASSWORD=hunter2"}]}}`,
+			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\n{\"content\":[{\"text\":\"DB_PASSWORD=[REDACTED]\",\"type\":\"text\"}]}"}` + "\n"},
+		{"Codex, nothing to hide", `{"turn_id":"1","hook_event_name":"PostToolUse","tool_response":"fine"}`, ""},
 		{"MCP as a string", event + `"DB_PASSWORD=hunter2"}`, replaced(`"DB_PASSWORD=[REDACTED]"`)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -40,10 +45,12 @@ func TestHook(t *testing.T) {
 // A result that can't be checked is hidden, not let through.
 func TestHookHidesWhatItCannotCheck(t *testing.T) {
 	deep := strings.Repeat("[", 1500) + `"DB_PASSWORD=hunter2"` + strings.Repeat("]", 1500)
-	var out, errOut bytes.Buffer
-	code := run([]string{"hook"}, strings.NewReader(`{"hook_event_name":"PostToolUse","tool_response":`+deep+`}`), &out, &errOut)
-	if code == 0 && !strings.Contains(out.String(), "this result is hidden") || strings.Contains(out.String()+errOut.String(), "hunter2") {
-		t.Errorf("exit %d, %q, %q", code, out.String(), errOut.String())
+	for _, response := range []string{deep, `{"a":1,"a":2,"password":"hunter2"}`} {
+		var out, errOut bytes.Buffer
+		code := run([]string{"hook"}, strings.NewReader(`{"hook_event_name":"PostToolUse","tool_response":`+response+`}`), &out, &errOut)
+		if code != 0 || !strings.Contains(out.String(), "this result is hidden") || strings.Contains(out.String()+errOut.String(), "hunter2") {
+			t.Errorf("exit %d, %q, %q", code, out.String(), errOut.String())
+		}
 	}
 }
 
@@ -60,6 +67,7 @@ func claudeDir(t *testing.T, settings string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "it's here")
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	t.Setenv("CODEX_HOME", dir)
 	if settings != "" {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -67,6 +75,9 @@ func claudeDir(t *testing.T, settings string) string {
 		if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(settings), 0o640); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if real, err := filepath.EvalSymlinks(filepath.Dir(dir)); err == nil {
+		dir = filepath.Join(real, filepath.Base(dir))
 	}
 	return dir
 }
@@ -224,5 +235,79 @@ func TestWrapper(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err == nil || strings.Contains(string(out), "ran\n") || !strings.Contains(string(out), "no longer at") {
 		t.Errorf("without the program: %v, %s", err, out)
+	}
+}
+
+// What somebody else put there stays.
+func TestInstallLeavesOtherFilesAlone(t *testing.T) {
+	const own = "#!/bin/sh\necho mine\n"
+	for _, link := range []bool{false, true} {
+		dir := claudeDir(t, `{"hooks":{"PostToolUse":[{"matcher":"Bash|mcp__.*","hooks":[{"type":"command","command":"/opt/bin/redact-audit hook"}]}]}}`)
+		script, real := filepath.Join(dir, "redact-shell"), filepath.Join(dir, "redact-shell")
+		if link {
+			real = filepath.Join(dir, "mine")
+			if err := os.Symlink(real, script); err != nil {
+				t.Skip(err)
+			}
+		}
+		if err := os.WriteFile(real, []byte(own), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		before := read(t, filepath.Join(dir, "settings.json"))
+		var out, errOut bytes.Buffer
+		if code := run([]string{"install", "claude-code"}, nil, &out, &errOut); code != 1 {
+			t.Errorf("exit %d, %q", code, out.String())
+		}
+		if msg := mustRun(t, "uninstall", "claude-code"); !strings.HasPrefix(msg, "Nothing") {
+			t.Errorf("uninstall says %q", msg)
+		}
+		if read(t, script) != own || read(t, filepath.Join(dir, "settings.json")) != before {
+			t.Errorf("link %v: something changed", link)
+		}
+	}
+}
+
+func TestInstallWhileSettingsChange(t *testing.T) {
+	path := filepath.Join(claudeDir(t, `{"a":1}`), "settings.json")
+	o, before, err := readSettings(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"a":2}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.write(path, before); err == nil || read(t, path) != `{"a":2}` {
+		t.Errorf("%v, %s", err, read(t, path))
+	}
+}
+
+func TestInstallThroughALink(t *testing.T) {
+	dir := claudeDir(t, "{}")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skip(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", link)
+	mustRun(t, "install", "claude-code")
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	mustRun(t, "uninstall", "claude-code")
+	if got := read(t, filepath.Join(dir, "settings.json")); got != "{}\n" {
+		t.Errorf("left over: %s", got)
+	}
+}
+
+func TestInstallCodex(t *testing.T) {
+	dir := claudeDir(t, "")
+	mustRun(t, "install", "codex")
+	got := read(t, filepath.Join(dir, "hooks.json"))
+	if !strings.Contains(got, "\"PostToolUse\"") || !strings.Contains(got, " hook\"") || strings.Contains(got, prefixName) {
+		t.Errorf("%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "redact-shell")); err == nil {
+		t.Error("Codex needs no script")
+	}
+	mustRun(t, "uninstall", "codex")
+	if got := read(t, filepath.Join(dir, "hooks.json")); got != "{}\n" {
+		t.Errorf("left over: %s", got)
 	}
 }

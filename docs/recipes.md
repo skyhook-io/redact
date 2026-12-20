@@ -8,13 +8,14 @@ brew install skyhook-io/tap/redact
 go install github.com/skyhook-io/redact/cmd/redact@latest
 ```
 
-## How do I keep secrets out of Claude Code?
+## How do I keep secrets out of Claude Code, Codex or opencode?
 
 ```sh
 redact install claude-code
+redact install codex
 ```
 
-[What it does and what it doesn't cover](claude-code.md).
+[What it does, what it doesn't cover, and other agents](agents.md).
 
 ## How do I redact secrets from Go logs?
 

@@ -16,7 +16,8 @@ import (
 const drainTime = time.Second
 
 // runCommand runs a shell command with its output redacted, and returns its
-// exit code. Standard output and standard error stay apart.
+// exit code. Standard output and standard error stay apart. The command has no
+// terminal, and a line comes out once it is complete.
 //
 // The output goes through other redact processes, not through this one, so that
 // what the command leaves in the background can go on writing after this one
@@ -38,7 +39,7 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 		}
 		defer r.Close()
 		f := exec.Command(self)
-		f.Stdin, f.Stdout, f.Stderr = r, to, errOut
+		f.Stdin, f.Stdout = r, to    // not errOut, which it would keep open
 		f.SysProcAttr = ownSession() // outlives what stops the command
 		if err := f.Start(); err != nil {
 			w.Close()
@@ -48,7 +49,7 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 		return w, nil
 	}
 
-	cmd := exec.Command(shell(), "-c", command)
+	cmd := exec.Command(shell(), "-c", "--", command)
 	cmd.Stdin = stdin
 	stdout, err := filter(out)
 	if err != nil {
@@ -89,7 +90,7 @@ wait:
 	for range filters {
 		select {
 		case ferr := <-done:
-			if ferr != nil {
+			if ferr != nil && !brokenPipe(ferr) { // whoever read it has enough
 				return fail(fmt.Errorf("some output of the command is missing: %w", ferr))
 			}
 		case <-timeout:
@@ -103,13 +104,15 @@ wait:
 	return exitCode(cmd.ProcessState)
 }
 
-// shell returns the user's shell if it is one that takes the same commands as
-// sh, and otherwise the first of the usual ones that there is.
+// shell returns the shell that Claude Code was told to use or the user's, if it
+// takes the same commands as sh, and otherwise the first of the usual ones that
+// there is.
 func shell() string {
-	sh := os.Getenv("SHELL")
-	if base := filepath.Base(sh); base == "bash" || base == "zsh" {
-		if path, err := exec.LookPath(sh); err == nil {
-			return path
+	for _, sh := range []string{os.Getenv("CLAUDE_CODE_SHELL"), os.Getenv("SHELL")} {
+		if base := filepath.Base(sh); base == "bash" || base == "zsh" {
+			if path, err := exec.LookPath(sh); err == nil {
+				return path
+			}
 		}
 	}
 	if path, err := exec.LookPath("bash"); err == nil {

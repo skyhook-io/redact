@@ -75,6 +75,7 @@ func TestCommand(t *testing.T) {
 		{"reads standard input", "cat", "from stdin\n", "", 0},
 		{"is killed", "echo so far; kill -9 $$", "so far\n", "", 137},
 		{"is empty", "", "", "", 0},
+		{"starts with a dash", "-x 2>/dev/null", "", "", 127},
 		{"keeps files as they are", `f=$(mktemp); echo DB_PASSWORD=hunter2 > "$f"; wc -c < "$f" | tr -d " "; rm "$f"`, "20\n", "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -178,5 +179,27 @@ func TestCommandArguments(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if code := run([]string{"--version"}, nil, &out, &errOut); code != 0 || !strings.HasPrefix(out.String(), "redact ") || len(out.String()) < len("redact x\n") {
 		t.Errorf("--version: exit %d, %q", code, out.String())
+	}
+}
+
+// When nobody reads on, it ends like any other command, without a message.
+func TestCommandWithAClosedReader(t *testing.T) {
+	cmd := program(t, "-c", "yes")
+	var errOut bytes.Buffer
+	cmd.Stderr = &errOut
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := out.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	out.Close()
+	_ = cmd.Wait()
+	if code := cmd.ProcessState.ExitCode(); code == 0 || code == 1 || strings.Contains(errOut.String(), "redact:") {
+		t.Errorf("exit %d, %q", code, errOut.String())
 	}
 }

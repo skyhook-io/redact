@@ -1,0 +1,490 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+)
+
+// hookMatcher names the tools whose results go through the hook. The same
+// names work in Claude Code and Codex.
+const hookMatcher = "Bash|mcp__.*"
+
+// Claude Code also gets CLAUDE_CODE_SHELL_PREFIX. It sends every shell command
+// through wrapper, which hides secrets before Claude Code sees them, also in
+// the output of a command that fails or runs in the background. The hook can't,
+// as Claude Code doesn't let hooks change what a failed call returned.
+const prefixName = "CLAUDE_CODE_SHELL_PREFIX"
+
+// wrapperMark is how this program knows its own script.
+const wrapperMark = "# Written by \"redact install claude-code\"."
+
+// wrapper is the script that the prefix names. The prefix can't have arguments:
+// Claude Code takes it for the path of a program when it starts an MCP server.
+//
+// Claude Code also runs hooks and MCP servers through it. Their output is a
+// protocol, so it must not change. Only they have CLAUDE_PROJECT_DIR:
+// https://code.claude.com/docs/en/mcp
+const wrapper = `#!/bin/sh
+` + wrapperMark + ` To remove it: redact uninstall claude-code
+# Claude Code runs its shell commands through this, to hide the secrets in what they print.
+if [ -n "$CLAUDE_PROJECT_DIR" ]; then # a hook or an MCP server
+	command -v bash >/dev/null && exec bash -c "$1"
+	exec sh -c "$1"
+fi
+if [ ! -x %[1]s ]; then
+	echo "redact is no longer at "%[1]s", so this command was not run. Install it again, or remove $0 and CLAUDE_CODE_SHELL_PREFIX from the settings of Claude Code." >&2
+	exit 127
+fi
+exec %[1]s -c "$1"
+`
+
+// agent is a coding agent that this program can set up.
+type agent struct {
+	dirEnv, dir string // where its configuration is
+	file        string // the one with its hooks
+	wrapper     string // where the script goes, or ""
+	installed   string // what to say afterwards
+}
+
+var agents = map[string]agent{
+	"claude-code": {
+		dirEnv: "CLAUDE_CONFIG_DIR", dir: ".claude", file: "settings.json", wrapper: "redact-shell",
+		installed: `Done. From its next session on, Claude Code gets shell output and the results of MCP tools without the secrets in them.
+
+To try it, start claude and ask it to run:
+  echo DB_PASSWORD=hunter2
+
+Not covered: files that Claude opens with its Read tool, and MCP calls that fail.
+`,
+	},
+	"codex": {
+		dirEnv: "CODEX_HOME", dir: ".codex", file: "hooks.json",
+		installed: `Almost done. Codex runs a new hook only after you have reviewed it:
+  start codex, enter /hooks, and trust the one that runs "redact hook"
+
+After that, Codex gets shell output and the results of MCP tools without the secrets in them. To try it, ask it to run:
+  echo DB_PASSWORD=hunter2
+
+Not covered: MCP calls that fail, and what a command prints while it is still running.
+`,
+	},
+}
+
+// paths returns the files to change. It follows links to the directory, so that
+// they are the same however it is named, and can create it first.
+func (a agent) paths(create bool) (settings, wrapper string, err error) {
+	dir := os.Getenv(a.dirEnv)
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", "", err
+		}
+		dir = filepath.Join(home, a.dir)
+	}
+	if dir, err = filepath.Abs(dir); err != nil {
+		return "", "", err
+	}
+	if create {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", "", err
+		}
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	if a.wrapper != "" {
+		wrapper = filepath.Join(dir, a.wrapper)
+	}
+	return filepath.Join(dir, a.file), wrapper, nil
+}
+
+func install(name string, out io.Writer) error {
+	if runtime.GOOS == "windows" {
+		return errors.New("this doesn't work on Windows yet, only in WSL")
+	}
+	a := agents[name]
+	path, script, err := a.paths(true)
+	if err != nil {
+		return err
+	}
+	self, err := stablePath()
+	if err != nil {
+		return err
+	}
+	settings, before, err := readSettings(path)
+	if err != nil {
+		return err
+	}
+	if err := settings.add(script, hookCommand(self)); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if script != "" {
+		if ours, err := isOurScript(script); err != nil {
+			return err
+		} else if !ours {
+			return fmt.Errorf("there is already another %s, which was left as it is. Nothing was changed", script)
+		}
+		if err := replaceFile(script, fmt.Appendf(nil, wrapper, shellQuote(self)), 0o755); err != nil {
+			return err
+		}
+	}
+	if err := settings.write(path, before); err != nil {
+		return err
+	}
+	changed := "\nChanged  " + path + "\n"
+	if script != "" {
+		changed += "Created  " + script + "\n"
+	}
+	if script != "" && os.Getenv("CLAUDE_PROJECT_DIR") != "" {
+		changed = "\nCLAUDE_PROJECT_DIR is set here. If you set it yourself, remove it: with it, nothing is hidden in shell output.\n" + changed
+	}
+	_, err = io.WriteString(out, a.installed+changed+"To undo  redact uninstall "+name+"\n")
+	return err
+}
+
+func uninstall(name string, out io.Writer) error {
+	path, script, err := agents[name].paths(false)
+	if err != nil {
+		return err
+	}
+	self, err := stablePath()
+	if err != nil {
+		return err
+	}
+	settings, before, err := readSettings(path)
+	if err != nil {
+		return err
+	}
+	removed, err := settings.remove(script, hookCommand(self))
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if removed {
+		if err := settings.write(path, before); err != nil {
+			return err
+		}
+	}
+	msg := "Done. From its next session on, it gets everything as it is again.\n"
+	if script != "" {
+		// Only now, as without it no command would run.
+		ours, err := isOurScript(script)
+		if err != nil {
+			return err
+		}
+		if ours {
+			switch err := os.Remove(script); {
+			case err == nil:
+				removed = true
+				msg += "Restart the sessions that are open now: they can't run commands any more.\n"
+			case !errors.Is(err, fs.ErrNotExist):
+				return err
+			}
+		}
+	}
+	if !removed {
+		msg = "Nothing to undo: it was not installed.\n"
+	}
+	_, err = io.WriteString(out, msg)
+	return err
+}
+
+// isOurScript says whether this program may write or remove the file: it wrote
+// it, or there is none.
+func isOurScript(path string) (bool, error) {
+	st, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil || !st.Mode().IsRegular() {
+		return false, err
+	}
+	b, err := os.ReadFile(path)
+	return bytes.Contains(b, []byte("\n"+wrapperMark)), err
+}
+
+func hookCommand(self string) string { return shellQuote(self) + " hook" }
+
+// stablePath returns the path of this program that stays the same after an
+// update. Homebrew, for one, has the version in the real path, and a link in
+// the PATH.
+func stablePath() (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if path, err := exec.LookPath("redact"); err == nil {
+		a, aerr := os.Stat(self)
+		b, berr := os.Stat(path)
+		if aerr == nil && berr == nil && os.SameFile(a, b) {
+			return filepath.Abs(path)
+		}
+	}
+	return self, nil
+}
+
+// object is a JSON object whose fields keep their order and their text.
+type object []field
+
+type field struct {
+	key   string
+	value json.RawMessage
+}
+
+func (o *object) UnmarshalJSON(b []byte) error {
+	*o = nil
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return errors.New("there is something else where an object should be")
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		f := field{key: key.(string)}
+		if err := dec.Decode(&f.value); err != nil {
+			return err
+		}
+		*o = append(*o, f)
+	}
+	return nil
+}
+
+func (o object) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, f := range o {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		key, err := json.Marshal(f.key)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(key)
+		b.WriteByte(':')
+		b.Write(f.value)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+// read decodes the field into v, and leaves v alone if there is none.
+func (o object) read(key string, v any) error {
+	for _, f := range o {
+		if f.key == key {
+			if err := json.Unmarshal(f.value, v); err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+		}
+	}
+	return nil
+}
+
+// set replaces the field or adds it at the end. A nil v removes it.
+func (o *object) set(key string, v any) error {
+	var value json.RawMessage
+	if v != nil {
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(v); err != nil {
+			return err
+		}
+		value = bytes.TrimSpace(b.Bytes())
+	}
+	for i, f := range *o {
+		if f.key == key {
+			if v == nil {
+				*o = append((*o)[:i], (*o)[i+1:]...)
+			} else {
+				(*o)[i].value = value
+			}
+			return nil
+		}
+	}
+	if v != nil {
+		*o = append(*o, field{key, value})
+	}
+	return nil
+}
+
+// readSettings also returns the content of the file. There are no fields if it
+// doesn't exist yet.
+func readSettings(path string) (object, []byte, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && len(bytes.TrimSpace(b)) == 0 {
+		return nil, b, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var o object
+	if err := json.Unmarshal(b, &o); err != nil {
+		return nil, nil, fmt.Errorf("%s is not valid JSON, so it was left as it is: %w", path, err)
+	}
+	return o, b, nil
+}
+
+// parts returns the fields that this program changes.
+func (o object) parts() (env, hooks object, post []json.RawMessage, err error) {
+	err = errors.Join(o.read("env", &env), o.read("hooks", &hooks))
+	if err == nil {
+		err = hooks.read("PostToolUse", &post)
+	}
+	return env, hooks, post, err
+}
+
+// add puts in the hook and, if there is a script, the prefix that names it.
+func (o *object) add(script, hook string) error {
+	if _, err := o.remove(script, hook); err != nil { // an earlier installation
+		return err
+	}
+	env, hooks, post, err := o.parts()
+	if err != nil {
+		return err
+	}
+	if script != "" {
+		var prefix string
+		if err := env.read(prefixName, &prefix); err != nil {
+			return err
+		}
+		if prefix != "" {
+			return fmt.Errorf("%s is already set, to %s, and there can be only one. Nothing was changed", prefixName, prefix)
+		}
+		if err := errors.Join(env.set(prefixName, script), o.set("env", env)); err != nil {
+			return err
+		}
+	}
+	var entry object
+	err = errors.Join(
+		entry.set("matcher", hookMatcher),
+		entry.set("hooks", []struct {
+			Type    string `json:"type"`
+			Command string `json:"command"`
+		}{{"command", hook}}))
+	if err != nil {
+		return err
+	}
+	encoded, err := entry.MarshalJSON()
+	if err != nil {
+		return err
+	}
+	return errors.Join(hooks.set("PostToolUse", append(post, encoded)), o.set("hooks", hooks))
+}
+
+// remove takes out what add put in, and says whether there was anything.
+func (o *object) remove(script, hook string) (bool, error) {
+	env, hooks, post, err := o.parts()
+	if err != nil {
+		return false, err
+	}
+	removed := false
+	var prefix string
+	if err := env.read(prefixName, &prefix); err != nil {
+		return false, err
+	}
+	if script != "" && prefix == script {
+		removed = true
+		if err := env.set(prefixName, nil); err != nil {
+			return false, err
+		}
+		if err := o.setOrRemove("env", env, len(env) == 0); err != nil {
+			return false, err
+		}
+	}
+	var kept []json.RawMessage
+	for _, raw := range post {
+		var entry struct {
+			Matcher string
+			Hooks   []struct{ Command string }
+		}
+		if err := json.Unmarshal(raw, &entry); err != nil {
+			return false, fmt.Errorf("PostToolUse: %w", err)
+		}
+		if entry.Matcher == hookMatcher && len(entry.Hooks) == 1 && isOurHook(entry.Hooks[0].Command, hook) {
+			removed = true
+			continue
+		}
+		kept = append(kept, raw)
+	}
+	if len(kept) < len(post) {
+		if err := hooks.setOrRemove("PostToolUse", kept, len(kept) == 0); err != nil {
+			return false, err
+		}
+		if err := o.setOrRemove("hooks", hooks, len(hooks) == 0); err != nil {
+			return false, err
+		}
+	}
+	return removed, nil
+}
+
+func (o *object) setOrRemove(key string, v any, remove bool) error {
+	if remove {
+		v = nil
+	}
+	return o.set(key, v)
+}
+
+// isOurHook also knows the hook of a redact that was somewhere else.
+func isOurHook(command, hook string) bool {
+	path, ok := strings.CutSuffix(command, " hook")
+	return command == hook || ok && filepath.Base(strings.Trim(path, "'")) == "redact"
+}
+
+// write replaces the file, unless somebody else has changed it since it had the
+// content before.
+func (o object) write(path string, before []byte) error {
+	compact, err := o.MarshalJSON()
+	if err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	if err := json.Indent(&b, compact, "", "  "); err != nil {
+		return err
+	}
+	b.WriteByte('\n')
+	now, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if !bytes.Equal(now, before) {
+		return fmt.Errorf("%s has just been changed by something else, so it was left as it is; try again", path)
+	}
+	return replaceFile(path, b.Bytes(), 0o600)
+}
+
+// replaceFile replaces a file in one step, so that nobody reads half of it. It
+// keeps the permissions of the old one, and a link to it.
+func replaceFile(path string, b []byte, mode fs.FileMode) error {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	if st, err := os.Stat(path); err == nil && mode&0o111 == 0 {
+		mode = st.Mode().Perm()
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".redact-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(b)
+	if err = errors.Join(err, tmp.Chmod(mode), tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+// shellQuote returns s as one word for sh.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
