@@ -20,7 +20,7 @@ const codexNote = "[redact hid secrets in this result. That alone does not mean 
 // prints "kind: Secret" last. So the agent gets cutNote instead.
 const (
 	codexCut = "Warning: truncated output (original token count:"
-	cutNote  = "[redact: this result was too long to check for secrets, so it is hidden. That does not mean that the call failed. If the command only reads, run it again as: redact -c 'command' > out 2> err   Then print these files in parts. If it changes something, don't repeat it, but look at what it did.]"
+	cutNote  = "[redact: this result was too long to check for secrets, so it is hidden. That does not mean that the call failed. If the command only reads, run it again as: d=$(mktemp -d); redact -c 'command' > $d/out 2> $d/err; ls -l $d/*   Then print these files in parts. If it changes something, don't repeat it, but look at what it did.]"
 )
 
 // runHook is a PostToolUse hook for Claude Code and Codex: it reads the call as

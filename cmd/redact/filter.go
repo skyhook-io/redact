@@ -92,6 +92,8 @@ func (f *filter) wait(timeout context.Context) error {
 		return err
 	case <-timeout.Done():
 		select {
+		case <-f.readAll:
+			return <-f.done
 		case err := <-f.done:
 			return err
 		default:

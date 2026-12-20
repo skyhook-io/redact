@@ -100,7 +100,7 @@ It adds a [`PostToolUse` hook](https://developers.openai.com/codex/hooks), `reda
 Four things to know:
 
 - **Output of a command that is still running is not hidden.** Codex calls the hook when the command ends. For one that you follow, let Codex run `redact -c 'command'`.
-- **Very long output is hidden**, as Codex shows the hook only parts of it. The agent gets a note on how to get it: `redact -c 'command' > out 2> err`, and then these files in parts. For a command that changes something, such as a deployment, start with that, so that it needn't run twice.
+- **Very long output is hidden**, as Codex shows the hook only parts of it. The agent gets a note on how to get it: through `redact -c` into new files, and then these in parts. For a command that changes something, such as a deployment, start with that, so that it needn't run twice.
 - **When there was a secret, Codex shows the result like an error and without the exit code.** That is how Codex lets a hook replace a result. `redact` puts a line before the result that says so. Results without secrets stay as they are.
 - **Only what goes to the model is changed.** Codex's session files on your disk still have the output as it was. To keep a secret out of them too, the command has to run as `redact -c 'command'`.
 
@@ -121,7 +121,7 @@ const files = ["read", "edit", "write", "apply_patch"]
 const savedIn = (args, result) =>
   /[\\/]opencode[\\/]tool-output[\\/]/.test(args?.filePath) ? args.filePath : result.metadata?.outputPath
 const note = (path) =>
-  `[redact: this output is too long to check in parts, so it is hidden. To see it, run: redact < '${path}' > FILE   Then print FILE in parts.]`
+  `[redact: this output is too long to check in parts, so it is hidden. To see it, run: f=$(mktemp); redact < '${path.replaceAll("'", "'\\''")}' > $f; echo $f   Then print that file in parts.]`
 
 const clean = (text) => {
   const run = spawnSync("redact", { input: text, encoding: "utf8", maxBuffer: 1 << 28 })

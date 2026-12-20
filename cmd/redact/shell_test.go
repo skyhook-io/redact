@@ -206,6 +206,37 @@ func TestCommandOutputIsComplete(t *testing.T) {
 	}
 }
 
+// The same for an error message while something holds the other stream. Which of
+// the two is noticed first is up to chance, so it runs a few times.
+func TestCommandErrorsAreComplete(t *testing.T) {
+	const n = 400000
+	for i := range 6 {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			t.Parallel()
+			cmd := program(t, "-c", "sleep 4 2>/dev/null & { head -c "+strconv.Itoa(n)+" /dev/zero | tr '\\0' a; } >&2")
+			errOut, err := cmd.StderrPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			var ended atomic.Bool
+			go func() {
+				_, _ = cmd.Process.Wait()
+				ended.Store(true)
+			}()
+			time.Sleep(drainTime + 500*time.Millisecond)
+			if ended.Load() {
+				t.Error("it has ended, and nobody has read its errors yet")
+			}
+			if got, err := io.ReadAll(errOut); err != nil || len(got) < n {
+				t.Errorf("%d bytes, %v", len(got), err)
+			}
+		})
+	}
+}
+
 // The mark is taken out, wherever the reads cut it.
 func TestFilterInput(t *testing.T) {
 	const mark = "\x00MARK\x00"

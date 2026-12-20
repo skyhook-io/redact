@@ -120,11 +120,11 @@ func install(name string, out io.Writer) error {
 		return errors.New("this doesn't work on Windows yet, only in WSL")
 	}
 	a := agents[name]
-	path, script, err := a.paths(true)
+	self, err := stablePath()
 	if err != nil {
 		return err
 	}
-	self, err := stablePath()
+	path, script, err := a.paths(true)
 	if err != nil {
 		return err
 	}
