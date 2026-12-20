@@ -367,11 +367,14 @@ func TestUninstallAfterAMove(t *testing.T) {
 	}
 }
 
-func TestIsOurPrefix(t *testing.T) {
-	for prefix, want := range map[string]bool{"/new/redact-shell": true, "/gone/redact-shell": true, "redact-shell": false, "/gone/other": false, "": false} {
-		if got := isOurPrefix(prefix, "/new/redact-shell"); got != want {
-			t.Errorf("%q: %v", prefix, got)
-		}
+func TestUninstallLeavesAnotherPrefix(t *testing.T) {
+	const own = `{"env":{"CLAUDE_CODE_SHELL_PREFIX":"/gone/redact-shell"}}`
+	dir := claudeDir(t, own)
+	if msg := mustRun(t, "uninstall", "claude-code"); !strings.HasPrefix(msg, "Nothing") {
+		t.Errorf("it says %q", msg)
+	}
+	if got := read(t, filepath.Join(dir, "settings.json")); got != own {
+		t.Errorf("now %s", got)
 	}
 }
 

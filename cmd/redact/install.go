@@ -165,7 +165,7 @@ func uninstall(name string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	self, err := stablePath()
+	self, err := os.Executable() // go run is fine here
 	if err != nil {
 		return err
 	}
@@ -425,20 +425,6 @@ func (o *object) remove(script, hook string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	removed := false
-	var prefix string
-	if err := env.read(prefixName, &prefix); err != nil {
-		return false, err
-	}
-	if isOurPrefix(prefix, script) {
-		removed = true
-		if err := env.set(prefixName, nil); err != nil {
-			return false, err
-		}
-		if err := o.setOrRemove("env", env, len(env) == 0); err != nil {
-			return false, err
-		}
-	}
 	var kept []json.RawMessage
 	for _, raw := range post {
 		var entry struct {
@@ -449,7 +435,6 @@ func (o *object) remove(script, hook string) (bool, error) {
 			return false, fmt.Errorf("PostToolUse: %w", err)
 		}
 		if entry.Matcher == hookMatcher && len(entry.Hooks) == 1 && isOurHook(entry.Hooks[0].Command, hook) {
-			removed = true
 			continue
 		}
 		kept = append(kept, raw)
@@ -459,6 +444,20 @@ func (o *object) remove(script, hook string) (bool, error) {
 			return false, err
 		}
 		if err := o.setOrRemove("hooks", hooks, len(hooks) == 0); err != nil {
+			return false, err
+		}
+	}
+	removed := len(kept) < len(post)
+	var prefix string
+	if err := env.read(prefixName, &prefix); err != nil {
+		return false, err
+	}
+	if isOurPrefix(prefix, script, removed) {
+		removed = true
+		if err := env.set(prefixName, nil); err != nil {
+			return false, err
+		}
+		if err := o.setOrRemove("env", env, len(env) == 0); err != nil {
 			return false, err
 		}
 	}
@@ -477,21 +476,24 @@ func (o *object) setOrRemove(key string, v any, remove bool) error {
 func isOurHook(command, hook string) bool {
 	path, ok1 := strings.CutPrefix(command, "'")
 	path, ok2 := strings.CutSuffix(path, hook[strings.LastIndex(hook, "' "):])
-	return command == hook || ok1 && ok2 && !strings.Contains(path, "'") && filepath.Base(path) == "redact"
+	return command == hook || ok1 && ok2 && !strings.Contains(strings.ReplaceAll(path, `'\''`, ""), "'") && filepath.Base(path) == "redact"
 }
 
-// isOurPrefix also knows the script by another path to it, or by the one that it
-// had before the directory was moved.
-func isOurPrefix(prefix, script string) bool {
+// isOurPrefix also knows the script by another path to it. If our hook was there
+// too, it also knows the path from before the directory was moved.
+func isOurPrefix(prefix, script string, hadHook bool) bool {
 	if script == "" || prefix == "" {
 		return false
 	}
+	if prefix == script {
+		return true
+	}
 	there, err := os.Stat(prefix)
 	if errors.Is(err, fs.ErrNotExist) {
-		return filepath.IsAbs(prefix) && filepath.Base(prefix) == filepath.Base(script)
+		return hadHook && filepath.Base(prefix) == filepath.Base(script)
 	}
 	st, serr := os.Stat(script)
-	return prefix == script || err == nil && serr == nil && os.SameFile(there, st)
+	return err == nil && serr == nil && os.SameFile(there, st)
 }
 
 // write replaces the file, unless somebody else has changed it since it had the

@@ -57,3 +57,27 @@ func countCtrlC() {
 	_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
 	time.Sleep(time.Second)
 }
+
+func TestCommandClosesItsInput(t *testing.T) {
+	cmd := program(t, "-c", "exec <&-; echo closed; sleep 2")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := bufio.NewReader(out).ReadString('\n'); line != "closed\n" {
+		t.Errorf("got %q, %v", line, err)
+	}
+	if _, err := in.Write([]byte("x")); err == nil {
+		t.Error("the input is still open")
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Error(err)
+	}
+}

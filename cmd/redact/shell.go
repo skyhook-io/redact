@@ -63,11 +63,16 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 	// What stops this process is meant for the command. Ctrl-C reaches both, and
 	// must not come twice, so that is only caught.
 	signals := make(chan os.Signal, 4)
-	signal.Notify(signals, forwarded...)
+	for _, s := range forwarded {
+		if !signal.Ignored(s) { // as after nohup
+			signal.Notify(signals, s)
+		}
+	}
 	defer signal.Stop(signals)
 	if err := cmd.Start(); err != nil {
 		return fail(err)
 	}
+	stdin.Close() // only the command reads it, so who writes it learns when it stops
 	go func() {
 		for s := range signals {
 			if s != os.Interrupt {

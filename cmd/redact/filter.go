@@ -83,7 +83,12 @@ func (f *filter) wait(timeout context.Context) error {
 	case err := <-f.done:
 		return err
 	case <-timeout.Done():
-		return nil
+		select {
+		case err := <-f.done:
+			return err
+		default:
+			return nil
+		}
 	}
 }
 
