@@ -80,7 +80,7 @@ type walkCtx struct {
 	secretData   bool
 	pluralStrong bool
 	// secretKeys says that the map is called so, as in a Bitnami chart.
-	secretKeys bool
+	secretKeys   bool
 	directHide   bool
 	directNoNum  bool
 	inSecretList bool
