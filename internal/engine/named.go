@@ -380,7 +380,7 @@ func (n *name) separator(line string) (form, int) {
 		// name= value has no value, name= "value" has, as has a whole line, or a
 		// password at the end of one.
 		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'' ||
-			val > i+1 && (startsMessage(line, start) && isOneValue(restOfLine(line, val)) || !isAllUpperName(line[start:end]) && isLonePassword(restOfLine(line, val)))) {
+			val > i+1 && (startsMessage(line, start) && isOneValue(restOfLine(line, val)) || !flag && !isAllUpperName(line[start:end]) && isLonePassword(restOfLine(line, val)))) {
 			return formAssign, val
 		}
 		if skipHSpace(line, i+1) == len(line) {
@@ -407,22 +407,31 @@ func (n *name) separator(line string) (form, int) {
 
 // isEnvWithEquals reports whether the name is that of an environment variable
 // whose value starts with =, as env and docker inspect print it: DB_PASSWORD==x.
-// In code == compares, so the name must be the first thing on its line or in its
-// string, and the value the rest of that and look like a password.
+// In code == compares, so the name must be the first thing on its line, not
+// indented, or in its string, and the value the rest of that and look like a
+// password.
 func isEnvWithEquals(line string, start, end int) bool {
 	if !strings.HasPrefix(line[end:], "==") || !isAllUpperName(line[start:end]) {
 		return false
 	}
-	after := scanUnquoted(line, end+1)
-	if v := strings.TrimLeft(line[end:after], "="); !isCredential(v) || v[len(v)-1] == ':' {
-		return false
+	// This comes first, as a long line can have many names.
+	var quote byte
+	if start > 0 && !strings.HasSuffix(line[:start], "export ") && !(strings.HasSuffix(line[:start], "- ") && startsLine(line, start)) {
+		if quote = line[start-1]; quote != '"' && quote != '\'' {
+			return false
+		}
 	}
-	if startsLine(line, start) || strings.HasSuffix(line[:start], "export ") {
-		return skipHSpace(line, after) == len(line)
+	rest := line // up to the closing quote
+	if quote != 0 {
+		i := strings.IndexByte(line[end:], quote)
+		if i < 0 {
+			return false
+		}
+		rest = strings.TrimRight(line[:end+i], "\\")
 	}
-	quote := line[start-1]
-	after += countBackslashesForward(line, after)
-	return (quote == '"' || quote == '\'') && after < len(line) && line[after] == quote
+	after := scanUnquoted(rest, end+1)
+	v := strings.TrimLeft(rest[end:after], "=")
+	return isCredential(v) && v[len(v)-1] != ':' && skipHSpace(rest, after) == len(rest)
 }
 
 // endsInPw reports whether name is pw or ends in it as smtpPw does. It can also
@@ -448,6 +457,9 @@ func startsMessage(line string, i int) bool {
 // command that a shell runs with it, the rest of a message.
 func isLonePassword(s string) bool {
 	s = strings.TrimSpace(s)
+	if isAllUpperName(s) && strings.IndexByte(s, '_') >= 0 {
+		return false // AWS_S3_BUCKET
+	}
 	return isCredential(s) && strings.IndexAny(s, " \t=[](){}#\"'") < 0 && !harmless(s)
 }
 

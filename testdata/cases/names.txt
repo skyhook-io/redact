@@ -214,11 +214,14 @@ ok password= user=anna
 DB_PASSWORD= «hunter2»	HOST=db
 GET /login?password= HTTP/1.1
 mysql --password= --host=db
+mysql -u root --password= staging2
 env DB_PASSWORD= printenv
 DB_PASSWORD==expected && enabled
 DB_PASSWORD==expected)
 DB_PASSWORD===undefined
   DB_PASSWORD==expected
+    PASSWORD==PASSWORD2
+- DB_PASSWORD=«=a3J8qa610x»
 if password == expected_val
 if token==other_val
 password==expected
@@ -348,6 +351,10 @@ if password:
 --- input
 token:
 Sommerberlin42
+--- end
+--- input
+password=
+AWS_S3_BUCKET
 --- end
 --- input
 passwords:
