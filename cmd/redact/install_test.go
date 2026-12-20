@@ -367,6 +367,22 @@ func TestUninstallAfterAMove(t *testing.T) {
 	}
 }
 
+func TestUninstallWithoutTheScriptItself(t *testing.T) {
+	dir := claudeDir(t, "{}")
+	mustRun(t, "install", "claude-code")
+	script := filepath.Join(dir, "redact-shell")
+	if err := os.Remove(script); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "gone"), script); err != nil {
+		t.Skip(err)
+	}
+	mustRun(t, "uninstall", "claude-code")
+	if got := read(t, filepath.Join(dir, "settings.json")); got != "{}\n" {
+		t.Errorf("left over: %s", got)
+	}
+}
+
 func TestUninstallLeavesAnotherPrefix(t *testing.T) {
 	const own = `{"env":{"CLAUDE_CODE_SHELL_PREFIX":"/gone/redact-shell"}}`
 	dir := claudeDir(t, own)

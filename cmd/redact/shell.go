@@ -90,15 +90,21 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 	}
 	timeout, cancel := context.WithTimeout(context.Background(), drainTime)
 	defer cancel()
+	closed := false
 	for _, f := range filters {
 		ferr := f.wait(timeout)
-		if ferr != nil && !brokenPipe(ferr) { // whoever read it has enough
+		if brokenPipe(ferr) { // whoever read it has enough
+			closed = true
+		} else if ferr != nil {
 			return fail(fmt.Errorf("some output of the command is missing: %w", ferr))
 		}
 	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		return fail(err)
+	}
+	if closed && cmd.ProcessState.Success() {
+		return 128 + 13 // as if SIGPIPE had stopped it
 	}
 	return endLike(cmd.ProcessState)
 }

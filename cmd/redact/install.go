@@ -178,8 +178,10 @@ func uninstall(name string, out io.Writer) error {
 		if ours, err = isOurScript(script); err != nil {
 			return err
 		}
-		if !ours {
-			script = "" // and a prefix that names it isn't ours either
+		// Without the script no command would run, so a prefix that names it goes,
+		// also if it is a link to nothing. But it stays if another program is there.
+		if _, err := os.Stat(script); !ours && err == nil {
+			script = ""
 		}
 	}
 	removed, err := settings.remove(script, a.hookCommand(self))
@@ -396,7 +398,7 @@ func (o *object) add(script, hook string) error {
 			return err
 		}
 		if prefix != "" {
-			return fmt.Errorf("%s is already set, to %s, and there can be only one. Nothing was changed", prefixName, prefix)
+			return fmt.Errorf("%s is already set to something else, and there can be only one. Nothing was changed", prefixName)
 		}
 		if err := errors.Join(env.set(prefixName, script), o.set("env", env)); err != nil {
 			return err

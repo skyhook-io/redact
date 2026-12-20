@@ -73,7 +73,7 @@ Why not just the hook? Claude Code doesn't let hooks change the output of a comm
 
 Claude Code also starts hooks and local MCP servers through the script. It recognizes them by `CLAUDE_PROJECT_DIR`, which Claude Code sets only for them, and doesn't touch what they print. If you set `CLAUDE_PROJECT_DIR` yourself, for example in your shell profile, nothing is hidden in what failed commands print.
 
-Claude Code takes only one shell prefix, so if you have one already, `redact` changes nothing and says so.
+Claude Code takes only one shell prefix, so if you have one already, `redact` changes nothing and says so. It looks only at your own settings: a `CLAUDE_CODE_SHELL_PREFIX` in the settings of a project or of your organization takes precedence, and then nothing is hidden in what failed commands print there.
 
 To hide secrets only in the results of some MCP tools, leave out the installation and add this to your settings:
 

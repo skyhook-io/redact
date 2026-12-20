@@ -126,7 +126,7 @@ func TestCommandWithSomethingInTheBackground(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	cmd := program(t, "-c", "(sleep 4; echo DB_PASSWORD=hunter2; echo end) & echo started")
+	cmd := program(t, "-c", "unsetopt bg_nice 2>/dev/null; (sleep 4; echo DB_PASSWORD=hunter2; echo end) & echo started")
 	cmd.Stdout, cmd.Stderr = f, f
 	start := time.Now()
 	if err := cmd.Run(); err != nil {
