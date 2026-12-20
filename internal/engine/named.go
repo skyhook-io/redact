@@ -1056,7 +1056,27 @@ func isRandom(v string, strict bool) bool {
 	if !digit || !upper && !lower || turns < 3 && (len(v) < 20 || !isMixedCase(v)) {
 		return false
 	}
-	return upper && lower || !strict && (!sep || run >= 32 || isUUID(v[max(0, len(v)-36):]))
+	return upper && lower && !isObjectPath(v) || !strict && (!sep || run >= 32 || isUUID(v[max(0, len(v)-36):]))
+}
+
+// isObjectPath reports whether v is a path of names and kinds, such as
+// argocd/Application/checkout-v2-pr-123: each part is in lower case, or words
+// that start with a capital letter and have no digits.
+func isObjectPath(v string) bool {
+	if !strings.Contains(v, "/") {
+		return false
+	}
+	for part := range strings.SplitSeq(v, "/") {
+		name, kind := true, len(part) > 1 && isUpper(part[0])
+		for i := 0; i < len(part); i++ {
+			name = name && !isUpper(part[i])
+			kind = kind && (isLower(part[i]) || isUpper(part[i]) && i+1 < len(part) && isLower(part[i+1]))
+		}
+		if !name && !kind {
+			return false
+		}
+	}
+	return true
 }
 
 // isGenerated reports whether v, in an environment variable that may hold a

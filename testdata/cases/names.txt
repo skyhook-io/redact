@@ -1050,6 +1050,9 @@ kubectl set env deployment/demo 'DB_PASSWORD=«one BlueHorse42»'
 existingSecretPasswordKey: redis-password
 existingSecretPassword: redis-password
 existingSecretKey: redis-password
+{"key":"argocd/Application/checkout-v2-pr-123"}
+{"key":"flux-system/HelmRelease/web-2024-a1b2"}
+{"key":"«aB3xK9mZ2/qP8wL4vT6/nR5sY7uH»"}
 password: $__file{/etc/secrets/db-password}
 # named-value
 existingPassword=«BlueHorse42»
