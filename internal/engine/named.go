@@ -769,6 +769,13 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		end += at
 	default:
 		end = scanUnquoted(line, at)
+		if end == at && at+2 < len(line) && line[at] == '\\' {
+			// password=\reallysecret123: what looks like the end of a line may
+			// be the start of the value.
+			if e := scanUnquoted(line, at+2); isCredential(line[at+1:e]) && !strings.ContainsAny(line[at+1:e], "=:") {
+				end = e
+			}
+		}
 		if end > at+1 && line[end-1] == '.' && line[end-2] != '.' && (end == len(line) || isSpace(line[end])) {
 			end-- // the end of a sentence
 		}
