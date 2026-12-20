@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -221,6 +222,10 @@ func isOurScript(path string) (bool, error) {
 
 func (a agent) hookCommand(self string) string { return shellQuote(self) + " " + a.hook }
 
+// goRun matches where go run puts a program: in a temporary directory, or in the
+// build cache.
+var goRun = regexp.MustCompile(`/go-build\d+/b\d+/exe/|/[0-9a-f]{64}-d/`)
+
 // stablePath returns the path of this program that stays the same after an
 // update. Homebrew, for one, has the version in the real path, and a link in
 // the PATH.
@@ -228,6 +233,9 @@ func stablePath() (string, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", err
+	}
+	if goRun.MatchString(self) {
+		return "", errors.New("go run removes this program when it ends. Install it first: go install github.com/skyhook-io/redact/cmd/redact@latest")
 	}
 	if path, err := exec.LookPath("redact"); err == nil {
 		a, aerr := os.Stat(self)

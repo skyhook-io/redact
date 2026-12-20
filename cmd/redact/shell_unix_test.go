@@ -4,11 +4,14 @@ package main
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // Ctrl-C goes to the whole group. The command gets it once, as many take a second
@@ -18,8 +21,8 @@ func TestCommandGetsCtrlC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const trap = `n=0; trap "n=\$((n+1))" INT; echo ready; for i in 1 2 3 4 5; do sleep 0.1; done; echo got $n; trap - INT; kill -INT $$`
-	cmd := exec.Command("bash", "-c", `for i in 1 2; do "$1" -c "$2"; done; echo went on`, "bash", self, trap)
+	const script = `for i in 1 2; do "$1" -c "exec env -u REDACT_TEST_AS_COMMAND REDACT_TEST_COUNT_CTRL_C=1 '$1'"; done; echo went on`
+	cmd := exec.Command("bash", "-c", script, "bash", self)
 	cmd.Env = append(os.Environ(), "REDACT_TEST_AS_COMMAND=1")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, err := cmd.StdoutPipe()
@@ -41,4 +44,16 @@ func TestCommandGetsCtrlC(t *testing.T) {
 	if string(rest) != "got 1\n" {
 		t.Errorf("%q", rest)
 	}
+}
+
+// countCtrlC is a program that says how often it got Ctrl-C, and ends by it.
+func countCtrlC() {
+	got := make(chan os.Signal, 9)
+	signal.Notify(got, os.Interrupt)
+	fmt.Println("ready")
+	time.Sleep(500 * time.Millisecond)
+	fmt.Println("got", len(got))
+	signal.Reset(os.Interrupt)
+	_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+	time.Sleep(time.Second)
 }

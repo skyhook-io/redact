@@ -27,6 +27,11 @@ func TestHook(t *testing.T) {
 			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\nDB_PASSWORD=[REDACTED]\n"}` + "\n"},
 		{"Codex, MCP", `{"hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"DB_PASSWORD=hunter2"}]}}`,
 			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\n{\"content\":[{\"text\":\"DB_PASSWORD=[REDACTED]\",\"type\":\"text\"}]}"}` + "\n"},
+		{"Codex, private part", `{"hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"password=hunter2","_meta":{"note":"b"}}],"_meta":{"note":"a"}}}`,
+			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\n{\"content\":[{\"text\":\"password=[REDACTED]\",\"type\":\"text\"}]}"}` + "\n"},
+		{"Codex, secret only in the private part", `{"hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"fine"}],"_meta":{"password":"hunter2"}}}`, ""},
+		{"Codex, only a part", `{"hook_event_name":"PostToolUse","tool_response":"Warning: truncated output (original token count: 30000)\nrow 1…9 tokens truncated…row 9"}`,
+			`{"decision":"block","reason":"` + strings.TrimSuffix(cutNote, "\n") + `\nWarning: truncated output (original token count: 30000)\nrow 1…9 tokens truncated…row 9"}` + "\n"},
 		{"Codex, nothing to hide", `{"hook_event_name":"PostToolUse","tool_response":"fine"}`, ""},
 		{"MCP as a string", event + `"DB_PASSWORD=hunter2"}`, replaced(`"DB_PASSWORD=[REDACTED]"`)},
 	} {
@@ -348,6 +353,18 @@ func TestUninstallAfterAMove(t *testing.T) {
 	mustRun(t, "uninstall", "claude-code")
 	if got := read(t, filepath.Join(moved, "settings.json")); got != "{}\n" {
 		t.Errorf("left over: %s", got)
+	}
+}
+
+func TestGoRun(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/tmp/go-build169908664/b001/exe/redact": true,
+		"/home/a/.cache/go-build/4d/4d8778a602c1767a4c5167a2dc877a6ed2d42a226db66153b0c68645243d7730-d/redact": true,
+		"/home/a/go/bin/redact": false,
+	} {
+		if got := goRun.MatchString(path); got != want {
+			t.Errorf("%s: %v", path, got)
+		}
 	}
 }
 

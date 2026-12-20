@@ -69,7 +69,11 @@ func versionText() string {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	var in io.Reader = os.Stdin
+	if os.Getenv(sayReadAll) != "" {
+		in = endReporter{in, os.NewFile(3, "end")}
+	}
+	os.Exit(run(os.Args[1:], in, os.Stdout, os.Stderr))
 }
 
 func run(args []string, in io.Reader, out, errOut io.Writer) int {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,12 +9,35 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
 // drainTime is how long to wait for the last output after the command is done.
 // Only a program that it left in the background makes it wait that long.
 const drainTime = time.Second
+
+// sayReadAll tells a redact process to write to file 3 when its input has ended.
+const sayReadAll = "REDACT_SAY_READ_ALL"
+
+type filterProcess struct {
+	readAll chan struct{} // closed when its input has ended
+	done    chan error
+}
+
+// endReporter is the other side of sayReadAll.
+type endReporter struct {
+	io.Reader
+	to io.WriteCloser
+}
+
+func (r endReporter) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if err != nil {
+		r.to.Close()
+	}
+	return n, err
+}
 
 // runCommand runs a shell command with its output redacted, and returns its
 // exit code. Standard output and standard error stay apart. The command has no
@@ -31,7 +55,7 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 	if err != nil {
 		return fail(err)
 	}
-	var filters []*exec.Cmd
+	var filters []filterProcess
 	filter := func(to *os.File) (*os.File, error) {
 		r, w, err := os.Pipe()
 		if err != nil {
@@ -41,11 +65,28 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 		f := exec.Command(self)
 		f.Stdin, f.Stdout = r, to    // not errOut, which it would keep open
 		f.SysProcAttr = ownSession() // outlives what stops the command
+		p := filterProcess{readAll: make(chan struct{}), done: make(chan error, 1)}
+		if runtime.GOOS != "windows" { // where a process can't get a file like this
+			said, says, err := os.Pipe()
+			if err != nil {
+				w.Close()
+				return nil, err
+			}
+			defer says.Close()
+			f.ExtraFiles = []*os.File{says}
+			f.Env = append(os.Environ(), sayReadAll+"=1")
+			go func() {
+				defer said.Close()
+				_, _ = said.Read(make([]byte, 1))
+				close(p.readAll)
+			}()
+		}
 		if err := f.Start(); err != nil {
 			w.Close()
 			return nil, err
 		}
-		filters = append(filters, f)
+		go func() { p.done <- f.Wait() }()
+		filters = append(filters, p)
 		return w, nil
 	}
 
@@ -85,20 +126,18 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 	stdout.Close()
 	stderr.Close()
 
-	done := make(chan error, len(filters))
+	ctx, cancel := context.WithTimeout(context.Background(), drainTime)
+	defer cancel()
 	for _, f := range filters {
-		go func() { done <- f.Wait() }()
-	}
-	timeout := time.After(drainTime)
-wait:
-	for range filters {
+		var ferr error
 		select {
-		case ferr := <-done:
-			if ferr != nil && !brokenPipe(ferr) { // whoever read it has enough
-				return fail(fmt.Errorf("some output of the command is missing: %w", ferr))
-			}
-		case <-timeout:
-			break wait
+		case <-f.readAll: // nothing else writes there any more
+			ferr = <-f.done
+		case ferr = <-f.done:
+		case <-ctx.Done():
+		}
+		if ferr != nil && !brokenPipe(ferr) { // whoever read it has enough
+			return fail(fmt.Errorf("some output of the command is missing: %w", ferr))
 		}
 	}
 	var exit *exec.ExitError

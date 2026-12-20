@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -16,6 +17,9 @@ import (
 func TestMain(m *testing.M) {
 	if os.Getenv("REDACT_TEST_AS_COMMAND") != "" {
 		main()
+	}
+	if os.Getenv("REDACT_TEST_COUNT_CTRL_C") != "" {
+		countCtrlC()
 	}
 	os.Exit(m.Run())
 }
@@ -166,6 +170,16 @@ func TestCommandIsStopped(t *testing.T) {
 	}
 	if got := read(t, f.Name()); got != "DB_PASSWORD=[REDACTED]\n" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// The output is complete when the command ends, also if that takes longer than
+// drainTime, as it does for a line of 40 MB full of secrets.
+func TestCommandOutputIsComplete(t *testing.T) {
+	const n = 2000000
+	stdout, _, code := shellRun(t, "yes DB_PASSWORD=hunter2 | head -"+strconv.Itoa(n)+" | tr '\\n' ' '")
+	if want := n * len("DB_PASSWORD=[REDACTED] "); code != 0 || len(stdout) != want {
+		t.Errorf("exit %d, %d bytes, want %d", code, len(stdout), want)
 	}
 }
 

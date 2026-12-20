@@ -97,9 +97,10 @@ To undo it, run `redact uninstall codex`.
 
 It adds a [`PostToolUse` hook](https://developers.openai.com/codex/hooks), `redact hook codex`, to `~/.codex/hooks.json`. Codex runs a new hook only after you have reviewed it: enter `/hooks` in Codex and trust it.
 
-Two things to know:
+Three things to know:
 
 - **Output of a command that is still running is not hidden.** Codex calls the hook when the command ends. For one that you follow, let Codex run `redact -c 'command'`.
+- **Of a very long output, Codex gets only the part that `redact` could check**, the beginning and the end, with a note on how to get the rest.
 - **When there was a secret, Codex shows the result like an error and without the exit code.** That is how Codex lets a hook replace a result. `redact` puts a line before the result that says so. Results without secrets stay as they are.
 
 ## opencode
