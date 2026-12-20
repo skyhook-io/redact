@@ -8,7 +8,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 - **A readable value after a bare `secret`, `token:` or `key`**, such as `secret=Sommerberlin42`. There it is often a name or a word. After `DB_SECRET=` it is hidden.
 - **A session id that is short or only digits**, such as `sid=abc123`, and the value of other names that end in `id`.
 - **A value after `pw`,** unless it has at least 8 characters, with letters and digits. The name also stands for a pulse width or a `PrintWriter`.
-- **A value that starts with `=`**, as in `password==a3J8…`: it looks like a comparison. It is hidden after an all-caps name that starts its line, as `env` prints it, or a string in a list, as `docker inspect` does. Then it must have 8 to 128 characters after the `=`, with lowercase letters and digits, and no others than these, capital letters and `+~!@$%^*?`. A time like `1234567s` stays. After a name like `HEROKU_KEY` it must also look random.
+- **A value that starts with `=`**, as in `password==a3J8…`: it looks like a comparison. It is hidden after an all-caps name that starts its line, as `env` prints it, or a string in a list, as `docker inspect` does. Then it must have 8 to 128 characters after all the `=`, with lowercase letters and digits, and no others than these, capital letters and `+~!@$%^*?`. Values that are taken for harmless elsewhere stay here too, such as a time (`1234567s`), a format (`%123456d`) or the name of a cipher (`SHA256WithRSA`). After a name like `HEROKU_KEY` it must also look random.
 - **Names that are not in English**, except the word for password in about 30 languages, and for key or token in some.
 - **An argument of a function in source code**, such as `login(user, "hunter2")`.
 
