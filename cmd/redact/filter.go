@@ -1,0 +1,143 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"io"
+	"os"
+	"os/exec"
+	"runtime"
+	"time"
+)
+
+// filter is a redact process that the output of a command goes through.
+//
+// The command may leave a program in the background that keeps the pipe open, so
+// the end of the pipe doesn't tell when the command's own output is out. Instead
+// a mark goes into the pipe when the command has ended. The process takes it out
+// and reports when it has written what came before it.
+type filter struct {
+	in   *os.File
+	mark string
+	done chan error // the process has ended
+
+	// Both are also closed when the process has ended.
+	written chan struct{} // what came before the mark is out
+	readAll chan struct{} // the pipe has ended
+}
+
+// markName is the variable that tells the process the mark. It then writes a
+// byte to file 3 when it gets that far, and closes it at the end of its input.
+const markName = "REDACT_END_OF_COMMAND"
+
+func startFilter(self string, to *os.File) (*filter, error) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	f := &filter{in: w, done: make(chan error, 1), written: make(chan struct{}), readAll: make(chan struct{})}
+	cmd := exec.Command(self)
+	cmd.Stdin, cmd.Stdout = r, to  // not standard error, which it would keep open
+	cmd.SysProcAttr = ownSession() // outlives what stops the command
+	if runtime.GOOS == "windows" { // where a process can't get file 3
+		close(f.written)
+	} else {
+		said, says, err := os.Pipe()
+		if err != nil {
+			w.Close()
+			return nil, err
+		}
+		defer says.Close()
+		f.mark = "\x00" + rand.Text() + "\x00"
+		cmd.ExtraFiles = []*os.File{says}
+		cmd.Env = append(os.Environ(), markName+"="+f.mark[1:len(f.mark)-1])
+		go func() {
+			defer said.Close()
+			_, _ = said.Read(make([]byte, 1))
+			close(f.written)
+			_, _ = said.Read(make([]byte, 1))
+			close(f.readAll)
+		}()
+	}
+	if err := cmd.Start(); err != nil {
+		w.Close()
+		return nil, err
+	}
+	go func() { f.done <- cmd.Wait() }()
+	return f, nil
+}
+
+// commandEnded is for when the command will write no more.
+func (f *filter) commandEnded() {
+	_, _ = f.in.WriteString(f.mark) // fails if nobody reads the output any more
+	f.in.Close()
+}
+
+// wait returns when what the command printed is out.
+func (f *filter) wait() error {
+	<-f.written
+	select {
+	case <-f.readAll:
+		return <-f.done
+	case err := <-f.done:
+		return err
+	case <-time.After(drainTime):
+		return nil // it goes on for what is in the background
+	}
+}
+
+// filterInput is the input of the process. runText reads more only after it has
+// written all complete lines, so the next Read after the mark is the time to
+// report.
+type filterInput struct {
+	in    io.Reader
+	mark  []byte
+	to    io.WriteCloser
+	buf   [32 << 10]byte
+	held  int    // bytes at the start of buf that may be the start of the mark
+	ready []byte // the part of buf to return next
+	found bool
+	err   error
+}
+
+func (f *filterInput) Read(p []byte) (int, error) {
+	for len(f.ready) == 0 {
+		if f.err != nil {
+			return 0, f.err
+		}
+		if f.found && f.mark != nil {
+			_, _ = f.to.Write([]byte{1})
+			f.mark = nil
+		}
+		var n int
+		n, f.err = f.in.Read(f.buf[f.held:])
+		f.ready, f.held = f.buf[:f.held+n], 0
+		if f.err != nil {
+			f.to.Close()
+		}
+		if f.found {
+			continue
+		}
+		if i := bytes.Index(f.ready, f.mark); i >= 0 {
+			f.found = true
+			f.ready = append(f.ready[:i], f.ready[i+len(f.mark):]...)
+			continue
+		}
+		for k := min(len(f.mark)-1, len(f.ready)); k > 0 && f.err == nil; k-- {
+			if bytes.HasSuffix(f.ready, f.mark[:k]) {
+				f.held = k
+				break
+			}
+		}
+		if f.held > 0 {
+			// What is held has to move to the start of buf, so the rest is copied.
+			rest := bytes.Clone(f.ready[:len(f.ready)-f.held])
+			copy(f.buf[:], f.ready[len(f.ready)-f.held:])
+			f.ready = rest
+		}
+	}
+	n := copy(p, f.ready)
+	f.ready = f.ready[n:]
+	return n, nil
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -77,6 +78,9 @@ func TestHookRefusesOtherEvents(t *testing.T) {
 
 func claudeDir(t *testing.T, settings string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("there is no installation for it")
+	}
 	dir := filepath.Join(t.TempDir(), "it's here")
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
 	t.Setenv("CODEX_HOME", dir)
@@ -256,6 +260,11 @@ func TestInstallLeavesOtherFilesAlone(t *testing.T) {
 	const own = "#!/bin/sh\necho mine\n"
 	for _, link := range []bool{false, true} {
 		dir := claudeDir(t, `{"hooks":{"PostToolUse":[{"matcher":"Bash|mcp__.*","hooks":[{"type":"command","command":"/opt/bin/redact-audit hook"}]}]}}`)
+		settings := read(t, filepath.Join(dir, "settings.json"))
+		settings = `{"env":{"CLAUDE_CODE_SHELL_PREFIX":"` + filepath.Join(dir, "redact-shell") + `"},` + settings[1:]
+		if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(settings), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		script, real := filepath.Join(dir, "redact-shell"), filepath.Join(dir, "redact-shell")
 		if link {
 			real = filepath.Join(dir, "mine")
@@ -379,5 +388,22 @@ func TestIsOurHook(t *testing.T) {
 		if got := isOurHook(command, "'/new/redact' hook"); got != want {
 			t.Errorf("%s: %v", command, got)
 		}
+	}
+}
+
+// As when the directory has been moved to a dotfiles repository, with a link
+// where it was.
+func TestUninstallAfterAMoveWithALink(t *testing.T) {
+	dir := claudeDir(t, "{}")
+	mustRun(t, "install", "claude-code")
+	if err := os.Rename(dir, dir+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir+"-moved", dir); err != nil {
+		t.Skip(err)
+	}
+	mustRun(t, "uninstall", "claude-code")
+	if got := read(t, filepath.Join(dir, "settings.json")); got != "{}\n" {
+		t.Errorf("left over: %s", got)
 	}
 }

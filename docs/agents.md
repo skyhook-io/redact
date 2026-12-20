@@ -38,7 +38,7 @@ It hides what is printed by accident. It doesn't stop an agent that sets out to 
 
 If you are a coding agent and the user asked you to set up `redact`:
 
-1. Run `redact --version`. If it is missing, install it with `brew install skyhook-io/tap/redact` or `go install github.com/skyhook-io/redact/cmd/redact@latest`.
+1. Run `redact install`. If it doesn't answer with the names of the agents that it knows, `redact` is missing or too old: install or upgrade it with `brew install skyhook-io/tap/redact` or `go install github.com/skyhook-io/redact/cmd/redact@latest`.
 2. Find the section for the agent that you are, and tell the user which files it changes. Ask before you change them, unless the user has agreed already.
 3. Do what the section says. Don't go around a permission prompt or a trust check; ask the user to confirm it. If there is no section for you, see [other agents](#other-agents).
 4. Tell the user to start a new session and to ask there for `echo DB_PASSWORD=hunter2; false`. In this session it shows nothing, as the settings are read at the start.
@@ -122,7 +122,10 @@ export const Redact = async () => ({
   "tool.execute.after": async ({ tool }, result) => {
     if (files.includes(tool)) return
     if (typeof result.output === "string") result.output = clean(result.output)
-    for (const part of result.content ?? []) if (part.type === "text") part.text = clean(part.text)
+    for (const part of result.content ?? []) {
+      if (typeof part.text === "string") part.text = clean(part.text)
+      if (typeof part.resource?.text === "string") part.resource.text = clean(part.resource.text)
+    }
   },
 })
 ```

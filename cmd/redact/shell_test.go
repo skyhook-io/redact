@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -173,15 +175,76 @@ func TestCommandIsStopped(t *testing.T) {
 	}
 }
 
-// The output is complete when the command ends, also if that takes longer than
-// drainTime, as it does for a line of 40 MB full of secrets.
+// It doesn't end before all output is out, also if whoever reads it takes longer
+// than drainTime, and also if there is something in the background.
 func TestCommandOutputIsComplete(t *testing.T) {
-	const n = 2000000
-	stdout, _, code := shellRun(t, "yes DB_PASSWORD=hunter2 | head -"+strconv.Itoa(n)+" | tr '\\n' ' '")
-	if want := n * len("DB_PASSWORD=[REDACTED] "); code != 0 || len(stdout) != want {
-		t.Errorf("exit %d, %d bytes, want %d", code, len(stdout), want)
+	const n = 400000 // more than fits into the pipes
+	for _, end := range []string{"", "; echo", "; echo; sleep 4 &"} {
+		t.Run(end, func(t *testing.T) {
+			t.Parallel()
+			cmd := program(t, "-c", "{ head -c "+strconv.Itoa(n)+" /dev/zero | tr '\\0' a; }"+end)
+			out, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			var ended atomic.Bool
+			go func() {
+				_, _ = cmd.Process.Wait()
+				ended.Store(true)
+			}()
+			time.Sleep(drainTime + 500*time.Millisecond)
+			if ended.Load() {
+				t.Error("it has ended, and nobody has read its output yet")
+			}
+			if got, err := io.ReadAll(out); err != nil || len(strings.TrimSuffix(string(got), "\n")) != n {
+				t.Errorf("%d bytes, %v", len(got), err)
+			}
+		})
 	}
 }
+
+// The mark is taken out, wherever the reads cut it.
+func TestFilterInput(t *testing.T) {
+	const mark = "\x00MARK\x00"
+	for _, in := range []string{mark, "a\nb" + mark + "c\n", "a" + mark, mark + "\n", "\x00MAR\n" + mark, "\x00\x00" + mark + mark[:3], "no mark\x00MA"} {
+		want := strings.Replace(in, mark, "", 1)
+		for size := 1; size <= len(in); size++ {
+			var said closeBuffer
+			f := &filterInput{in: &pieces{in, size}, mark: []byte(mark), to: &said}
+			got, err := io.ReadAll(f)
+			if err != nil || string(got) != want {
+				t.Errorf("%q by %d: %q, %v", in, size, got, err)
+			}
+			if said.Len() != strings.Count(in, mark) || !said.closed {
+				t.Errorf("%q by %d: said %d, closed %v", in, size, said.Len(), said.closed)
+			}
+		}
+	}
+}
+
+type pieces struct {
+	s string
+	n int
+}
+
+func (r *pieces) Read(p []byte) (int, error) {
+	if r.s == "" {
+		return 0, io.EOF
+	}
+	n := copy(p, r.s[:min(r.n, len(r.s))])
+	r.s = r.s[n:]
+	return n, nil
+}
+
+type closeBuffer struct {
+	bytes.Buffer
+	closed bool
+}
+
+func (b *closeBuffer) Close() error { b.closed = true; return nil }
 
 func TestCommandArguments(t *testing.T) {
 	for _, args := range [][]string{{"-c"}, {"-c", "echo", "more"}, {"-c", "echo", "--json"}, {"--explain", "-c", "echo"}, {"install"}, {"install", "cursor"}, {"hook", "x"}} {

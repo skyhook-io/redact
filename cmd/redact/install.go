@@ -141,7 +141,7 @@ func install(name string, out io.Writer) error {
 		} else if !ours {
 			return fmt.Errorf("there is already another %s, which was left as it is. Nothing was changed", script)
 		}
-		if err := replaceFile(script, fmt.Appendf(nil, wrapper, shellQuote(self)), 0o755); err != nil {
+		if err := replaceFile(script, fmt.Appendf(nil, wrapper, shellQuote(self)), 0o755, func() error { return nil }); err != nil {
 			return err
 		}
 	}
@@ -173,6 +173,15 @@ func uninstall(name string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	ours := false
+	if script != "" {
+		if ours, err = isOurScript(script); err != nil {
+			return err
+		}
+		if !ours {
+			script = "" // and a prefix that names it isn't ours either
+		}
+	}
 	removed, err := settings.remove(script, a.hookCommand(self))
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
@@ -183,20 +192,13 @@ func uninstall(name string, out io.Writer) error {
 		}
 	}
 	msg := "Done. From its next session on, it gets everything as it is again.\n"
-	if script != "" {
-		// Only now, as without it no command would run.
-		ours, err := isOurScript(script)
-		if err != nil {
+	if ours {
+		switch err := os.Remove(script); { // only now, as without it no command would run
+		case err == nil:
+			removed = true
+			msg += "Restart the sessions that are open now: they can't run commands any more.\n"
+		case !errors.Is(err, fs.ErrNotExist):
 			return err
-		}
-		if ours {
-			switch err := os.Remove(script); {
-			case err == nil:
-				removed = true
-				msg += "Restart the sessions that are open now: they can't run commands any more.\n"
-			case !errors.Is(err, fs.ErrNotExist):
-				return err
-			}
 		}
 	}
 	if !removed {
@@ -479,14 +481,18 @@ func isOurHook(command, hook string) bool {
 	return command == hook || ok1 && ok2 && !strings.Contains(path, "'") && filepath.Base(path) == "redact"
 }
 
-// isOurPrefix also knows the script of an installation whose directory has been
-// moved since.
+// isOurPrefix also knows the script by another path to it, or by the one that it
+// had before the directory was moved.
 func isOurPrefix(prefix, script string) bool {
 	if script == "" || prefix == "" {
 		return false
 	}
-	_, err := os.Stat(prefix)
-	return prefix == script || filepath.Base(prefix) == filepath.Base(script) && errors.Is(err, fs.ErrNotExist)
+	there, err := os.Stat(prefix)
+	if errors.Is(err, fs.ErrNotExist) {
+		return filepath.Base(prefix) == filepath.Base(script)
+	}
+	st, serr := os.Stat(script)
+	return prefix == script || err == nil && serr == nil && os.SameFile(there, st)
 }
 
 // write replaces the file, unless somebody else has changed it since it had the
@@ -501,19 +507,21 @@ func (o object) write(path string, before []byte) error {
 		return err
 	}
 	b.WriteByte('\n')
-	now, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if !bytes.Equal(now, before) {
-		return fmt.Errorf("%s has just been changed by something else, so it was left as it is; try again", path)
-	}
-	return replaceFile(path, b.Bytes(), 0o600)
+	return replaceFile(path, b.Bytes(), 0o600, func() error {
+		now, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if !bytes.Equal(now, before) {
+			return fmt.Errorf("%s has just been changed by something else, so it was left as it is; try again", path)
+		}
+		return nil
+	})
 }
 
 // replaceFile replaces a file in one step, so that nobody reads half of it. It
-// keeps the permissions of the old one, and a link to it.
-func replaceFile(path string, b []byte, mode fs.FileMode) error {
+// keeps the permissions of the old one, and a link to it. check comes last.
+func replaceFile(path string, b []byte, mode fs.FileMode, check func() error) error {
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real
 	}
@@ -527,6 +535,9 @@ func replaceFile(path string, b []byte, mode fs.FileMode) error {
 	defer os.Remove(tmp.Name())
 	_, err = tmp.Write(b)
 	if err = errors.Join(err, tmp.Chmod(mode), tmp.Close()); err != nil {
+		return err
+	}
+	if err := check(); err != nil {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
