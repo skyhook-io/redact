@@ -30,6 +30,7 @@ var commands = []command{
 	{name: "az", sub: "login", flag: "-p"},
 	{name: "mysql", flag: "-p", glued: true},
 	{name: "mysqldump", flag: "-p", glued: true},
+	{name: "mysqladmin", flag: "-p", glued: true},
 	{name: "mariadb", flag: "-p", glued: true},
 	{name: "redis-cli", flag: "-a", long: "--pass"},
 	{name: "mongosh", flag: "-p"},
