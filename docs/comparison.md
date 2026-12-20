@@ -44,7 +44,7 @@ Each tool is judged on a slightly different mix in the chart, as it is left out 
 
 **This is no blind test.** We read what we missed in those cases and added what made sense. The other projects never saw ours.
 
-**One file is left out, in our favor.** PII-Shield has a test file of 1,381 random strings that no name describes. It hides 1,167 of them, and `redact` none, because in a log such strings are mostly ids and hashes. After `password=`, `redact` hides them all.
+**One file is left out, in our favor.** PII-Shield has a test file of generated strings that no name describes, 1,381 of them labelled as secrets. It hides 1,167 of those, and `redact` none, because in a log such strings are mostly ids and hashes. After `password=`, `redact` hides them all.
 
 What `redact` still misses there is mostly strings with no known format and no telling name, truncated test tokens, or several in a row, such as `cio0123…cio0123…`, short session ids such as `sid=abc123`, and public values beside a hidden secret. [Known limits](limits.md) has the kinds that matter outside of tests.
 

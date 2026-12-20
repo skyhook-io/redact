@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the release
+      id-token: write # the attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+      - run: go test ./...
+      # The action would run what it downloads even if it can't check it.
+      - run: |
+          curl -fsSLo goreleaser.tar.gz https://github.com/goreleaser/goreleaser/releases/download/v2.17.1/goreleaser_Linux_x86_64.tar.gz
+          echo "a99bbc7ae0d8d897b07c4c497a9b62f222558804715ef219d1af05a7e417bc80  goreleaser.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/bin" && tar -xzf goreleaser.tar.gz -C "$RUNNER_TEMP/bin" goreleaser && rm goreleaser.tar.gz
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: goreleaser release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Can write to skyhook-io/homebrew-tap.
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      # Also if only the Homebrew formula failed: the release is out by then.
+      - if: ${{ !cancelled() && hashFiles('dist/checksums.txt') != '' }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/checksums.txt

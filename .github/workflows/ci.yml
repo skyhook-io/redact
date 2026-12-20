@@ -35,6 +35,36 @@ jobs:
       - name: The library has no dependencies
         run: test "$(go list -m all | wc -l)" -eq 1
 
+  # The command starts shells and other processes, which differ between systems.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+      - run: go test ./cmd/...
+
+  # Builds what a release would, without publishing it.
+  release-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+      # The action would run what it downloads even if it can't check it.
+      - run: |
+          curl -fsSLo goreleaser.tar.gz https://github.com/goreleaser/goreleaser/releases/download/v2.17.1/goreleaser_Linux_x86_64.tar.gz
+          echo "a99bbc7ae0d8d897b07c4c497a9b62f222558804715ef219d1af05a7e417bc80  goreleaser.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/bin" && tar -xzf goreleaser.tar.gz -C "$RUNNER_TEMP/bin" goreleaser && rm goreleaser.tar.gz
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: goreleaser release --snapshot --clean
+
   # Reports speed against the base commit. It never fails on a slower result:
   # shared machines are too noisy for that.
   bench:

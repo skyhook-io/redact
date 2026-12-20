@@ -4,6 +4,8 @@
 //	kubectl logs -f my-pod | redact
 //	kubectl get deploy my-app -o json | redact --json
 //	redact --explain < app.log
+//	redact -c 'terraform plan'
+//	redact install claude-code
 package main
 
 import (
@@ -14,7 +16,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -22,32 +26,94 @@ import (
 )
 
 const usageText = `Usage: redact [--json] [--explain] < input > output
+       redact -c 'command'
+       redact install claude-code|codex
 
 Reads text or JSON, hides the secrets in it, and writes the rest unchanged.
 
 Flags:
+  -c 'command'
+             run a shell command, hide the secrets in what it prints, and exit
+             with its exit code; not for commands that ask questions;
+             on Windows only where there is bash or sh
   --json     read one JSON document: finds more than plain text mode, knows
              Kubernetes objects, and always writes valid JSON
   --explain  instead of the text, print line:column (or the path in JSON) and
              the rule for each secret
+  --version  print the version
   -h         show this help
+
+Coding agents:
+  redact install claude-code    hide secrets in shell output and MCP results
+  redact install codex          before the agent reads them
+  redact uninstall ...          undo that
+  redact hook [codex]           the hook itself, for settings of your own
+Others, and your own code: https://github.com/skyhook-io/redact/blob/main/docs/agents.md
 
 Examples:
   kubectl logs -f my-pod | redact
   kubectl get deploy my-app -o json | redact --json
   redact --explain < app.log
+  redact -c 'terraform plan'
 `
 
+// version is set when a release is built.
+var version string
+
+// versionText falls back to what go install and go build know.
+func versionText() string {
+	if info, ok := debug.ReadBuildInfo(); ok && version == "" {
+		return info.Main.Version
+	}
+	return version
+}
+
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	var in io.Reader = os.Stdin
+	if mark := os.Getenv(markName); mark != "" && len(os.Args) == 1 {
+		in = &filterInput{in: in, mark: []byte("\x00" + mark + "\x00"), to: os.NewFile(3, "report")}
+	}
+	os.Exit(run(os.Args[1:], in, os.Stdout, os.Stderr))
 }
 
 func run(args []string, in io.Reader, out, errOut io.Writer) int {
+	if len(args) > 0 && (args[0] == "hook" || args[0] == "install" || args[0] == "uninstall") {
+		known := len(args) == 2
+		if known {
+			_, known = agents[args[1]]
+		}
+		switch {
+		case args[0] == "hook" && (len(args) == 1 || known):
+			return report(runHook(known && args[1] == "codex", in, out), errOut)
+		case args[0] == "install" && known:
+			return report(install(args[1], out), errOut)
+		case args[0] == "uninstall" && known:
+			return report(uninstall(args[1], out), errOut)
+		}
+		names := strings.Join(slices.Sorted(maps.Keys(agents)), " or ")
+		fmt.Fprintf(errOut, "redact: hook, install and uninstall go with %s\n", names)
+		return 2
+	}
+	return runFlags(args, in, out, errOut)
+}
+
+func report(err error, errOut io.Writer) int {
+	if err != nil {
+		fmt.Fprintf(errOut, "redact: %s\n", strings.TrimPrefix(err.Error(), "redact: "))
+		return 1
+	}
+	return 0
+}
+
+func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 	fs := flag.NewFlagSet("redact", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // errors are printed below
 	fs.Usage = func() {}
 	explain := fs.Bool("explain", false, "")
 	asJSON := fs.Bool("json", false, "")
+	showVersion := fs.Bool("version", false, "")
+	var command *string
+	fs.Func("c", "", func(s string) error { command = &s; return nil })
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -68,17 +134,25 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "redact: unexpected argument %q; it reads standard input: redact < file\n", fs.Arg(0))
 		return 2
 	}
-	var err error
+	if *showVersion {
+		_, err := fmt.Fprintln(out, "redact", versionText())
+		return report(err, errOut)
+	}
+	if command != nil {
+		if *asJSON || *explain {
+			fmt.Fprintln(errOut, "redact: -c can't be used with --json or --explain; use a pipe: command | redact --json")
+			return 2
+		}
+		i, o, e, ok := asFiles(in, out, errOut)
+		if !ok {
+			return report(errors.New("-c needs real files"), errOut)
+		}
+		return runCommand(*command, i, o, e)
+	}
 	if *asJSON {
-		err = runJSON(in, out, *explain)
-	} else {
-		err = runText(in, out, *explain)
+		return report(runJSON(in, out, *explain), errOut)
 	}
-	if err != nil {
-		fmt.Fprintf(errOut, "redact: %s\n", strings.TrimPrefix(err.Error(), "redact: "))
-		return 1
-	}
-	return 0
+	return report(runText(in, out, *explain), errOut)
 }
 
 // runText redacts line by line and writes each line as soon as it can, so that

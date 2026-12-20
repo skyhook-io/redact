@@ -1,0 +1,53 @@
+# Builds the command for a release. See .github/workflows/release.yml.
+version: 2
+
+builds:
+  - main: ./cmd/redact
+    binary: redact
+    env:
+      - CGO_ENABLED=0
+      - GOWORK=off
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    # No version in it, so that releases/latest/download/… always works.
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github-native
+
+release:
+  prerelease: auto
+  footer: |
+    **Install:** `brew install skyhook-io/tap/redact`, `go install github.com/skyhook-io/redact/cmd/redact@latest`, or one of the files below.
+    Check where a file was built: `gh attestation verify <file> --repo skyhook-io/redact`
+
+# Goreleaser prefers casks by now, but macOS blocks unsigned programs from those.
+brews:
+  - name: redact
+    repository:
+      owner: skyhook-io
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    # A prerelease must not replace the formula that people install.
+    skip_upload: auto
+    directory: Formula
+    homepage: https://github.com/skyhook-io/redact
+    description: Hide secrets in logs, command output and Kubernetes YAML
+    license: Apache-2.0
+    install: |
+      bin.install "redact"
+    test: |
+      assert_equal "password=[REDACTED]", pipe_output(bin/"redact", "password=hunter2")
