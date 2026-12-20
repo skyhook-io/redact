@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -190,6 +191,30 @@ func TestRunHelpAndArgErrors(t *testing.T) {
 		help := out.String()
 		if !strings.Contains(help, "Examples:") || !strings.Contains(help, "--explain") || !strings.Contains(help, "kubectl logs") {
 			t.Fatalf("help missing expected content:\n%s", help)
+		}
+	})
+
+	t.Run("alone in a terminal", func(t *testing.T) {
+		defer func(was func(io.Reader) bool) { isTerminal = was }(isTerminal)
+		isTerminal = func(io.Reader) bool { return true }
+		var out, errOut bytes.Buffer
+		if code := run(nil, strings.NewReader("password=hunter2\n"), &out, &errOut); code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), "echo 'password=hunter2' | redact") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+		}
+		if code := run([]string{"--json"}, strings.NewReader("{}"), &out, &errOut); code != 0 || out.String() != "{}\n" {
+			t.Fatalf("with a flag it reads: exit %d, stdout %q", code, out.String())
+		}
+	})
+
+	t.Run("/dev/null is no terminal", func(t *testing.T) {
+		null, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer null.Close()
+		var out, errOut bytes.Buffer
+		if code := run(nil, null, &out, &errOut); code != 0 || out.Len() != 0 || errOut.Len() != 0 {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 		}
 	})
 

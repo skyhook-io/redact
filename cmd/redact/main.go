@@ -51,6 +51,7 @@ Coding agents:
 Others, and your own code: https://github.com/skyhook-io/redact/blob/main/docs/agents.md
 
 Examples:
+  echo 'password=hunter2' | redact
   kubectl logs -f my-pod | redact
   kubectl get deploy my-app -o json | redact --json
   redact --explain < app.log
@@ -77,6 +78,10 @@ func main() {
 }
 
 func run(args []string, in io.Reader, out, errOut io.Writer) int {
+	if len(args) == 0 && isTerminal(in) { // typed on its own, as jq and yq do
+		io.WriteString(errOut, usageText)
+		return 2
+	}
 	if len(args) > 0 && (args[0] == "hook" || args[0] == "install" || args[0] == "uninstall") {
 		known := len(args) == 2
 		if known {
@@ -95,6 +100,21 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 2
 	}
 	return runFlags(args, in, out, errOut)
+}
+
+// isTerminal tells whether in is a terminal, where nobody has piped anything.
+// /dev/null is a device too, but redact < /dev/null must print nothing.
+var isTerminal = func(in io.Reader) bool {
+	f, ok := in.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(info, null)
 }
 
 func report(err error, errOut io.Writer) int {
