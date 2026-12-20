@@ -407,7 +407,7 @@ func isEnvWithEquals(line string, start, end int) bool {
 	if !strings.HasPrefix(line[end:], "==") || !isAllUpperName(line[start:end]) {
 		return false
 	}
-	rest := strings.TrimRight(line, " \t\r")
+	var rest string // after the name
 	if before := line[:start]; before != "" && before != "export " && !(strings.HasSuffix(before, "- ") && startsLine(line, start)) {
 		quote := before[len(before)-1]
 		if quote != '"' && quote != '\'' {
@@ -419,9 +419,11 @@ func isEnvWithEquals(line string, start, end int) bool {
 			end+i+1 < len(line) && strings.IndexByte(",] \t\r", line[end+i+1]) < 0 {
 			return false
 		}
-		rest = strings.TrimRight(line[:end+i], "\\")
+		rest = strings.TrimRight(line[end:end+i], "\\")
+	} else {
+		rest = strings.TrimRight(line[end:], " \t\r")
 	}
-	v := strings.TrimLeft(rest[end:], "=")
+	v := strings.TrimLeft(rest, "=")
 	if len(v) > maxHarmlessLen || !isCredential(v) || isAllUpperName(v) {
 		return false
 	}

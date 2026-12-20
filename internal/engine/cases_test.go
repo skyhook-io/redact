@@ -256,6 +256,7 @@ func TestHostile(t *testing.T) {
 		}
 	}
 	add(strings.Repeat("name: password, ", size/16), "\r")
+	add(strings.Repeat("DB_PASSWORD== ", size/14), " ")
 	measure := func(s string) time.Duration {
 		start := time.Now()
 		_ = Text(s)
