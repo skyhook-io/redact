@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -114,7 +115,7 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 // there is.
 func shell() string {
 	for _, sh := range []string{os.Getenv("CLAUDE_CODE_SHELL"), os.Getenv("SHELL")} {
-		if base := filepath.Base(sh); base == "bash" || base == "zsh" {
+		if base := strings.TrimSuffix(filepath.Base(sh), ".exe"); base == "bash" || base == "zsh" {
 			if path, err := exec.LookPath(sh); err == nil {
 				return path
 			}

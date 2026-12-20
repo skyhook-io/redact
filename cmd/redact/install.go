@@ -48,7 +48,7 @@ if [ -n "$CLAUDE_PROJECT_DIR" ]; then # a hook or an MCP server
 	exec sh -c -- "$1"
 fi
 if [ ! -x %[1]s ]; then
-	printf '%%s\n' "redact is no longer at "%[1]s", so this command was not run. Install it again, or remove $0 and CLAUDE_CODE_SHELL_PREFIX from the settings of Claude Code." >&2
+	printf '%%s\n' "redact is no longer at "%[1]s", so this command was not run. Install it again. To go without it, then run: redact uninstall claude-code" >&2
 	exit 127
 fi
 exec %[1]s -c "$1"
@@ -427,21 +427,43 @@ func (o *object) remove(script, hook string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	removed := false
 	var kept []json.RawMessage
 	for _, raw := range post {
-		var entry struct {
-			Matcher string
-			Hooks   []struct{ Command string }
+		var entry object
+		var matcher string
+		var commands, others []json.RawMessage
+		err := json.Unmarshal(raw, &entry)
+		if err == nil {
+			err = errors.Join(entry.read("matcher", &matcher), entry.read("hooks", &commands))
 		}
-		if err := json.Unmarshal(raw, &entry); err != nil {
+		if err != nil {
 			return false, fmt.Errorf("PostToolUse: %w", err)
 		}
-		if entry.Matcher == hookMatcher && len(entry.Hooks) == 1 && isOurHook(entry.Hooks[0].Command, hook) {
-			continue
+		for _, c := range commands {
+			var h struct{ Command string }
+			if err := json.Unmarshal(c, &h); err != nil {
+				return false, fmt.Errorf("PostToolUse: %w", err)
+			}
+			if matcher != hookMatcher || !isOurHook(h.Command, hook) {
+				others = append(others, c)
+			}
+		}
+		if len(others) < len(commands) {
+			removed = true
+			if len(others) == 0 {
+				continue
+			}
+			if err := entry.set("hooks", others); err != nil {
+				return false, err
+			}
+			if raw, err = entry.MarshalJSON(); err != nil {
+				return false, err
+			}
 		}
 		kept = append(kept, raw)
 	}
-	if len(kept) < len(post) {
+	if removed {
 		if err := hooks.setOrRemove("PostToolUse", kept, len(kept) == 0); err != nil {
 			return false, err
 		}
@@ -449,7 +471,6 @@ func (o *object) remove(script, hook string) (bool, error) {
 			return false, err
 		}
 	}
-	removed := len(kept) < len(post)
 	var prefix string
 	if err := env.read(prefixName, &prefix); err != nil {
 		return false, err

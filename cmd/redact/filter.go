@@ -21,6 +21,10 @@ type filter struct {
 	mark string
 	done chan error // the process has ended
 
+	// untilEnd says to wait for the end of the pipe, also if something in the
+	// background holds it.
+	untilEnd bool
+
 	// Both are also closed when the process has ended.
 	written chan struct{} // what came before the mark is out
 	readAll chan struct{} // the pipe has ended
@@ -42,6 +46,7 @@ func startFilter(self string, to *os.File) (*filter, error) {
 	cmd.SysProcAttr = ownSession() // outlives what stops the command
 	if runtime.GOOS == "windows" { // where a process can't get file 3
 		close(f.written)
+		f.untilEnd = true
 	} else {
 		said, says, err := os.Pipe()
 		if err != nil {
@@ -77,6 +82,9 @@ func (f *filter) commandEnded() {
 // wait returns when the process has ended, or when the time is up and something
 // in the background still holds the pipe.
 func (f *filter) wait(timeout context.Context) error {
+	if f.untilEnd {
+		return <-f.done
+	}
 	select {
 	case <-f.readAll:
 		return <-f.done

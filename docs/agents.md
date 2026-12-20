@@ -38,7 +38,7 @@ It hides what is printed by accident. It doesn't stop an agent that sets out to 
 
 If you are a coding agent and the user asked you to set up `redact`:
 
-1. Run `redact install`. If it doesn't answer with the names of the agents that it knows, `redact` is missing or too old: install it with `brew install skyhook-io/tap/redact` (`brew upgrade skyhook-io/tap/redact` if it is there) or `go install github.com/skyhook-io/redact/cmd/redact@latest`.
+1. Run `redact install`. If it doesn't answer with the names of the agents that it knows, `redact` is missing or too old: install it with `brew install skyhook-io/tap/redact` (`brew upgrade skyhook-io/tap/redact` if it is there) or `go install github.com/skyhook-io/redact/cmd/redact@latest`, or take a file from the [latest release](https://github.com/skyhook-io/redact/releases/latest).
 2. Find the section for the agent that you are, and tell the user which files it changes. Ask before you change them, unless the user has agreed already.
 3. Do what the section says. Don't go around a permission prompt or a trust check; ask the user to confirm it. If there is no section for you, see [other agents](#other-agents).
 4. Tell the user to start a new session and to ask there for `echo DB_PASSWORD=hunter2; false`. In this session it shows nothing, as the settings are read at the start.
@@ -110,23 +110,36 @@ Save this as `~/.config/opencode/plugins/redact.js`, or as `.opencode/plugins/re
 ```js
 import { spawnSync } from "node:child_process"
 
-// The agent could write [REDACTED] over a real value, so files stay as they are,
-// except those in which opencode keeps long output.
+// The agent could write [REDACTED] over a real value, so files stay as they are.
 const files = ["read", "edit", "write", "apply_patch"]
-const isOutput = (args) => /[\\/]opencode[\\/]tool-output[\\/]/.test(args?.filePath)
+
+// opencode cuts long output and keeps all of it in a file. A part can't be
+// checked, as the line that says what a value is may be missing.
+const savedIn = (args, result) =>
+  /[\\/]opencode[\\/]tool-output[\\/]/.test(args?.filePath) ? args.filePath : result.metadata?.outputPath
+const note = (path) =>
+  `[redact: this output is too long to check in parts, so it is hidden. To see it, run: redact < '${path}' > FILE   Then print FILE in parts.]`
 
 const clean = (text) => {
   const run = spawnSync("redact", { input: text, encoding: "utf8", maxBuffer: 1 << 28 })
-  return run.status === 0 ? run.stdout : "[this result is hidden, as redact did not run]"
+  return !run.error && run.status === 0 ? run.stdout : "[this result is hidden, as redact did not run]"
 }
 
 export const Redact = async () => ({
   "tool.execute.after": async ({ tool, args }, result) => {
-    if (files.includes(tool) && !isOutput(args)) return
+    const path = savedIn(args, result)
+    if (path) {
+      result.output = note(path)
+      result.content = result.content && [{ type: "text", text: note(path) }]
+      return
+    }
+    if (files.includes(tool)) return
     if (typeof result.output === "string") result.output = clean(result.output)
     for (const part of result.content ?? []) {
       if (typeof part.text === "string") part.text = clean(part.text)
-      if (typeof part.resource?.text === "string") part.resource.text = clean(part.resource.text)
+      for (const key of ["text", "uri"]) {
+        if (typeof part.resource?.[key] === "string") part.resource[key] = clean(part.resource[key])
+      }
     }
   },
 })
@@ -134,7 +147,7 @@ export const Redact = async () => ({
 
 If opencode doesn't find `redact`, every result is hidden. Then put its full path, which `command -v redact` prints, in the file.
 
-Of very long output, opencode gives the agent only the end, or the part of the saved file that it asks for. It puts a number before each line of that file, so a value that only the rest of a Secret's YAML gives away is not hidden there.
+Very long output is hidden, as opencode gives the agent only a part of it. The agent gets a note on how to get all of it through `redact`, without running the command again.
 
 Only what goes to the model is changed. Your screen and opencode's session on your disk still have the command's output as it was.
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -379,6 +380,28 @@ func TestUninstallWithoutTheScriptItself(t *testing.T) {
 	}
 	mustRun(t, "uninstall", "claude-code")
 	if got := read(t, filepath.Join(dir, "settings.json")); got != "{}\n" {
+		t.Errorf("left over: %s", got)
+	}
+}
+
+func TestUninstallLeavesAnotherHook(t *testing.T) {
+	dir := claudeDir(t, "{}")
+	mustRun(t, "install", "codex")
+	path := filepath.Join(dir, "hooks.json")
+	const other = `{"type":"command","command":"other","timeout":5}`
+	b := regexp.MustCompile(`(?s)("hooks": \[\s*\{[^{}]*\})(\s*\])`).ReplaceAllString(read(t, path), "$1, "+other+"$2")
+	if !strings.Contains(b, other) {
+		t.Fatalf("not added: %s", b)
+	}
+	if err := os.WriteFile(path, []byte(b), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, "install", "codex")
+	if got := read(t, path); strings.Count(got, "hook codex") != 1 {
+		t.Errorf("installed twice: %s", got)
+	}
+	mustRun(t, "uninstall", "codex")
+	if got := read(t, path); strings.Contains(got, "hook codex") || !strings.Contains(got, `"other"`) {
 		t.Errorf("left over: %s", got)
 	}
 }
