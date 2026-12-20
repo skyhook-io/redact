@@ -44,9 +44,18 @@ type token struct {
 // tokens is every known format, from the tokens_*.go files.
 var tokens = slices.Concat(aiTokens, cloudTokens, codeTokens, serviceTokens)
 
+// Password hashes can be cracked offline: https://manpages.debian.org/testing/libcrypt-dev/crypt.5.en.html
+// and https://github.com/P-H-C/phc-winner-argon2
+var passwordHash = &token{id: "password-hash", exact: true, pattern: `\$(?:apr1|1)\$[./A-Za-z0-9]{1,8}\$[./A-Za-z0-9]{22}|` +
+	`\$2[abxy]\$[0-9]{2}\$[./A-Za-z0-9]{53}|` +
+	`\$5\$(?:rounds=[0-9]{1,9}\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{43}|` +
+	`\$6\$(?:rounds=[0-9]{1,9}\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{86}|` +
+	`\$y\$[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{1,86}\$[./A-Za-z0-9]{43}|` +
+	`\$argon2(?:id|i|d)\$v=[0-9]{1,3}\$m=[0-9]{1,10},t=[0-9]{1,10},p=[0-9]{1,5}\$[A-Za-z0-9+/]{11,}\$[A-Za-z0-9+/]{16,}`}
+
 func tokenDetectors() []detector {
 	ds := []detector{githubAppTokenDetector(), jwtDetector(), telegramDetector()}
-	for _, t := range tokens {
+	for _, t := range append(slices.Clone(tokens), passwordHash) {
 		t.anchors = prefixes(cmp.Or(t.anchor, t.pattern))
 		t.min = shortest(parse(t.pattern))
 		ds = append(ds, detector{id: t.id, anchors: t.anchors, match: t.match})

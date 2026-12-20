@@ -116,7 +116,7 @@ In short: `redact` and PII-Shield hide the most, but PII-Shield changes 40% of o
 
 It finds a secret in one of three ways:
 
-1. **A known format:** tokens, keys and secret addresses of 304 services, JWTs, private keys, signed URLs.
+1. **A known format:** tokens, keys and secret addresses of 304 services, JWTs, private keys, password hashes, signed URLs.
 2. **A telling name:** `password=`, `"clientSecret":`, `--token`, `Authorization:`, cookies, connection strings, and commands such as `curl -u` and `mysql -p`.
 3. **Structure:** Kubernetes Secrets, environment lists, and blocks that span several lines.
 
