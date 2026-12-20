@@ -37,6 +37,7 @@ const (
 	opensPair           // the value of a name/value pair
 	opensText           // a YAML block scalar, such as password: |
 	opensValue          // a value on the next line
+	opensWord           // the same in plain text, where only a word that looks like one counts
 	opensQuoted         // the rest of a value in quotes
 	opensManifest       // a Kubernetes Secret
 	opensPuTTY          // the private part of a PuTTY key

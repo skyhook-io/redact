@@ -96,6 +96,9 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		if c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) {
 			return append(out, Finding{Start: end, End: end, opens: opensValue}), next
 		}
+		if c >= classToken && (f == formColon || f == formAssign) && n.quote == 0 && val >= len(line) {
+			return append(out, Finding{Start: end, End: end, opens: opensWord}), next
+		}
 		return out, next
 	}
 	if c == classStrong && line[val] == '{' && f != formFlag && f != formSpace {
@@ -374,14 +377,16 @@ func (n *name) separator(line string) (form, int) {
 	}
 	switch op := assignOpLen(line, i); {
 	case op == 1 && i == end:
-		// name= value has no value, name= "value" has, as has a whole line.
+		// In name= word the word is the value if it ends the line or looks like one.
 		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'' ||
-			val > i+1 && startsMessage(line, start) && isOneValue(restOfLine(line, val))) {
+			val > i+1 && (isOneValue(restOfLine(line, val)) || isCredential(firstWord(line[val:])))) {
 			return formAssign, val
 		}
 		return formAssign, i + 1
 	case op > 0:
 		return formAssign, skipHSpace(line, i+op)
+	case i == end && isEnvWithEquals(line, start, end):
+		return formAssign, i + 1
 	case strings.HasPrefix(line[i:], "?="), strings.HasPrefix(line[i:], "::="), strings.HasPrefix(line[i:], ":::="): // make
 		return formAssign, skipHSpace(line, strings.IndexByte(line[i:], '=')+i+1)
 	case line[i] == ':' && !isColonExcluded(line, i):
@@ -394,6 +399,22 @@ func (n *name) separator(line string) (form, int) {
 		return formSpace, i
 	}
 	return formNone, 0
+}
+
+// isEnvWithEquals reports whether the name is that of an environment variable
+// whose value starts with =, as env and docker inspect print it: DB_PASSWORD==x.
+// In code == compares, but not with such a name first on its line or in its
+// string and no space.
+func isEnvWithEquals(line string, start, end int) bool {
+	if !strings.HasPrefix(line[end:], "==") || !isAllUpperName(line[start:end]) ||
+		!startsLine(line, start) && line[start-1] != '"' && line[start-1] != '\'' && !strings.HasSuffix(line[:start], "export ") {
+		return false
+	}
+	val := end
+	for val < len(line) && line[val] == '=' {
+		val++
+	}
+	return val < len(line) && !endsUnquoted[line[val]]
 }
 
 // endsInPw reports whether name is pw or ends in it as smtpPw does. It can also
@@ -412,6 +433,17 @@ func isPasswordName(name string) bool {
 // logger as in INFO:app.auth:, is before i.
 func startsMessage(line string, i int) bool {
 	return startsLine(line, i) || i <= maxHarmlessLen && line[i-1] == ':' && strings.IndexAny(line[:i], " \t=") < 0
+}
+
+// firstWord returns s up to the first space, or nothing if that is name=value.
+func firstWord(s string) string {
+	if hasNameEqAfter(s, 0, false) {
+		return ""
+	}
+	if i := strings.IndexAny(s, " \t\r\n"); i >= 0 {
+		return s[:i]
+	}
+	return s
 }
 
 // isOneValue reports whether s, after name= and a space, is a value with maybe a

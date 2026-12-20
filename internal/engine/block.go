@@ -232,6 +232,9 @@ func (b *block) line(line string) (f Finding, skip bool) {
 		//   value: …
 		b.kind, b.left = opensPair, 5
 	}
+	if b.kind == opensWord {
+		return b.word(content), false
+	}
 	if b.kind == opensItem {
 		b.kind = opensNothing
 		at := lineStart(content)
@@ -349,7 +352,10 @@ func (b *block) value(content string) (f Finding) {
 	}
 	v, after, ok := quoted(content, start)
 	if start <= b.indent && !(ok && b.inQuotes && start == b.indent) || start == len(content) {
-		return f
+		if item || b.inQuotes || b.list {
+			return f
+		}
+		return b.word(content)
 	}
 	if !ok {
 		after = start
@@ -385,6 +391,24 @@ func (b *block) value(content string) (f Finding) {
 	f = Finding{Rule: "named-value", Start: v.start, End: v.end}
 	if b.list && b.inQuotes && !ok {
 		f.with, f.hasWith = quotedMarker('"', 0), true // a number
+	}
+	return f
+}
+
+// word looks for a value that is alone on its line below its name, in text that
+// isn't YAML:
+//
+//	The password is:
+//
+//	hunter2pass
+func (b *block) word(content string) (f Finding) {
+	start := lineStart(content)
+	if start == len(content) {
+		return f
+	}
+	b.kind = opensNothing
+	if s := strings.TrimRight(content[start:], " \t"); s == firstWord(s) && isCredential(s) {
+		f = Finding{Rule: "named-value", Start: start, End: start + len(s)}
 	}
 	return f
 }

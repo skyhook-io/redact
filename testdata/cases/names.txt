@@ -201,8 +201,24 @@ password=
 password=""
 {"msg":"{\"password\":\"\"}"}
 password: 
+ok password= «hunter2xyz»
+ok password= «hunter2xyz» and more
+ok password= user=anna
 if password == expected_val
 if token==other_val
+password==expected
+assert DB_PASSWORD==expected
+if DB_PASSWORD==expected:
+DB_PASSWORD == expected
+DB_PASSWORD=="expected"
+DB_PASSWORD==
+SECRETS=======
+LOG_LEVEL==debug
+DB_PASSWORD=«=a3J8qa610x»
+DB_PASSWORD=«==hunter2»
+export DB_PASSWORD=«=hunter2»
+"Env": ["PATH=/bin", "DB_PASSWORD=«=a3J8qa610x»", "LEVEL=info"]
+{"msg":"[\"DB_PASSWORD=«=a3J8qa610x»\"]"}
 secret=my-tls-secret
 secret: my-tls-secret
 key=value
@@ -238,6 +254,34 @@ nextPageToken=page_cursor_123
 allowEmptyPassword=true
 tokenExpirationSeconds=3600
 passed=10
+
+// --- In text, a value alone on its line below the name ---
+--- input
+The password is below. password:
+
+«hunter2pass»
+hunter2pass
+--- end
+--- input
+password:
+«hunter2pass»
+--- end
+--- input
+password=
+«hunter2pass»
+--- end
+--- input
+Enter password:
+Login successful
+--- end
+--- input
+API_KEY=
+DB1=value22
+--- end
+--- input
+reset the password:
+api-7f9c4d
+--- end
 
 // --- Keep cases: harmless values (booleans, statuses, templates, masks, env vars, paths) ---
 password=true
