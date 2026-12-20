@@ -100,7 +100,7 @@ It adds a [`PostToolUse` hook](https://developers.openai.com/codex/hooks), `reda
 Three things to know:
 
 - **Output of a command that is still running is not hidden.** Codex calls the hook when the command ends. For one that you follow, let Codex run `redact -c 'command'`.
-- **Of a very long output, Codex gets only the part that `redact` could check**, the beginning and the end, with a note on how to get the rest.
+- **Of a very long output, Codex gets only the beginning**, as that is what `redact` can check, with a note on how to get the rest.
 - **When there was a secret, Codex shows the result like an error and without the exit code.** That is how Codex lets a hook replace a result. `redact` puts a line before the result that says so. Results without secrets stay as they are.
 
 ## opencode
@@ -110,8 +110,10 @@ Save this as `~/.config/opencode/plugins/redact.js`, or as `.opencode/plugins/re
 ```js
 import { spawnSync } from "node:child_process"
 
-// The agent could write [REDACTED] over a real value, so files stay as they are.
+// The agent could write [REDACTED] over a real value, so files stay as they are,
+// except those in which opencode keeps long output.
 const files = ["read", "edit", "write", "apply_patch"]
+const isOutput = (args) => /[\\/]opencode[\\/]tool-output[\\/]/.test(args?.filePath)
 
 const clean = (text) => {
   const run = spawnSync("redact", { input: text, encoding: "utf8", maxBuffer: 1 << 28 })
@@ -119,8 +121,8 @@ const clean = (text) => {
 }
 
 export const Redact = async () => ({
-  "tool.execute.after": async ({ tool }, result) => {
-    if (files.includes(tool)) return
+  "tool.execute.after": async ({ tool, args }, result) => {
+    if (files.includes(tool) && !isOutput(args)) return
     if (typeof result.output === "string") result.output = clean(result.output)
     for (const part of result.content ?? []) {
       if (typeof part.text === "string") part.text = clean(part.text)
@@ -131,6 +133,8 @@ export const Redact = async () => ({
 ```
 
 If opencode doesn't find `redact`, every result is hidden. Then put its full path, which `command -v redact` prints, in the file.
+
+Of very long output, opencode gives the agent only the end, or the part of the saved file that it asks for. If the line that says what a value is isn't in there, such as the start of a Secret, the value is not hidden.
 
 Only what goes to the model is changed. Your screen and opencode's session on your disk still have the command's output as it was.
 

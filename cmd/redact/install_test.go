@@ -31,8 +31,8 @@ func TestHook(t *testing.T) {
 		{"Codex, private part", `{"hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"password=hunter2","_meta":{"note":"b"}}],"_meta":{"note":"a"}}}`,
 			`{"decision":"block","reason":"[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\n{\"content\":[{\"text\":\"password=[REDACTED]\",\"type\":\"text\"}]}"}` + "\n"},
 		{"Codex, secret only in the private part", `{"hook_event_name":"PostToolUse","tool_response":{"content":[{"type":"text","text":"fine"}],"_meta":{"password":"hunter2"}}}`, ""},
-		{"Codex, only a part", `{"hook_event_name":"PostToolUse","tool_response":"Warning: truncated output (original token count: 30000)\nrow 1…9 tokens truncated…row 9"}`,
-			`{"decision":"block","reason":"` + strings.TrimSuffix(cutNote, "\n") + `\nWarning: truncated output (original token count: 30000)\nrow 1…9 tokens truncated…row 9"}` + "\n"},
+		{"Codex, only a part", `{"hook_event_name":"PostToolUse","tool_response":"Warning: truncated output (original token count: 30000)\nrow 1…9 tokens truncated…  db: aHVudGVyMg=="}`,
+			`{"decision":"block","reason":"` + strings.TrimSuffix(cutNote, "\n") + `\nWarning: truncated output (original token count: 30000)\nrow 1…9 tokens truncated…"}` + "\n"},
 		{"Codex, nothing to hide", `{"hook_event_name":"PostToolUse","tool_response":"fine"}`, ""},
 		{"MCP as a string", event + `"DB_PASSWORD=hunter2"}`, replaced(`"DB_PASSWORD=[REDACTED]"`)},
 	} {
@@ -388,6 +388,27 @@ func TestIsOurHook(t *testing.T) {
 		if got := isOurHook(command, "'/new/redact' hook"); got != want {
 			t.Errorf("%s: %v", command, got)
 		}
+	}
+}
+
+// As when a dotfiles manager has moved only the script.
+func TestScriptThatBecameALink(t *testing.T) {
+	dir := claudeDir(t, "{}")
+	mustRun(t, "install", "claude-code")
+	script, moved := filepath.Join(dir, "redact-shell"), filepath.Join(dir, "moved")
+	if err := os.Rename(script, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(moved, script); err != nil {
+		t.Skip(err)
+	}
+	mustRun(t, "install", "claude-code") // an update
+	if _, err := os.Readlink(script); err != nil {
+		t.Error(err)
+	}
+	mustRun(t, "uninstall", "claude-code")
+	if got := read(t, filepath.Join(dir, "settings.json")); got != "{}\n" {
+		t.Errorf("left over: %s", got)
 	}
 }
 

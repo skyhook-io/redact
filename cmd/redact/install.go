@@ -209,16 +209,15 @@ func uninstall(name string, out io.Writer) error {
 }
 
 // isOurScript says whether this program may write or remove the file: it wrote
-// it, or there is none.
+// it, or there is none. It may be a link by now, as dotfiles managers make them.
 func isOurScript(path string) (bool, error) {
-	st, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 		return true, nil
 	}
-	if err != nil || !st.Mode().IsRegular() {
-		return false, err
-	}
 	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) { // a link to nothing
+		return false, nil
+	}
 	return bytes.Contains(b, []byte("\n"+wrapperMark)), err
 }
 

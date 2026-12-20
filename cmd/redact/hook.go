@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/skyhook-io/redact/internal/engine"
@@ -14,12 +15,16 @@ import (
 // it like the message of an error, and without the exit code.
 const codexNote = "[redact hid secrets in this result. That alone does not mean that the call failed. An exit code is not shown.]\n"
 
-// Codex gives a hook only a part of a long result, though its scripts get all
-// of it. codexCut is how that part starts, and cutNote goes before it.
+// Codex gives a hook only the start and the end of a long result, though its
+// scripts get all of it. codexCut is how such a result begins, and codexGap is
+// between the two parts. What comes after the gap can't be checked, as the line
+// that says what it is may be missing, such as the start of a Secret.
 const (
 	codexCut = "Warning: truncated output (original token count:"
-	cutNote  = "[redact: this result was too long to check, so you get only the part below. That does not mean that the call failed. To get the rest, write the output to a file and print it in parts.]\n"
+	cutNote  = "[redact: this result was too long to check, so you get only its beginning. That does not mean that the call failed. To get the rest, write the output to a file and print it in parts.]\n"
 )
+
+var codexGap = regexp.MustCompile(`…\d+ (tokens|chars) truncated…`)
 
 // runHook is a PostToolUse hook for Claude Code and Codex: it reads the call as
 // JSON and, if there is a secret in the result, writes what the agent is to get
@@ -86,8 +91,14 @@ func redactResult(codex bool, raw []byte) (clean any, cut bool, err error) {
 	}
 	if codex {
 		removeMeta(doc)
-		s, _ := doc.(string)
-		cut = strings.HasPrefix(s, codexCut)
+		if s, _ := doc.(string); strings.HasPrefix(s, codexCut) {
+			cut = true
+			gap := codexGap.FindStringIndex(s)
+			if gap == nil {
+				return "", true, nil
+			}
+			doc = s[:gap[1]]
+		}
 	}
 	found, err := engine.FindObject(doc)
 	if err != nil || len(found) == 0 && !cut {
