@@ -398,7 +398,7 @@ func (b *block) value(content string) (f Finding) {
 // word looks for a value that is alone on its line below its name, in text that
 // isn't YAML:
 //
-//	The password is:
+//	Here is the password:
 //
 //	hunter2pass
 func (b *block) word(content string) (f Finding) {
@@ -407,7 +407,7 @@ func (b *block) word(content string) (f Finding) {
 		return f
 	}
 	b.kind = opensNothing
-	if s := strings.TrimRight(content[start:], " \t"); s == firstWord(s) && isCredential(s) {
+	if s := strings.TrimRight(content[start:], " \t"); s[0] != '#' && s == firstWord(s) && isCredential(s) && !harmless(s) {
 		f = Finding{Rule: "named-value", Start: start, End: start + len(s)}
 	}
 	return f

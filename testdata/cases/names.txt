@@ -204,6 +204,14 @@ password:
 ok password= «hunter2xyz»
 ok password= «hunter2xyz» and more
 ok password= user=anna
+user=anna password= «dGVzdDp0ZXN0YWE=» host=db
+DB_PASSWORD= «hunter2»	HOST=db
+GET /login?password= HTTP/1.1
+mysql --password= --host=db
+env DB_PASSWORD= printenv
+DB_PASSWORD==expected && enabled
+DB_PASSWORD==expected)
+DB_PASSWORD=«=,BlueBird123»
 if password == expected_val
 if token==other_val
 password==expected
@@ -269,6 +277,33 @@ password:
 --- input
 password=
 «hunter2pass»
+--- end
+--- input
+DB_PASSWORD= 
+«hunter2pass»
+--- end
+--- input
+password=
+«dGVzdDp0ZXN0YWE=»
+--- end
+--- input
+env:
+- name: DB_PASSWORD
+  # Old password:
+  value: «hunter2pass»
+--- end
+--- input
+DB_PASSWORD=
+BUILD_ID==2026
+--- end
+--- input
+DB_PASSWORD=
+#release2026
+--- end
+--- input
+password=
+
+${DB_PASSWORD2}
 --- end
 --- input
 Enter password:
@@ -558,7 +593,7 @@ WARNING:app.auth.tokens:Refreshing 3 tokens
 INFO:api.keys:«hunter2»
 INFO:password:«Wintermonkey» is wrong
 INFO:app.password:«Wintermonkey» is wrong
-INFO:app.api_key:«QBox» «{{alnum 16}}»
+INFO:app.api_key:«QBox» «{{alnum 40}}»
 ERROR:app.api_key:«AbCdEfGhIjKlMnOpQrStUvWxYz» status=401
 passwd:         files systemd
 password: «files systemd»

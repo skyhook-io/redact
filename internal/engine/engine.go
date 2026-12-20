@@ -285,6 +285,9 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start-bol) || opened && b.kind != opensPair && b.kind != opensManifest {
 				continue // password: | # key: password
 			}
+			if f.opens == opensWord && b.kind != opensNothing {
+				continue // # Old password: between a name and its value
+			}
 			opened = true
 			b.start(line, f.opens, f.Start-bol)
 			limit = min(limit, eol+1)

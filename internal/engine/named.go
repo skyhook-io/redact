@@ -96,7 +96,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		if c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) {
 			return append(out, Finding{Start: end, End: end, opens: opensValue}), next
 		}
-		if c >= classToken && (f == formColon || f == formAssign) && n.quote == 0 && val >= len(line) {
+		if c >= classToken && (f == formColon || f == formAssign) && n.quote == 0 && skipHSpace(line, val) == len(line) {
 			return append(out, Finding{Start: end, End: end, opens: opensWord}), next
 		}
 		return out, next
@@ -377,10 +377,14 @@ func (n *name) separator(line string) (form, int) {
 	}
 	switch op := assignOpLen(line, i); {
 	case op == 1 && i == end:
-		// In name= word the word is the value if it ends the line or looks like one.
+		// name= value has no value, name= "value" has, as has a whole line, or one
+		// that looks like a password.
 		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'' ||
-			val > i+1 && isValueAfterSpace(line, val)) {
+			val > i+1 && (startsMessage(line, start) && isOneValue(restOfLine(line, val)) || isCredential(firstWord(line[val:])))) {
 			return formAssign, val
+		}
+		if skipHSpace(line, i+1) == len(line) {
+			return formAssign, len(line)
 		}
 		return formAssign, i + 1
 	case op > 0:
@@ -404,17 +408,33 @@ func (n *name) separator(line string) (form, int) {
 // isEnvWithEquals reports whether the name is that of an environment variable
 // whose value starts with =, as env and docker inspect print it: DB_PASSWORD==x.
 // In code == compares, but not with such a name first on its line or in its
-// string and no space.
+// string and one word up to the end of that.
 func isEnvWithEquals(line string, start, end int) bool {
-	if !strings.HasPrefix(line[end:], "==") || !isAllUpperName(line[start:end]) ||
-		!startsLine(line, start) && line[start-1] != '"' && line[start-1] != '\'' && !strings.HasSuffix(line[:start], "export ") {
+	if !strings.HasPrefix(line[end:], "==") || !isAllUpperName(line[start:end]) {
 		return false
+	}
+	var quote byte
+	if !startsLine(line, start) && !strings.HasSuffix(line[:start], "export ") {
+		if quote = line[start-1]; quote != '"' && quote != '\'' {
+			return false
+		}
 	}
 	val := end
 	for val < len(line) && line[val] == '=' {
 		val++
 	}
-	return val < len(line) && !endsUnquoted[line[val]]
+	i := val
+	for i < len(line) && !isSpace(line[i]) && line[i] != '"' && line[i] != '\'' && line[i] != '\\' {
+		i++
+	}
+	if i == val || strings.IndexByte(":;)]{", line[i-1]) >= 0 {
+		return false
+	}
+	if quote == 0 {
+		return skipHSpace(line, i) == len(line) || line[i] == '\r' || line[i] == '\n'
+	}
+	i += countBackslashesForward(line, i)
+	return i < len(line) && line[i] == quote
 }
 
 // endsInPw reports whether name is pw or ends in it as smtpPw does. It can also
@@ -435,28 +455,15 @@ func startsMessage(line string, i int) bool {
 	return startsLine(line, i) || i <= maxHarmlessLen && line[i-1] == ':' && strings.IndexAny(line[:i], " \t=") < 0
 }
 
-// isValueAfterSpace reports whether the word at line[at:], after name= and a
-// space, is the value: it ends the line or looks like one. It reads no more than
-// the word, as a long line can have many names.
-func isValueAfterSpace(line string, at int) bool {
-	end := at
-	for end < len(line) && !isSpace(line[end]) {
-		end++
-	}
-	after := skipHSpace(line, end)
-	if ends := after == len(line) || line[after] == '#' || line[after] == '\r' || line[after] == '\n'; ends && isOneValue(line[at:end]) {
-		return true
-	}
-	return isCredential(firstWord(line[at:end]))
-}
-
-// firstWord returns s up to the first space, or nothing if that is name=value.
+// firstWord returns s up to the first space, or nothing if that is name=value
+// or a comparison.
 func firstWord(s string) string {
-	if hasNameEqAfter(s, 0, false) {
-		return ""
-	}
 	if i := strings.IndexAny(s, " \t\r\n"); i >= 0 {
-		return s[:i]
+		s = s[:i]
+	}
+	body := strings.TrimRight(s, "=") // base64
+	if strings.IndexByte(body, '=') > 0 || len(body) < len(s) && !isRandom(body, false) {
+		return ""
 	}
 	return s
 }
