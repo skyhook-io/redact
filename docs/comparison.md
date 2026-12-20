@@ -1,6 +1,6 @@
-# Comparison with other tools
+# redact compared with betterleaks, PII-Shield, flare-redact, goredact, mask-go, portcullis and detect-secrets
 
-We ran eight tools on the same input: our own test cases, those that six of the other projects wrote for themselves, and logs. This page has the results, what they mean, and what is unfair about them. [compare/](../compare) has the code, the versions and settings, and how we grade. To run it yourself:
+We ran eight tools that find or hide secrets on the same input: our own test cases, those that six of the other projects wrote for themselves, and logs. This page has the results, what they mean, and what is unfair about them. [compare/](../compare) has the code, the versions and settings, and how we grade. To run it yourself:
 
 ```sh
 cd compare && go run ./cmd/compare

@@ -1,3 +1,9 @@
+// Redact reads logs, JSON or YAML from standard input, hides the passwords, API
+// keys and tokens in it, and writes the rest unchanged.
+//
+//	kubectl logs -f my-pod | redact
+//	kubectl get deploy my-app -o json | redact --json
+//	redact --explain < app.log
 package main
 
 import (
