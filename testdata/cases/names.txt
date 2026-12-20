@@ -202,16 +202,23 @@ password=""
 {"msg":"{\"password\":\"\"}"}
 password: 
 ok password= «hunter2xyz»
-ok password= «hunter2xyz» and more
+password= password2 = «hunter2»
+password= S3_V2_PASSWORD= "«hunter2pass»"
+ok password= hunter2xyz and more
+INFO password= 20261220T091530Z login failed
+user=alice password= [client123, status=failed, role=admin]
+env DB_PASSWORD= sha256sum archive.tar
+env DB_PASSWORD= sha256sum
+DB_PASSWORD= #TODO2026 fix later
 ok password= user=anna
-user=anna password= «dGVzdDp0ZXN0YWE=» host=db
 DB_PASSWORD= «hunter2»	HOST=db
 GET /login?password= HTTP/1.1
 mysql --password= --host=db
 env DB_PASSWORD= printenv
 DB_PASSWORD==expected && enabled
 DB_PASSWORD==expected)
-DB_PASSWORD=«=,BlueBird123»
+DB_PASSWORD===undefined
+  DB_PASSWORD==expected
 if password == expected_val
 if token==other_val
 password==expected
@@ -223,8 +230,8 @@ DB_PASSWORD==
 SECRETS=======
 LOG_LEVEL==debug
 DB_PASSWORD=«=a3J8qa610x»
-DB_PASSWORD=«==hunter2»
-export DB_PASSWORD=«=hunter2»
+DB_PASSWORD=«==hunter22»
+export DB_PASSWORD=«=hunter22»
 "Env": ["PATH=/bin", "DB_PASSWORD=«=a3J8qa610x»", "LEVEL=info"]
 {"msg":"[\"DB_PASSWORD=«=a3J8qa610x»\"]"}
 secret=my-tls-secret
@@ -279,12 +286,33 @@ password=
 «hunter2pass»
 --- end
 --- input
-DB_PASSWORD= 
+password= 
 «hunter2pass»
 --- end
 --- input
+DB_PASSWORD=
+S3_BUCKET_V2=
+--- end
+--- input
+DB_PASSWORD=
+sha256sum
+--- end
+--- input
+password:
+# done
+sha256sum
+--- end
+--- input
+password:
+
+
+sha256sum
+--- end
+--- input
 password=
-«dGVzdDp0ZXN0YWE=»
+
+
+sha256sum
 --- end
 --- input
 env:
@@ -312,6 +340,32 @@ Login successful
 --- input
 API_KEY=
 DB1=value22
+--- end
+--- input
+if password:
+    sha256(x)
+--- end
+--- input
+token:
+Sommerberlin42
+--- end
+--- input
+passwords:
+  - «secret1»
+  - «secret2»
+worker01
+--- end
+--- input
+apiVersion: v1
+kind: Secret
+metadata:
+  name: my-secret
+  password:
+someword123
+apiVersion: v1
+kind: ConfigMap
+data:
+  host: db.example.com
 --- end
 --- input
 reset the password:

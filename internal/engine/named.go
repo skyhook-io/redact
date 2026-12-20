@@ -96,7 +96,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		if c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) {
 			return append(out, Finding{Start: end, End: end, opens: opensValue}), next
 		}
-		if c >= classToken && (f == formColon || f == formAssign) && n.quote == 0 && skipHSpace(line, val) == len(line) {
+		if c >= classToken && (f == formColon || f == formAssign) && n.quote == 0 && !isAllUpperName(line[n.start:n.end]) && skipHSpace(line, val) == len(line) {
 			return append(out, Finding{Start: end, End: end, opens: opensWord}), next
 		}
 		return out, next
@@ -377,10 +377,10 @@ func (n *name) separator(line string) (form, int) {
 	}
 	switch op := assignOpLen(line, i); {
 	case op == 1 && i == end:
-		// name= value has no value, name= "value" has, as has a whole line, or one
-		// that looks like a password.
+		// name= value has no value, name= "value" has, as has a whole line, or a
+		// password at the end of one.
 		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'' ||
-			val > i+1 && (startsMessage(line, start) && isOneValue(restOfLine(line, val)) || isCredential(firstWord(line[val:])))) {
+			val > i+1 && (startsMessage(line, start) && isOneValue(restOfLine(line, val)) || !isAllUpperName(line[start:end]) && isLonePassword(restOfLine(line, val)))) {
 			return formAssign, val
 		}
 		if skipHSpace(line, i+1) == len(line) {
@@ -407,34 +407,22 @@ func (n *name) separator(line string) (form, int) {
 
 // isEnvWithEquals reports whether the name is that of an environment variable
 // whose value starts with =, as env and docker inspect print it: DB_PASSWORD==x.
-// In code == compares, but not with such a name first on its line or in its
-// string and one word up to the end of that.
+// In code == compares, so the name must be the first thing on its line or in its
+// string, and the value the rest of that and look like a password.
 func isEnvWithEquals(line string, start, end int) bool {
 	if !strings.HasPrefix(line[end:], "==") || !isAllUpperName(line[start:end]) {
 		return false
 	}
-	var quote byte
-	if !startsLine(line, start) && !strings.HasSuffix(line[:start], "export ") {
-		if quote = line[start-1]; quote != '"' && quote != '\'' {
-			return false
-		}
-	}
-	val := end
-	for val < len(line) && line[val] == '=' {
-		val++
-	}
-	i := val
-	for i < len(line) && !isSpace(line[i]) && line[i] != '"' && line[i] != '\'' && line[i] != '\\' {
-		i++
-	}
-	if i == val || strings.IndexByte(":;)]{", line[i-1]) >= 0 {
+	after := scanUnquoted(line, end+1)
+	if v := strings.TrimLeft(line[end:after], "="); !isCredential(v) || v[len(v)-1] == ':' {
 		return false
 	}
-	if quote == 0 {
-		return skipHSpace(line, i) == len(line) || line[i] == '\r' || line[i] == '\n'
+	if startsLine(line, start) || strings.HasSuffix(line[:start], "export ") {
+		return skipHSpace(line, after) == len(line)
 	}
-	i += countBackslashesForward(line, i)
-	return i < len(line) && line[i] == quote
+	quote := line[start-1]
+	after += countBackslashesForward(line, after)
+	return (quote == '"' || quote == '\'') && after < len(line) && line[after] == quote
 }
 
 // endsInPw reports whether name is pw or ends in it as smtpPw does. It can also
@@ -455,17 +443,12 @@ func startsMessage(line string, i int) bool {
 	return startsLine(line, i) || i <= maxHarmlessLen && line[i-1] == ':' && strings.IndexAny(line[:i], " \t=") < 0
 }
 
-// firstWord returns s up to the first space, or nothing if that is name=value
-// or a comparison.
-func firstWord(s string) string {
-	if i := strings.IndexAny(s, " \t\r\n"); i >= 0 {
-		s = s[:i]
-	}
-	body := strings.TrimRight(s, "=") // base64
-	if strings.IndexByte(body, '=') > 0 || len(body) < len(s) && !isRandom(body, false) {
-		return ""
-	}
-	return s
+// isLonePassword reports whether s is nothing but a word that looks like a
+// password. After an empty NAME= it can be anything else: another name, the
+// command that a shell runs with it, the rest of a message.
+func isLonePassword(s string) bool {
+	s = strings.TrimSpace(s)
+	return isCredential(s) && strings.IndexAny(s, " \t=[](){}#\"'") < 0 && !harmless(s)
 }
 
 // isOneValue reports whether s, after name= and a space, is a value with maybe a

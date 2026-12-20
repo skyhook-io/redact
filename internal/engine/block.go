@@ -91,11 +91,14 @@ func (b *block) start(line string, kind opens, at int) {
 	if kind == opensText || kind == opensValue || kind == opensQuoted {
 		b.indent = len(line) - len(strings.TrimLeft(line[lineStart(line):], " -"))
 	}
-	if kind == opensText || kind == opensValue {
+	if kind == opensText || kind == opensValue || kind == opensWord {
 		for b.name.start = at; b.name.start > 0 && isNameByte(line[b.name.start-1]); {
 			b.name.start--
 		}
 		b.name.class, _ = classify(line[b.name.start:at])
+		if isAllUpperName(line[b.name.start:at]) {
+			b.left = -1 // DB_PASSWORD: has no password on a line further down
+		}
 		b.inQuotes = at < len(line) && (line[at] == '"' || line[at] == '\'')
 		b.list = strings.HasSuffix(strings.TrimRight(line, " \t"), "[")
 	}
@@ -343,6 +346,10 @@ func (b *block) line(line string) (f Finding, skip bool) {
 func (b *block) value(content string) (f Finding) {
 	start := lineStart(content)
 	if start == len(content) || content[start] == '#' {
+		b.left-- // for word
+		if start < len(content) {
+			b.left = -1
+		}
 		return f
 	}
 	b.kind = opensNothing
@@ -352,10 +359,10 @@ func (b *block) value(content string) (f Finding) {
 	}
 	v, after, ok := quoted(content, start)
 	if start <= b.indent && !(ok && b.inQuotes && start == b.indent) || start == len(content) {
-		if item || b.inQuotes || b.list {
-			return f
+		if !item && !b.inQuotes && !b.list && !b.inManifest {
+			return b.word(content)
 		}
-		return b.word(content)
+		return f
 	}
 	if !ok {
 		after = start
@@ -384,6 +391,7 @@ func (b *block) value(content string) (f Finding) {
 	}
 	if item || b.list && s[0] != ']' {
 		b.kind = opensValue // until something else follows
+		b.left = -1         // which is not a word of its own
 	}
 	if len(s) <= maxHarmlessLen && harmless(s) || b.name.class != classStrong && !b.name.class.fits(s) {
 		return f
@@ -395,20 +403,21 @@ func (b *block) value(content string) (f Finding) {
 	return f
 }
 
-// word looks for a value that is alone on its line below its name, in text that
-// isn't YAML:
+// word looks for a password alone on its line below its name, or one line
+// further, in text that isn't YAML:
 //
 //	Here is the password:
 //
 //	hunter2pass
 func (b *block) word(content string) (f Finding) {
 	start := lineStart(content)
-	if start == len(content) {
+	if start == len(content) && b.left > 0 {
+		b.left--
 		return f
 	}
 	b.kind = opensNothing
-	if s := strings.TrimRight(content[start:], " \t"); s[0] != '#' && s == firstWord(s) && isCredential(s) && !harmless(s) {
-		f = Finding{Rule: "named-value", Start: start, End: start + len(s)}
+	if s := content[start:]; b.left >= 0 && isLonePassword(s) && (b.name.class == classStrong || b.name.class.fits(strings.TrimSpace(s))) {
+		f = Finding{Rule: "named-value", Start: start, End: len(strings.TrimRight(content, " \t"))}
 	}
 	return f
 }
