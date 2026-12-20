@@ -60,3 +60,14 @@ func TestLines(t *testing.T) {
 		}
 	}
 }
+
+func TestZerosBetweenValues(t *testing.T) {
+	for in, want := range map[string]string{
+		"PATH=/bin\x00DB_PASSWORD=hunter2xyz\x00PORT=80\x00HOME=/root": "PATH=/bin\x00DB_PASSWORD=[REDACTED]\x00PORT=80\x00HOME=/root",
+		`PATH=/bin\u0000DB_PASSWORD=hunter2xyz\u0000PORT=80`:           `PATH=/bin\u0000DB_PASSWORD=[REDACTED]\u0000PORT=80`,
+	} {
+		if got := Text(in); got != want {
+			t.Errorf("%q\n got %q\nwant %q", in, got, want)
+		}
+	}
+}

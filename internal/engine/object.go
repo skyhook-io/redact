@@ -760,7 +760,25 @@ func isV1API(m map[string]any) bool {
 
 func isK8sSecret(m map[string]any) bool {
 	k, ok := m["kind"].(string)
-	return ok && k == "Secret" && isV1API(m)
+	return ok && k == "Secret" && isV1API(m) && !describesSecret(m)
+}
+
+// describesSecret reports whether m only says something about a Secret, as a
+// node of a graph does: {"kind": "Secret", "name": "db", "data": {"keys": 3}}.
+// In the data of a Secret itself, every value is a string.
+func describesSecret(m map[string]any) bool {
+	if _, named := m["name"].(string); !named || m["apiVersion"] != nil || m["metadata"] != nil {
+		return false
+	}
+	data, _ := m["data"].(map[string]any)
+	for _, v := range data {
+		switch v.(type) {
+		case nil, string, []byte:
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 func isK8sSecretList(m map[string]any) bool {

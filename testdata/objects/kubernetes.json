@@ -754,5 +754,51 @@
       "apiKeySecret": "openai",
       "apiKeySecretKey": "[REDACTED]"
     }
+  },
+  {
+    "name": "a_graph_node_about_a_secret",
+    "input": {
+      "id": "secret/shop/db",
+      "kind": "Secret",
+      "name": "db",
+      "data": {
+        "keys": 3,
+        "labels": {
+          "app": "shop"
+        },
+        "namespace": "shop",
+        "type": "Opaque"
+      }
+    },
+    "want": {
+      "id": "secret/shop/db",
+      "kind": "Secret",
+      "name": "db",
+      "data": {
+        "keys": 3,
+        "labels": {
+          "app": "shop"
+        },
+        "namespace": "shop",
+        "type": "Opaque"
+      }
+    }
+  },
+  {
+    "name": "a_secret_without_metadata",
+    "input": {
+      "kind": "Secret",
+      "name": "db",
+      "data": {
+        "foo": "aHVudGVyMg=="
+      }
+    },
+    "want": {
+      "kind": "Secret",
+      "name": "db",
+      "data": {
+        "foo": "[REDACTED]"
+      }
+    }
   }
 ]
