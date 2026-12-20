@@ -359,7 +359,7 @@ func (b *block) value(content string) (f Finding) {
 	}
 	v, after, ok := quoted(content, start)
 	if start <= b.indent && !(ok && b.inQuotes && start == b.indent) || start == len(content) {
-		if !item && !b.inQuotes && !b.list && !b.inManifest {
+		if !item && !b.inQuotes && !b.list {
 			return b.word(content)
 		}
 		return f
@@ -410,14 +410,13 @@ func (b *block) value(content string) (f Finding) {
 //
 //	hunter2pass
 func (b *block) word(content string) (f Finding) {
-	start := lineStart(content)
-	if start == len(content) && b.left > 0 {
+	if strings.TrimSpace(content) == "" && b.left > 0 {
 		b.left--
 		return f
 	}
 	b.kind = opensNothing
-	if s := content[start:]; b.left >= 0 && isLonePassword(s) {
-		f = Finding{Rule: "named-value", Start: start, End: len(strings.TrimRight(content, " \t"))}
+	if s := strings.TrimRight(content, " \t\r\n"); b.left >= 0 && strings.TrimLeft(s, " \t") == s && isLonePassword(s) {
+		f = Finding{Rule: "named-value", Start: 0, End: len(s)}
 	}
 	return f
 }

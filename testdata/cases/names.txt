@@ -217,6 +217,15 @@ mysql --password= --host=db
 mysql -u root --password= staging2
 docker run -e api_key= alpine319
 docker run --rm -e password= 8c3a5b76d290
+docker run --rm --env=password= 8c3a5b76d290
+docker run -e  password= 8c3a5b76d290
+helm install rel --set db.password= mychart2
+kubectl create secret generic --from-literal=password= mysecret1
+build pass= worker01
+"DB_PASSWORD==$DB_PASSWORD2"
+"DB_PASSWORD==DB_PASSWORD_2"
+"DB_PASSWORD==SHA256WithRSA"
+HEROKU_KEY=«=={{alnum 24}}»
 login password= {{alnum 256}},password: «hunter2»
 DB_PASSWORD=«=a3J8qa610x==»
 "DB_PASSWORD==a3J8qa610x"{"password: "«q6zxmx»
@@ -294,11 +303,11 @@ password:
 --- end
 --- input
 password=
-«hunter2pass»
+hunter2pass
 --- end
 --- input
 password= 
-«hunter2pass»
+hunter2pass
 --- end
 --- input
 DB_PASSWORD=
@@ -375,6 +384,41 @@ accounts1
 --- input
 + password=
 + sha256sum
+--- end
+--- input
+try:
+    login()
+except WrongPassword:
+    worker01
+--- end
+--- input
++Here is the password:
++worker01
+--- end
+--- input
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app
+
+password:
+«hunter2pass»
+--- end
+--- input
+mysql -N -p -e "SHOW DATABASES"
+Enter password:
+accounts1
+--- end
+--- input
+password=
+S3BucketName
+HOST=db
+--- end
+--- input
+data:
+  digest.sh: |
+    password=
+    sha256sum
 --- end
 --- input
 const api_key =
