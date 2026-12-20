@@ -401,28 +401,37 @@ func (n *name) separator(line string) (form, int) {
 // isEnvWithEquals reports whether the name is that of an environment variable
 // whose value starts with =, as env and docker inspect print it: DB_PASSWORD==x.
 // In code == compares, so the name must be the first thing on its line, not
-// indented, or in its string, and the value the rest of that and look like a
-// password.
+// indented, or in a string in a list, and the value the rest of that and look
+// like a password.
 func isEnvWithEquals(line string, start, end int) bool {
 	if !strings.HasPrefix(line[end:], "==") || !isAllUpperName(line[start:end]) {
 		return false
 	}
-	rest := line
+	rest := strings.TrimRight(line, " \t\r")
 	if before := line[:start]; before != "" && before != "export " && !(strings.HasSuffix(before, "- ") && startsLine(line, start)) {
 		quote := before[len(before)-1]
 		if quote != '"' && quote != '\'' {
 			return false
 		}
+		before = strings.TrimRight(strings.TrimRight(before[:len(before)-1], "\\"), " \t")
 		i := strings.IndexByte(line[end:], quote)
-		if i < 0 || end+i+1 < len(line) && strings.IndexByte(",]} \t\r", line[end+i+1]) < 0 {
+		if i < 0 || before != "" && before[len(before)-1] != '[' && before[len(before)-1] != ',' ||
+			end+i+1 < len(line) && strings.IndexByte(",] \t\r", line[end+i+1]) < 0 {
 			return false
 		}
 		rest = strings.TrimRight(line[:end+i], "\\")
 	}
-	val := end + countEquals(rest[end:])
-	after := scanUnquoted(rest, val)
-	v := rest[val:after] // without = and :, so that it has no other name and value in it
-	return isCredential(v) && !isAllUpperName(v) && strings.IndexAny(v, "=:[](){}#\"',;") < 0 && skipHSpace(rest, after) == len(rest)
+	v := strings.TrimLeft(rest[end:], "=")
+	if len(v) > maxHarmlessLen || !isCredential(v) || isAllUpperName(v) {
+		return false
+	}
+	for i := range len(v) {
+		// Nothing that could end another name in it, whose value comes after this.
+		if !isAlnum(v[i]) && strings.IndexByte("_+~!@$%^*?", v[i]) < 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func countEquals(s string) int {

@@ -216,6 +216,13 @@ HEROKU_KEY==«{{alnum 24}}»
 "DB_PASSWORD==SHA256WithRSA"
 assert("DB_PASSWORD==expected1")
 when: "PASSWORD1==PASSWORD2"
+when: "API_TOKEN==api_token_v2"
+Assertion 'TOKEN==tok_int32' failed.
+{"msg":"DB_PASSWORD==hunter22|password：\"« Bluebird7»\""}
+{"msg":"DB_PASSWORD==a1b2c3D/--password \"« Bluebird7»\""}
+        "DB_PASSWORD==«a3J8qa610x»",
+['HOST=db', 'DB_PASSWORD==«a3J8qa610x»']
+DB_PASSWORD==ab12💡
 Assertion 'TOKEN==TOK_INT32' failed.
 {"msg":"DB_PASSWORD==hunter22|password=\"« Bluebird7»\""}
 'DB_PASSWORD==hunter22password='« Bluebird7»
