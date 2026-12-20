@@ -161,8 +161,8 @@ func TestCommandIsStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = cmd.Wait()
-	if code := cmd.ProcessState.ExitCode(); code != 128+15 {
-		t.Errorf("exit %d", code)
+	if st := cmd.ProcessState.String(); st != "signal: terminated" {
+		t.Errorf("it ended with %s", st)
 	}
 	if got := read(t, f.Name()); got != "DB_PASSWORD=[REDACTED]\n" {
 		t.Errorf("got %q", got)

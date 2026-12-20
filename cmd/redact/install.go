@@ -11,7 +11,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+
+	"github.com/skyhook-io/redact/internal/engine"
 )
 
 // hookMatcher names the tools whose results go through the hook. The same
@@ -23,6 +26,9 @@ const hookMatcher = "Bash|mcp__.*"
 // the output of a command that fails or runs in the background. The hook can't,
 // as Claude Code doesn't let hooks change what a failed call returned.
 const prefixName = "CLAUDE_CODE_SHELL_PREFIX"
+
+// projectName is how wrapper tells a hook or an MCP server from a command.
+const projectName = "CLAUDE_PROJECT_DIR"
 
 // wrapperMark is how this program knows its own script.
 const wrapperMark = "# Written by \"redact install claude-code\"."
@@ -37,11 +43,11 @@ const wrapper = `#!/bin/sh
 ` + wrapperMark + ` To remove it: redact uninstall claude-code
 # Claude Code runs its shell commands through this, to hide the secrets in what they print.
 if [ -n "$CLAUDE_PROJECT_DIR" ]; then # a hook or an MCP server
-	command -v bash >/dev/null && exec bash -c "$1"
-	exec sh -c "$1"
+	command -v bash >/dev/null && exec bash -c -- "$1"
+	exec sh -c -- "$1"
 fi
 if [ ! -x %[1]s ]; then
-	echo "redact is no longer at "%[1]s", so this command was not run. Install it again, or remove $0 and CLAUDE_CODE_SHELL_PREFIX from the settings of Claude Code." >&2
+	printf '%%s\n' "redact is no longer at "%[1]s", so this command was not run. Install it again, or remove $0 and CLAUDE_CODE_SHELL_PREFIX from the settings of Claude Code." >&2
 	exit 127
 fi
 exec %[1]s -c "$1"
@@ -52,27 +58,28 @@ type agent struct {
 	dirEnv, dir string // where its configuration is
 	file        string // the one with its hooks
 	wrapper     string // where the script goes, or ""
+	hook        string // the arguments for the hook
 	installed   string // what to say afterwards
 }
 
 var agents = map[string]agent{
 	"claude-code": {
-		dirEnv: "CLAUDE_CONFIG_DIR", dir: ".claude", file: "settings.json", wrapper: "redact-shell",
+		dirEnv: "CLAUDE_CONFIG_DIR", dir: ".claude", file: "settings.json", wrapper: "redact-shell", hook: "hook",
 		installed: `Done. From its next session on, Claude Code gets shell output and the results of MCP tools without the secrets in them.
 
-To try it, start claude and ask it to run:
-  echo DB_PASSWORD=hunter2
+To try it, start claude and ask it to run this, which also fails:
+  echo DB_PASSWORD=hunter2; false
 
 Not covered: files that Claude opens with its Read tool, and MCP calls that fail.
 `,
 	},
 	"codex": {
-		dirEnv: "CODEX_HOME", dir: ".codex", file: "hooks.json",
+		dirEnv: "CODEX_HOME", dir: ".codex", file: "hooks.json", hook: "hook codex",
 		installed: `Almost done. Codex runs a new hook only after you have reviewed it:
-  start codex, enter /hooks, and trust the one that runs "redact hook"
+  start codex, enter /hooks, and trust the one that runs "redact hook codex"
 
-After that, Codex gets shell output and the results of MCP tools without the secrets in them. To try it, ask it to run:
-  echo DB_PASSWORD=hunter2
+After that, Codex gets shell output and the results of MCP tools without the secrets in them. To try it, ask it to run this, which also fails:
+  echo DB_PASSWORD=hunter2; false
 
 Not covered: MCP calls that fail, and what a command prints while it is still running.
 `,
@@ -124,7 +131,7 @@ func install(name string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := settings.add(script, hookCommand(self)); err != nil {
+	if err := settings.add(script, a.hookCommand(self)); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	if script != "" {
@@ -144,15 +151,16 @@ func install(name string, out io.Writer) error {
 	if script != "" {
 		changed += "Created  " + script + "\n"
 	}
-	if script != "" && os.Getenv("CLAUDE_PROJECT_DIR") != "" {
-		changed = "\nCLAUDE_PROJECT_DIR is set here. If you set it yourself, remove it: with it, nothing is hidden in shell output.\n" + changed
+	if script != "" && os.Getenv(projectName) != "" {
+		changed = "\n" + projectName + " is set here. If you set it yourself, remove it: with it, nothing is hidden in what failed commands print.\n" + changed
 	}
 	_, err = io.WriteString(out, a.installed+changed+"To undo  redact uninstall "+name+"\n")
 	return err
 }
 
 func uninstall(name string, out io.Writer) error {
-	path, script, err := agents[name].paths(false)
+	a := agents[name]
+	path, script, err := a.paths(false)
 	if err != nil {
 		return err
 	}
@@ -164,7 +172,7 @@ func uninstall(name string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	removed, err := settings.remove(script, hookCommand(self))
+	removed, err := settings.remove(script, a.hookCommand(self))
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -211,7 +219,7 @@ func isOurScript(path string) (bool, error) {
 	return bytes.Contains(b, []byte("\n"+wrapperMark)), err
 }
 
-func hookCommand(self string) string { return shellQuote(self) + " hook" }
+func (a agent) hookCommand(self string) string { return shellQuote(self) + " " + a.hook }
 
 // stablePath returns the path of this program that stays the same after an
 // update. Homebrew, for one, has the version in the real path, and a link in
@@ -251,6 +259,9 @@ func (o *object) UnmarshalJSON(b []byte) error {
 			return err
 		}
 		f := field{key: key.(string)}
+		if slices.ContainsFunc(*o, func(other field) bool { return other.key == f.key }) {
+			return fmt.Errorf("%s is there twice", f.key)
+		}
 		if err := dec.Decode(&f.value); err != nil {
 			return err
 		}
@@ -266,7 +277,7 @@ func (o object) MarshalJSON() ([]byte, error) {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		key, err := json.Marshal(f.key)
+		key, err := engine.Encode(f.key, "")
 		if err != nil {
 			return nil, err
 		}
@@ -294,13 +305,10 @@ func (o object) read(key string, v any) error {
 func (o *object) set(key string, v any) error {
 	var value json.RawMessage
 	if v != nil {
-		var b bytes.Buffer
-		enc := json.NewEncoder(&b)
-		enc.SetEscapeHTML(false)
-		if err := enc.Encode(v); err != nil {
+		var err error
+		if value, err = engine.Encode(v, ""); err != nil {
 			return err
 		}
-		value = bytes.TrimSpace(b.Bytes())
 	}
 	for i, f := range *o {
 		if f.key == key {
@@ -322,7 +330,13 @@ func (o *object) set(key string, v any) error {
 // doesn't exist yet.
 func readSettings(path string) (object, []byte, error) {
 	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && len(bytes.TrimSpace(b)) == 0 {
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, lerr := os.Lstat(path); lerr == nil {
+			return nil, nil, fmt.Errorf("%s is a link to a file that is not there", path)
+		}
+		return nil, nil, nil
+	}
+	if err == nil && len(bytes.TrimSpace(b)) == 0 {
 		return nil, b, nil
 	}
 	if err != nil {
@@ -330,7 +344,7 @@ func readSettings(path string) (object, []byte, error) {
 	}
 	var o object
 	if err := json.Unmarshal(b, &o); err != nil {
-		return nil, nil, fmt.Errorf("%s is not valid JSON, so it was left as it is: %w", path, err)
+		return nil, nil, fmt.Errorf("%s could not be read, so it was left as it is: %w", path, err)
 	}
 	return o, b, nil
 }
@@ -353,7 +367,21 @@ func (o *object) add(script, hook string) error {
 	if err != nil {
 		return err
 	}
+	var disabled bool
+	if err := o.read("disableAllHooks", &disabled); err != nil {
+		return err
+	}
+	if disabled {
+		return errors.New("disableAllHooks is set, so the results of MCP tools would not be covered. Nothing was changed")
+	}
 	if script != "" {
+		var project string
+		if err := env.read(projectName, &project); err != nil {
+			return err
+		}
+		if project != "" {
+			return fmt.Errorf("%s is set here, and with it nothing is hidden in what failed commands print. Remove it, as Claude Code sets it where it is needed. Nothing was changed", projectName)
+		}
 		var prefix string
 		if err := env.read(prefixName, &prefix); err != nil {
 			return err
@@ -393,7 +421,7 @@ func (o *object) remove(script, hook string) (bool, error) {
 	if err := env.read(prefixName, &prefix); err != nil {
 		return false, err
 	}
-	if script != "" && prefix == script {
+	if isOurPrefix(prefix, script) {
 		removed = true
 		if err := env.set(prefixName, nil); err != nil {
 			return false, err
@@ -435,10 +463,22 @@ func (o *object) setOrRemove(key string, v any, remove bool) error {
 	return o.set(key, v)
 }
 
-// isOurHook also knows the hook of a redact that was somewhere else.
+// isOurHook also knows the hook of a redact that was somewhere else: one quoted
+// path, as hookCommand writes it, and nothing else.
 func isOurHook(command, hook string) bool {
-	path, ok := strings.CutSuffix(command, " hook")
-	return command == hook || ok && filepath.Base(strings.Trim(path, "'")) == "redact"
+	path, ok1 := strings.CutPrefix(command, "'")
+	path, ok2 := strings.CutSuffix(path, hook[strings.LastIndex(hook, "' "):])
+	return command == hook || ok1 && ok2 && !strings.Contains(path, "'") && filepath.Base(path) == "redact"
+}
+
+// isOurPrefix also knows the script of an installation whose directory has been
+// moved since.
+func isOurPrefix(prefix, script string) bool {
+	if script == "" || prefix == "" {
+		return false
+	}
+	_, err := os.Stat(prefix)
+	return prefix == script || filepath.Base(prefix) == filepath.Base(script) && errors.Is(err, fs.ErrNotExist)
 }
 
 // write replaces the file, unless somebody else has changed it since it had the

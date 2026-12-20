@@ -34,7 +34,8 @@ Reads text or JSON, hides the secrets in it, and writes the rest unchanged.
 Flags:
   -c 'command'
              run a shell command, hide the secrets in what it prints, and exit
-             with its exit code; not for commands that ask questions
+             with its exit code; not for commands that ask questions;
+             on Windows only where there is bash or sh
   --json     read one JSON document: finds more than plain text mode, knows
              Kubernetes objects, and always writes valid JSON
   --explain  instead of the text, print line:column (or the path in JSON) and
@@ -46,7 +47,7 @@ Coding agents:
   redact install claude-code    hide secrets in shell output and MCP results
   redact install codex          before the agent reads them
   redact uninstall ...          undo that
-  redact hook                   the hook itself, for settings of your own
+  redact hook [codex]           the hook itself, for settings of your own
 Others, and your own code: https://github.com/skyhook-io/redact/blob/main/docs/agents.md
 
 Examples:
@@ -78,15 +79,15 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 			_, known = agents[args[1]]
 		}
 		switch {
-		case args[0] == "hook" && len(args) == 1:
-			return report(runHook(in, out), errOut)
+		case args[0] == "hook" && (len(args) == 1 || known):
+			return report(runHook(known && args[1] == "codex", in, out), errOut)
 		case args[0] == "install" && known:
 			return report(install(args[1], out), errOut)
 		case args[0] == "uninstall" && known:
 			return report(uninstall(args[1], out), errOut)
 		}
 		names := strings.Join(slices.Sorted(maps.Keys(agents)), " or ")
-		fmt.Fprintf(errOut, "redact: the commands are: hook, and install or uninstall with %s\n", names)
+		fmt.Fprintf(errOut, "redact: hook, install and uninstall go with %s\n", names)
 		return 2
 	}
 	return runFlags(args, in, out, errOut)

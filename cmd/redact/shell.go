@@ -65,7 +65,8 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 	}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 
-	// What stops this process is meant for the command.
+	// What stops this process is meant for the command. Ctrl-C reaches both, and
+	// must not come twice, so that is only caught.
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, forwarded...)
 	defer signal.Stop(signals)
@@ -74,10 +75,13 @@ func runCommand(command string, stdin, out, errOut *os.File) int {
 	}
 	go func() {
 		for s := range signals {
-			_ = cmd.Process.Signal(s) // fails if it has just ended
+			if s != os.Interrupt {
+				_ = cmd.Process.Signal(s) // fails if it has just ended
+			}
 		}
 	}()
 	err = cmd.Wait()
+	signal.Stop(signals)
 	stdout.Close()
 	stderr.Close()
 
@@ -101,7 +105,7 @@ wait:
 	if err != nil && !errors.As(err, &exit) {
 		return fail(err)
 	}
-	return exitCode(cmd.ProcessState)
+	return endLike(cmd.ProcessState)
 }
 
 // shell returns the shell that Claude Code was told to use or the user's, if it
@@ -115,8 +119,10 @@ func shell() string {
 			}
 		}
 	}
-	if path, err := exec.LookPath("bash"); err == nil {
-		return path
+	for _, sh := range []string{"zsh", "bash"} { // in the order of Claude Code
+		if path, err := exec.LookPath(sh); err == nil {
+			return path
+		}
 	}
 	return "sh"
 }

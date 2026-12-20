@@ -17,22 +17,22 @@ const codexNote = "[redact hid secrets in this result. That alone does not mean 
 // JSON and, if there is a secret in the result, writes what the agent is to get
 // instead. See https://code.claude.com/docs/en/hooks and
 // https://developers.openai.com/codex/hooks.
-func runHook(in io.Reader, out io.Writer) error {
+func runHook(codex bool, in io.Reader, out io.Writer) error {
 	var call struct {
 		Event    string          `json:"hook_event_name"`
-		Turn     string          `json:"turn_id"` // only from Codex
 		Response json.RawMessage `json:"tool_response"`
 	}
-	if err := json.NewDecoder(in).Decode(&call); err != nil {
-		return fmt.Errorf("coding agents run this as a hook, and it got something else: %w", err)
+	var clean any
+	err := json.NewDecoder(in).Decode(&call)
+	if err == nil {
+		if call.Event != "PostToolUse" {
+			return errors.New("this is for PostToolUse, the only event whose hook can change a result")
+		}
+		if len(call.Response) == 0 {
+			return nil
+		}
+		clean, err = redactResult(call.Response)
 	}
-	if call.Event != "PostToolUse" {
-		return errors.New("this is for PostToolUse, the only event whose hook can change a result")
-	}
-	if len(call.Response) == 0 {
-		return nil
-	}
-	clean, err := redactResult(call.Response)
 	if err != nil {
 		// Saying nothing would let the result through as it is.
 		clean = fmt.Sprintf("[this result is hidden, as redact could not check it: %v]", err)
@@ -45,7 +45,7 @@ func runHook(in io.Reader, out io.Writer) error {
 		"hookEventName":     "PostToolUse",
 		"updatedToolOutput": clean,
 	}}
-	if call.Turn != "" {
+	if codex {
 		text, ok := clean.(string)
 		if !ok {
 			b, err := engine.Encode(clean, "")

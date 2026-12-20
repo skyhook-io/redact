@@ -54,9 +54,9 @@ redact install claude-code
 redact install codex          # then trust the hook: /hooks in Codex
 ```
 
-From then on, the agent gets the output of shell commands and the results of MCP tools without the secrets in them, also when a command fails. `redact uninstall ...` undoes it. For opencode there is [a short plugin](docs/agents.md#opencode), and for others [an instruction](docs/agents.md#other-agents).
+This works on macOS, Linux and WSL. From then on, the agent gets the output of shell commands and the results of MCP tools without the secrets in them, also when a command fails. `redact uninstall ...` undoes it. For opencode there is [a short plugin](docs/agents.md#opencode), and for others [an instruction](docs/agents.md#other-agents).
 
-It does not cover files that the agent opens, or MCP calls that fail. **[How it works with each agent, and what it doesn't cover](docs/agents.md)**
+It does not cover files that the agent opens, MCP calls that fail, or in Codex the output of a command that is still running. **[How it works with each agent, and what it doesn't cover](docs/agents.md)**
 
 ## Use
 

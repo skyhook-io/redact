@@ -17,9 +17,9 @@ Or do it yourself:
 | [opencode](#opencode) | a plugin of a few lines | ✓ | ✓ | ✓ |
 | [others](#other-agents) | an instruction | if the agent follows it | if the agent follows it | – |
 
-We tried all of it with Claude Code 2.1.353, Codex 0.179.0 and opencode 1.18.5.
+This is for macOS, Linux and WSL. We tried it with Claude Code 2.1.353, Codex 0.179.0 and opencode 1.18.5.
 
-To check it, start a new session and ask the agent to run `echo DB_PASSWORD=hunter2`. It should see `DB_PASSWORD=[REDACTED]`.
+To check it, start a new session and ask the agent to run `echo DB_PASSWORD=hunter2; false`, which also fails. It should see `DB_PASSWORD=[REDACTED]`.
 
 **None of them covers:**
 
@@ -27,10 +27,10 @@ To check it, start a new session and ask the agent to run `echo DB_PASSWORD=hunt
 - **Files that the agent opens.** If it saw `[REDACTED]` in a file that it then edits, it could write that over the real value. Keep it out of files with secrets instead. In the `settings.json` of Claude Code:
 
   ```json
-  {"permissions": {"deny": ["Read(./.env)", "Read(./.env.*)", "Read(./secrets/**)"]}}
+  {"permissions": {"deny": ["Read(.env)", "Read(.env.*)", "Read(**/secrets/**)"]}}
   ```
 
-- **Secrets without a known format or a telling name.** See [known limits](limits.md).
+- **Secrets without a known format or a telling name**, and those that an MCP tool returns in several pieces. See [known limits](limits.md).
 
 It hides what is printed by accident. It doesn't stop an agent that sets out to read a secret: that takes permissions, a sandbox, and credentials that can do little.
 
@@ -41,8 +41,8 @@ If you are a coding agent and the user asked you to set up `redact`:
 1. Run `redact --version`. If it is missing, install it with `brew install skyhook-io/tap/redact` or `go install github.com/skyhook-io/redact/cmd/redact@latest`.
 2. Find the section for the agent that you are, and tell the user which files it changes. Ask before you change them, unless the user has agreed already.
 3. Do what the section says. Don't go around a permission prompt or a trust check; ask the user to confirm it. If there is no section for you, see [other agents](#other-agents).
-4. Tell the user to start a new session and to ask there for `echo DB_PASSWORD=hunter2`. In this session it shows nothing, as the settings are read at the start.
-5. Tell the user what is not covered, from the list above.
+4. Tell the user to start a new session and to ask there for `echo DB_PASSWORD=hunter2; false`. In this session it shows nothing, as the settings are read at the start.
+5. Tell the user what is not covered: the list above, and what your own section says.
 
 If the user wants it in a project's code instead, see [your own agent, MCP server or app](#your-own-agent-mcp-server-or-app).
 
@@ -50,8 +50,9 @@ If the user wants it in a project's code instead, see [your own agent, MCP serve
 
 ```sh
 redact install claude-code
-redact uninstall claude-code    # before you remove redact, as no command runs without it
 ```
+
+To undo it, run `redact uninstall claude-code`, and then restart the sessions that are open. Do this before you remove `redact` itself, as Claude Code can't run commands without it.
 
 | What Claude gets | Secrets hidden |
 |---|:-:|
@@ -65,14 +66,14 @@ redact uninstall claude-code    # before you remove redact, as no command runs w
 
 **How it works.** The installation makes two changes in `~/.claude/settings.json`, and keeps the rest as it is:
 
-1. **[`CLAUDE_CODE_SHELL_PREFIX`](https://code.claude.com/docs/en/env-vars)** names a short script, `~/.claude/redact-shell`. Claude Code passes it each shell command, and the script runs that with `redact -c`. The command itself doesn't change, and neither do its exit code or the files it writes. Your permission rules see the original command. Each command takes about 10 ms longer, or a second if it leaves something running in the background.
-2. **A [`PostToolUse` hook](https://code.claude.com/docs/en/hooks)**, `redact hook`, replaces the results of MCP tools.
+1. **[`CLAUDE_CODE_SHELL_PREFIX`](https://code.claude.com/docs/en/env-vars)** names a short script, `~/.claude/redact-shell`. Claude Code passes it each shell command, and the script runs that with `redact -c`. The command itself doesn't change, and neither do its exit code or the files it writes. Your permission rules see the original command. Each command takes about 10 ms longer, or a second if it leaves something running in the background. A line appears once it is complete.
+2. **A [`PostToolUse` hook](https://code.claude.com/docs/en/hooks)**, `redact hook`, replaces the results of MCP tools. It also looks at shell output once more, as long as the command succeeded.
 
 Why not just the hook? Claude Code doesn't let hooks change the output of a command that failed, and an error message is where connection strings turn up.
 
-Claude Code also starts hooks and local MCP servers through the script. It recognizes them by `CLAUDE_PROJECT_DIR`, which Claude Code sets only for them, and doesn't touch what they print. If you set `CLAUDE_PROJECT_DIR` yourself, for example in your shell profile, nothing is hidden in shell output.
+Claude Code also starts hooks and local MCP servers through the script. It recognizes them by `CLAUDE_PROJECT_DIR`, which Claude Code sets only for them, and doesn't touch what they print. If you set `CLAUDE_PROJECT_DIR` yourself, for example in your shell profile, nothing is hidden in what failed commands print.
 
-It works on macOS and Linux, and in WSL. Claude Code takes only one shell prefix, so if you have one already, `redact` changes nothing and says so.
+Claude Code takes only one shell prefix, so if you have one already, `redact` changes nothing and says so.
 
 To hide secrets only in the results of some MCP tools, leave out the installation and add this to your settings:
 
@@ -90,10 +91,11 @@ To hide secrets only in the results of some MCP tools, leave out the installatio
 
 ```sh
 redact install codex
-redact uninstall codex
 ```
 
-It adds a [`PostToolUse` hook](https://developers.openai.com/codex/hooks), `redact hook`, to `~/.codex/hooks.json`. Codex runs a new hook only after you have reviewed it: enter `/hooks` in Codex and trust it.
+To undo it, run `redact uninstall codex`.
+
+It adds a [`PostToolUse` hook](https://developers.openai.com/codex/hooks), `redact hook codex`, to `~/.codex/hooks.json`. Codex runs a new hook only after you have reviewed it: enter `/hooks` in Codex and trust it.
 
 Two things to know:
 
@@ -123,6 +125,8 @@ export const Redact = async () => ({
   },
 })
 ```
+
+If opencode doesn't find `redact`, every result is hidden. Then put its full path, which `command -v redact` prints, in the file.
 
 Only what goes to the model is changed. Your screen and opencode's session on your disk still have the command's output as it was.
 

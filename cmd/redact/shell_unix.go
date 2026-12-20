@@ -6,20 +6,31 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/signal"
+	"slices"
 	"syscall"
+	"time"
 )
 
-var forwarded = []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}
+var forwarded = []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP}
 
 func ownSession() *syscall.SysProcAttr { return &syscall.SysProcAttr{Setsid: true} }
 
-// exitCode is what a shell would report: 128 and the number of the signal that
-// ended the command, or its exit code.
-func exitCode(st *os.ProcessState) int {
-	if ws, ok := st.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-		return 128 + int(ws.Signal())
+// endLike returns the exit code of the command. If a signal stopped the command,
+// it stops this process too: a script that runs it in a loop has to see that, or
+// it would go on after Ctrl-C.
+func endLike(st *os.ProcessState) int {
+	ws, ok := st.Sys().(syscall.WaitStatus)
+	if !ok || !ws.Signaled() {
+		return st.ExitCode()
 	}
-	return st.ExitCode()
+	if slices.Contains(forwarded, os.Signal(ws.Signal())) {
+		signal.Reset(ws.Signal())
+		if syscall.Kill(os.Getpid(), ws.Signal()) == nil {
+			time.Sleep(time.Second) // it doesn't get past this
+		}
+	}
+	return 128 + int(ws.Signal()) // as a shell reports it
 }
 
 // brokenPipe says whether a process ended because nobody read its output.
