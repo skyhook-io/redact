@@ -37,7 +37,6 @@ const (
 	opensPair           // the value of a name/value pair
 	opensText           // a YAML block scalar, such as password: |
 	opensValue          // a value on the next line
-	opensWord           // the same in plain text, where only a word that looks like one counts
 	opensQuoted         // the rest of a value in quotes
 	opensManifest       // a Kubernetes Secret
 	opensPuTTY          // the private part of a PuTTY key
@@ -284,9 +283,6 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 			}
 			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start-bol) || opened && b.kind != opensPair && b.kind != opensManifest {
 				continue // password: | # key: password
-			}
-			if f.opens == opensWord && b.kind != opensNothing {
-				continue // # Old password: between a name and its value
 			}
 			opened = true
 			b.start(line, f.opens, f.Start-bol)

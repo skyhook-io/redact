@@ -96,9 +96,6 @@ func (b *block) start(line string, kind opens, at int) {
 			b.name.start--
 		}
 		b.name.class, _ = classify(line[b.name.start:at])
-		if b.indent > 0 || b.name.class != classStrong || !asksForPassword(line, b.name.start, at) {
-			b.left = -1 // then a word that isn't indented is something else
-		}
 		b.inQuotes = at < len(line) && (line[at] == '"' || line[at] == '\'')
 		b.list = strings.HasSuffix(strings.TrimRight(line, " \t"), "[")
 	}
@@ -235,9 +232,6 @@ func (b *block) line(line string) (f Finding, skip bool) {
 		//   value: …
 		b.kind, b.left = opensPair, 5
 	}
-	if b.kind == opensWord {
-		return b.word(content), false
-	}
 	if b.kind == opensItem {
 		b.kind = opensNothing
 		at := lineStart(content)
@@ -346,10 +340,6 @@ func (b *block) line(line string) (f Finding, skip bool) {
 func (b *block) value(content string) (f Finding) {
 	start := lineStart(content)
 	if start == len(content) || content[start] == '#' {
-		b.left-- // for word
-		if start < len(content) {
-			b.left = -1
-		}
 		return f
 	}
 	b.kind = opensNothing
@@ -359,9 +349,6 @@ func (b *block) value(content string) (f Finding) {
 	}
 	v, after, ok := quoted(content, start)
 	if start <= b.indent && !(ok && b.inQuotes && start == b.indent) || start == len(content) {
-		if !item && !b.inQuotes && !b.list {
-			return b.word(content)
-		}
 		return f
 	}
 	if !ok {
@@ -391,7 +378,6 @@ func (b *block) value(content string) (f Finding) {
 	}
 	if item || b.list && s[0] != ']' {
 		b.kind = opensValue // until something else follows
-		b.left = -1         // which is not a word of its own
 	}
 	if len(s) <= maxHarmlessLen && harmless(s) || b.name.class != classStrong && !b.name.class.fits(s) {
 		return f
@@ -399,24 +385,6 @@ func (b *block) value(content string) (f Finding) {
 	f = Finding{Rule: "named-value", Start: v.start, End: v.end}
 	if b.list && b.inQuotes && !ok {
 		f.with, f.hasWith = quotedMarker('"', 0), true // a number
-	}
-	return f
-}
-
-// word looks for a password alone on its line below its name, or one line
-// further, in text that isn't YAML:
-//
-//	Here is the password:
-//
-//	hunter2pass
-func (b *block) word(content string) (f Finding) {
-	if strings.TrimSpace(content) == "" && b.left > 0 {
-		b.left--
-		return f
-	}
-	b.kind = opensNothing
-	if s := strings.TrimRight(content, " \t\r\n"); b.left >= 0 && strings.TrimLeft(s, " \t") == s && isLonePassword(s) {
-		f = Finding{Rule: "named-value", Start: 0, End: len(s)}
 	}
 	return f
 }

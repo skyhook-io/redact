@@ -33,8 +33,7 @@ func slowScan(ds []detector, text string, start, limit int, b *block, out []Find
 				continue
 			}
 			f := fs[len(fs)-1]
-			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start) || opened && b.kind != opensPair && b.kind != opensManifest ||
-				f.opens == opensWord && b.kind != opensNothing {
+			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start) || opened && b.kind != opensPair && b.kind != opensManifest {
 				continue
 			}
 			opened = true

@@ -96,9 +96,6 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		if c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) {
 			return append(out, Finding{Start: end, End: end, opens: opensValue}), next
 		}
-		if c == classStrong && asksForPassword(line, n.start, n.end) {
-			return append(out, Finding{Start: end, End: end, opens: opensWord}), next
-		}
 		return out, next
 	}
 	if c == classStrong && line[val] == '{' && f != formFlag && f != formSpace {
@@ -377,20 +374,16 @@ func (n *name) separator(line string) (form, int) {
 	}
 	switch op := assignOpLen(line, i); {
 	case op == 1 && i == end:
-		// name= value has no value, name= "value" has, as has a whole line, or a
-		// password at the end of one.
+		// name= value has no value, name= "value" has, as has a whole line.
 		if val := skipHSpace(line, i+1); val < len(line) && (line[val] == '"' || line[val] == '\'' ||
-			val > i+1 && (startsMessage(line, start) && isOneValue(restOfLine(line, val)) || n.class == classStrong && len(line)-val <= maxHarmlessLen && isLonePassword(line[val:]) && canBeEmptyBefore(line, start, i))) {
+			val > i+1 && startsMessage(line, start) && isOneValue(restOfLine(line, val))) {
 			return formAssign, val
-		}
-		if skipHSpace(line, i+1) == len(line) {
-			return formAssign, len(line)
 		}
 		return formAssign, i + 1
 	case op > 0:
 		return formAssign, skipHSpace(line, i+op)
 	case i == end && isEnvWithEquals(line, start, end):
-		return formAssign, i + 1
+		return formAssign, end + countEquals(line[end:])
 	case strings.HasPrefix(line[i:], "?="), strings.HasPrefix(line[i:], "::="), strings.HasPrefix(line[i:], ":::="): // make
 		return formAssign, skipHSpace(line, strings.IndexByte(line[i:], '=')+i+1)
 	case line[i] == ':' && !isColonExcluded(line, i):
@@ -414,23 +407,23 @@ func isEnvWithEquals(line string, start, end int) bool {
 	if !strings.HasPrefix(line[end:], "==") || !isAllUpperName(line[start:end]) {
 		return false
 	}
-	// This comes first, as a long line can have many names.
-	var quote byte
-	if start > 0 && !strings.HasSuffix(line[:start], "export ") && !(strings.HasSuffix(line[:start], "- ") && startsLine(line, start)) {
-		if quote = line[start-1]; quote != '"' && quote != '\'' {
-			return false
-		}
-	}
-	rest := line // up to the closing quote
-	if quote != 0 {
+	rest := line
+	if before := line[:start]; before != "" && before != "export " && !(strings.HasSuffix(before, "- ") && startsLine(line, start)) {
+		quote := before[len(before)-1]
 		i := strings.IndexByte(line[end:], quote)
-		if i < 0 || end+i+1 < len(line) && strings.IndexByte(",]}) \t\r", line[end+i+1]) < 0 {
+		if quote != '"' && quote != '\'' || i < 0 || end+i+1 < len(line) && strings.IndexByte(",]} \t\r", line[end+i+1]) < 0 {
 			return false
 		}
 		rest = strings.TrimRight(line[:end+i], "\\")
 	}
-	after := scanUnquoted(rest, end+1)
-	return isLonePassword(strings.Trim(rest[end:after], "=")) && skipHSpace(rest, after) == len(rest)
+	val := end + countEquals(rest[end:])
+	after := scanUnquoted(rest, val)
+	v := strings.TrimRight(rest[val:after], "=")
+	return isCredential(v) && strings.IndexAny(v, "=[](){}#\"',;") < 0 && skipHSpace(rest, after) == len(rest)
+}
+
+func countEquals(s string) int {
+	return len(s) - len(strings.TrimLeft(s, "="))
 }
 
 // endsInPw reports whether name is pw or ends in it as smtpPw does. It can also
@@ -449,40 +442,6 @@ func isPasswordName(name string) bool {
 // logger as in INFO:app.auth:, is before i.
 func startsMessage(line string, i int) bool {
 	return startsLine(line, i) || i <= maxHarmlessLen && line[i-1] == ':' && strings.IndexAny(line[:i], " \t=") < 0
-}
-
-// asksForPassword reports whether the line ends with the colon after the name of
-// a password at line[start:end], as where the next line has it. Not after a =,
-// where an empty value is normal, in comments, diffs and indented text, or at a
-// prompt, as what someone enters there isn't shown.
-func asksForPassword(line string, start, end int) bool {
-	// That the line ends comes first, as a long line can have many names.
-	if end == len(line) || line[end] != ':' || skipHSpace(line, end+1) != len(line) || !canBeEmptyBefore(line, start, end) {
-		return false
-	}
-	return strings.IndexByte(" \t#+-", line[0]) < 0 && !strings.HasPrefix(line, "//") && !strings.HasPrefix(line, "Enter ")
-}
-
-// canBeEmptyBefore reports whether a password can come further on, after a space
-// or a line break, when there is none right after its name at line[start:end].
-// After a variable or a flag that is just empty, and after other names there is
-// often an id.
-func canBeEmptyBefore(line string, start, end int) bool {
-	s, before := line[start:end], strings.TrimRight(line[:start], " \t")
-	before = before[strings.LastIndexAny(before, " \t")+1:] // docker run -e password=
-	return isPasswordName(s) && !isAllUpperName(s) && s[0] != '-' && before != "env" &&
-		(len(before) < 2 || before[0] != '-')
-}
-
-// isLonePassword reports whether s is nothing but a word that looks like a
-// password. After an empty NAME= it can be anything else: another name, the
-// command that a shell runs with it, the rest of a message.
-func isLonePassword(s string) bool {
-	s = strings.TrimSpace(s)
-	if isAllUpperName(s) && strings.IndexByte(s, '_') >= 0 {
-		return false // AWS_S3_BUCKET
-	}
-	return isCredential(s) && strings.IndexAny(s, " \t=[](){}#\"',;") < 0 && !harmless(s)
 }
 
 // isOneValue reports whether s, after name= and a space, is a value with maybe a
@@ -1115,7 +1074,7 @@ func isRandom(v string, strict bool) bool {
 			lower, kind = true, 'a'
 		case isDigit(c):
 			digit, kind = true, '1'
-		case c == '=' && last != 0 && i+1 < len(v) && v[i+1] != '=':
+		case c == '=' && i+1 < len(v) && v[i+1] != '=':
 			return false // another name and value
 		case c == '+' || c == '=' || c == '_' || c == '~':
 			continue

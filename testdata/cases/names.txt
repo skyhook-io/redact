@@ -201,59 +201,37 @@ password=
 password=""
 {"msg":"{\"password\":\"\"}"}
 password: 
-ok password= «hunter2xyz»
-password= password2 = «hunter2»
-password= S3_V2_PASSWORD= "«hunter2pass»"
-ok password= hunter2xyz and more
-INFO password= 20261220T091530Z login failed
-user=alice password= [client123, status=failed, role=admin]
-env DB_PASSWORD= sha256sum archive.tar
-env DB_PASSWORD= sha256sum
-DB_PASSWORD= #TODO2026 fix later
-ok password= user=anna
-DB_PASSWORD= «hunter2»	HOST=db
-GET /login?password= HTTP/1.1
-mysql --password= --host=db
-mysql -u root --password= staging2
-docker run -e api_key= alpine319
-docker run --rm -e password= 8c3a5b76d290
-docker run --rm --env=password= 8c3a5b76d290
-docker run -e  password= 8c3a5b76d290
-helm install rel --set db.password= mychart2
-kubectl create secret generic --from-literal=password= mysecret1
-build pass= worker01
+DB_PASSWORD==«a3J8qa610x»
+DB_PASSWORD===«hunter22»
+DB_PASSWORD==«a3J8qa610x==»
+export DB_PASSWORD==«hunter22»
+- DB_PASSWORD==«a3J8qa610x»
+HEROKU_KEY==«{{alnum 24}}»
+"Env": ["PATH=/bin", "DB_PASSWORD==«a3J8qa610x»", "LEVEL=info"]
+{"Env":["DB_PASSWORD==«a3J8qa610x»","PORT=80"]}
+{"msg":"[\"DB_PASSWORD==«a3J8qa610x»\",\"PORT=80\"]"}
+"DB_PASSWORD==a3J8qa610x"{"password: "«q6zxmx»
 "DB_PASSWORD==$DB_PASSWORD2"
 "DB_PASSWORD==DB_PASSWORD_2"
 "DB_PASSWORD==SHA256WithRSA"
-HEROKU_KEY=«=={{alnum 24}}»
-login password= {{alnum 256}},password: «hunter2»
-DB_PASSWORD=«=a3J8qa610x==»
-"DB_PASSWORD==a3J8qa610x"{"password: "«q6zxmx»
-{"Env":["DB_PASSWORD=«=a3J8qa610x»","PORT=80"]}
-{\"Env\":[\"DB_PASSWORD=«=a3J8qa610x»\",\"PORT=80\"]}
-HEROKU_KEY=«={{alnum 24}}»
-env DB_PASSWORD= printenv
+assert("DB_PASSWORD==expected1")
 DB_PASSWORD==expected && enabled
-DB_PASSWORD==expected)
+DB_PASSWORD==expected1)
 DB_PASSWORD===undefined
-  DB_PASSWORD==expected
+  DB_PASSWORD==expected1
     PASSWORD==PASSWORD2
-- DB_PASSWORD=«=a3J8qa610x»
-if password == expected_val
-if token==other_val
-password==expected
-assert DB_PASSWORD==expected
-if DB_PASSWORD==expected:
-DB_PASSWORD == expected
-DB_PASSWORD=="expected"
+password==expected1
+assert DB_PASSWORD==expected1
+if DB_PASSWORD==expected1:
+DB_PASSWORD == expected1
+DB_PASSWORD=="expected1"
 DB_PASSWORD==
 SECRETS=======
 LOG_LEVEL==debug
-DB_PASSWORD=«=a3J8qa610x»
-DB_PASSWORD=«==hunter22»
-export DB_PASSWORD=«=hunter22»
-"Env": ["PATH=/bin", "DB_PASSWORD=«=a3J8qa610x»", "LEVEL=info"]
-{"msg":"[\"DB_PASSWORD=«=a3J8qa610x»\"]"}
+BUILD_ID==2026
+if token ==a3J8qa610x12
+if password == expected_val
+if token==other_val
 secret=my-tls-secret
 secret: my-tls-secret
 key=value
@@ -290,192 +268,9 @@ allowEmptyPassword=true
 tokenExpirationSeconds=3600
 passed=10
 
-// --- In text, a value alone on its line below the name ---
---- input
-The password is below. password:
-
-«hunter2pass»
-hunter2pass
---- end
---- input
-password:
-«hunter2pass»
---- end
---- input
-password=
-hunter2pass
---- end
---- input
-password= 
-hunter2pass
---- end
---- input
-DB_PASSWORD=
-S3_BUCKET_V2=
---- end
---- input
-DB_PASSWORD=
-sha256sum
---- end
---- input
-password:
-# done
-sha256sum
---- end
---- input
-password:
-
-
-sha256sum
---- end
---- input
-password=
-
-
-sha256sum
---- end
---- input
-env:
-- name: DB_PASSWORD
-  # Old password:
-  value: «hunter2pass»
---- end
---- input
-DB_PASSWORD=
-BUILD_ID==2026
---- end
---- input
-DB_PASSWORD=
-#release2026
---- end
---- input
-password=
-
-${DB_PASSWORD2}
---- end
---- input
-Enter password:
-Login successful
---- end
---- input
-API_KEY=
-DB1=value22
---- end
---- input
-if password:
-    sha256(x)
---- end
---- input
-token:
-Sommerberlin42
---- end
---- input
-password=
-AWS_S3_BUCKET
---- end
 --- input
 DB_PASSWORD==hunter22|name=password
 value=«Bluebird7»
---- end
---- input
-mysql -N -e "SHOW DATABASES" --password=
-accounts1
---- end
---- input
-+ password=
-+ sha256sum
---- end
---- input
-try:
-    login()
-except WrongPassword:
-    worker01
---- end
---- input
-+Here is the password:
-+worker01
---- end
---- input
-apiVersion: v1
-kind: Secret
-metadata:
-  name: app
-
-password:
-«hunter2pass»
---- end
---- input
-mysql -N -p -e "SHOW DATABASES"
-Enter password:
-accounts1
---- end
---- input
-password=
-S3BucketName
-HOST=db
---- end
---- input
-data:
-  digest.sh: |
-    password=
-    sha256sum
---- end
---- input
-const api_key =
-  defaultV2;
---- end
---- input
-switch k {
-case password:
-	sha256sum
-}
---- end
---- input
-ERROR invalid session_token:
-550e8400-e29b-41d4-a716-446655440000
---- end
---- input
-password: # TODO rotate
-worker01
---- end
---- input
-# Rotate the token:
-worker01
---- end
---- input
-kind: ConfigMap
-metadata:
-  name: app
-  password:
-someword123
---- end
---- input
-env:
-- name: DB_PASSWORD
-  value:
-  worker01
---- end
---- input
-passwords:
-  - «secret1»
-  - «secret2»
-worker01
---- end
---- input
-apiVersion: v1
-kind: Secret
-metadata:
-  name: my-secret
-  password:
-someword123
-apiVersion: v1
-kind: ConfigMap
-data:
-  host: db.example.com
---- end
---- input
-reset the password:
-api-7f9c4d
 --- end
 
 // --- Keep cases: harmless values (booleans, statuses, templates, masks, env vars, paths) ---
@@ -753,7 +548,7 @@ WARNING:app.auth.tokens:Refreshing 3 tokens
 INFO:api.keys:«hunter2»
 INFO:password:«Wintermonkey» is wrong
 INFO:app.password:«Wintermonkey» is wrong
-INFO:app.api_key:«QBox» «{{alnum 40}}»
+INFO:app.api_key:«QBox» «{{alnum 16}}»
 ERROR:app.api_key:«AbCdEfGhIjKlMnOpQrStUvWxYz» status=401
 passwd:         files systemd
 password: «files systemd»
