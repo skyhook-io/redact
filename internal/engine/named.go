@@ -415,7 +415,7 @@ func isEnvWithEquals(line string, start, end int) bool {
 		}
 		before = strings.TrimRight(strings.TrimRight(before[:len(before)-1], "\\"), " \t")
 		i := strings.IndexByte(line[end:], quote)
-		if i < 0 || before != "" && before[len(before)-1] != '[' && before[len(before)-1] != ',' ||
+		if i < 0 || !startsLine(line, len(before)) && before[len(before)-1] != '[' && before[len(before)-1] != ',' ||
 			end+i+1 < len(line) && strings.IndexByte(",] \t\r", line[end+i+1]) < 0 {
 			return false
 		}
@@ -424,12 +424,13 @@ func isEnvWithEquals(line string, start, end int) bool {
 		rest = strings.TrimRight(line[end:], " \t\r")
 	}
 	v := strings.TrimLeft(rest, "=")
-	if len(v) > maxHarmlessLen || !isCredential(v) || isAllUpperName(v) {
+	if len(v) > 128 || !isCredential(v) || isAllUpperName(v) {
 		return false
 	}
 	for i := range len(v) {
-		// Nothing that could end another name in it, whose value comes after this.
-		if !isAlnum(v[i]) && strings.IndexByte("_+~!@$%^*?", v[i]) < 0 {
+		// Nothing that could end another name in it, whose value comes after
+		// this, and no _, as in the names of variables: "TOKEN==token_v2".
+		if !isAlnum(v[i]) && strings.IndexByte("+~!@$%^*?", v[i]) < 0 {
 			return false
 		}
 	}

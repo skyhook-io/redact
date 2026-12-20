@@ -217,6 +217,10 @@ HEROKU_KEY==«{{alnum 24}}»
 assert("DB_PASSWORD==expected1")
 when: "PASSWORD1==PASSWORD2"
 when: "API_TOKEN==api_token_v2"
+when: ["API_TOKEN==api_token_v2"]
+- API_TOKEN==api_token_v2
+  - "DB_PASSWORD==«a3J8qa610x»"
+DB_PASSWORD==1234567s
 Assertion 'TOKEN==tok_int32' failed.
 {"msg":"DB_PASSWORD==hunter22|password：\"« Bluebird7»\""}
 {"msg":"DB_PASSWORD==a1b2c3D/--password \"« Bluebird7»\""}

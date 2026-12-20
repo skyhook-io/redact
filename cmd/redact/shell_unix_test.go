@@ -74,7 +74,11 @@ func TestCommandClosesItsInput(t *testing.T) {
 	if line, err := bufio.NewReader(out).ReadString('\n'); line != "closed\n" {
 		t.Errorf("got %q, %v", line, err)
 	}
-	if _, err := in.Write([]byte("x")); err == nil {
+	// redact closes its own end right after the command has started.
+	for end := time.Now().Add(time.Second); err == nil && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		_, err = in.Write([]byte("x"))
+	}
+	if err == nil {
 		t.Error("the input is still open")
 	}
 	if err := cmd.Wait(); err != nil {
