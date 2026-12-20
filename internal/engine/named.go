@@ -382,6 +382,8 @@ func (n *name) separator(line string) (form, int) {
 		return formAssign, i + 1
 	case op > 0:
 		return formAssign, skipHSpace(line, i+op)
+	case i == end && isEnvWithEquals(line, start, end):
+		return formAssign, end + countEquals(line[end:])
 	case strings.HasPrefix(line[i:], "?="), strings.HasPrefix(line[i:], "::="), strings.HasPrefix(line[i:], ":::="): // make
 		return formAssign, skipHSpace(line, strings.IndexByte(line[i:], '=')+i+1)
 	case line[i] == ':' && !isColonExcluded(line, i):
@@ -394,6 +396,49 @@ func (n *name) separator(line string) (form, int) {
 		return formSpace, i
 	}
 	return formNone, 0
+}
+
+// isEnvWithEquals reports whether the name is that of an environment variable
+// whose value starts with =, as env and docker inspect print it: DB_PASSWORD==x.
+// In code == compares, so the name must be the first thing on its line, not
+// indented, or in a string in a list, and the value the rest of that and look
+// like a password.
+func isEnvWithEquals(line string, start, end int) bool {
+	if !strings.HasPrefix(line[end:], "==") || !isAllUpperName(line[start:end]) {
+		return false
+	}
+	var rest string // after the name
+	if before := line[:start]; before != "" && before != "export " && !(strings.HasSuffix(before, "- ") && startsLine(line, start)) {
+		quote := before[len(before)-1]
+		if quote != '"' && quote != '\'' {
+			return false
+		}
+		before = strings.TrimRight(strings.TrimRight(before[:len(before)-1], "\\"), " \t")
+		i := strings.IndexByte(line[end:], quote)
+		if i < 0 || !startsLine(line, len(before)) && before[len(before)-1] != '[' && before[len(before)-1] != ',' ||
+			end+i+1 < len(line) && strings.IndexByte(",] \t\r", line[end+i+1]) < 0 {
+			return false
+		}
+		rest = strings.TrimRight(line[end:end+i], "\\")
+	} else {
+		rest = strings.TrimRight(line[end:], " \t\r")
+	}
+	v := strings.TrimLeft(rest, "=")
+	if len(v) > 128 || !isCredential(v) || isAllUpperName(v) {
+		return false
+	}
+	for i := range len(v) {
+		// Nothing that could end another name in it, whose value comes after
+		// this, and no _, as in the names of variables: "TOKEN==token_v2".
+		if !isAlnum(v[i]) && strings.IndexByte("+~!@$%^*?", v[i]) < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func countEquals(s string) int {
+	return len(s) - len(strings.TrimLeft(s, "="))
 }
 
 // endsInPw reports whether name is pw or ends in it as smtpPw does. It can also

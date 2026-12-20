@@ -201,6 +201,50 @@ password=
 password=""
 {"msg":"{\"password\":\"\"}"}
 password: 
+DB_PASSWORD==«a3J8qa610x»
+DB_PASSWORD===«hunter22»
+DB_PASSWORD==a3J8qa610x==
+export DB_PASSWORD==«hunter22»
+- DB_PASSWORD==«a3J8qa610x»
+HEROKU_KEY==«{{alnum 24}}»
+"Env": ["PATH=/bin", "DB_PASSWORD==«a3J8qa610x»", "LEVEL=info"]
+{"Env":["DB_PASSWORD==«a3J8qa610x»","PORT=80"]}
+{"msg":"[\"DB_PASSWORD==«a3J8qa610x»\",\"PORT=80\"]"}
+"DB_PASSWORD==a3J8qa610x"{"password: "«q6zxmx»
+"DB_PASSWORD==$DB_PASSWORD2"
+"DB_PASSWORD==DB_PASSWORD_2"
+"DB_PASSWORD==SHA256WithRSA"
+assert("DB_PASSWORD==expected1")
+when: "PASSWORD1==PASSWORD2"
+when: "API_TOKEN==api_token_v2"
+when: ["API_TOKEN==api_token_v2"]
+- API_TOKEN==api_token_v2
+  - "DB_PASSWORD==«a3J8qa610x»"
+DB_PASSWORD==1234567s
+Assertion 'TOKEN==tok_int32' failed.
+{"msg":"DB_PASSWORD==hunter22|password：\"« Bluebird7»\""}
+{"msg":"DB_PASSWORD==a1b2c3D/--password \"« Bluebird7»\""}
+        "DB_PASSWORD==«a3J8qa610x»",
+['HOST=db', 'DB_PASSWORD==«a3J8qa610x»']
+DB_PASSWORD==ab12💡
+Assertion 'TOKEN==TOK_INT32' failed.
+{"msg":"DB_PASSWORD==hunter22|password=\"« Bluebird7»\""}
+'DB_PASSWORD==hunter22password='« Bluebird7»
+DB_PASSWORD==expected && enabled
+DB_PASSWORD==expected1)
+DB_PASSWORD===undefined
+  DB_PASSWORD==expected1
+    PASSWORD==PASSWORD2
+password==expected1
+assert DB_PASSWORD==expected1
+if DB_PASSWORD==expected1:
+DB_PASSWORD == expected1
+DB_PASSWORD=="expected1"
+DB_PASSWORD==
+SECRETS=======
+LOG_LEVEL==debug
+BUILD_ID==2026
+if token ==a3J8qa610x12
 if password == expected_val
 if token==other_val
 secret=my-tls-secret
@@ -238,6 +282,15 @@ nextPageToken=page_cursor_123
 allowEmptyPassword=true
 tokenExpirationSeconds=3600
 passed=10
+
+--- input
+DB_PASSWORD==hunter22|name=password
+value=«Bluebird7»
+--- end
+--- input
+DB_PASSWORD==a1b2c3D/name:APP1_DB2_PASSWORD
+value=«Bluebird7»
+--- end
 
 // --- Keep cases: harmless values (booleans, statuses, templates, masks, env vars, paths) ---
 password=true
@@ -514,7 +567,7 @@ WARNING:app.auth.tokens:Refreshing 3 tokens
 INFO:api.keys:«hunter2»
 INFO:password:«Wintermonkey» is wrong
 INFO:app.password:«Wintermonkey» is wrong
-INFO:app.api_key:«QBox» «{{alnum 16}}»
+INFO:app.api_key:«QBox» «{{alnum 40}}»
 ERROR:app.api_key:«AbCdEfGhIjKlMnOpQrStUvWxYz» status=401
 passwd:         files systemd
 password: «files systemd»
