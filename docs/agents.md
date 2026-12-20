@@ -1,6 +1,6 @@
 # Hide secrets from coding agents
 
-A coding agent reads what its commands print. `kubectl describe`, `env`, `docker inspect` or a failed `terraform apply` can print passwords and API keys, and they then go to the model and into the transcript on your disk. `redact` takes them out first.
+A coding agent reads what its commands print. `kubectl describe`, `env`, `docker inspect` or a failed `terraform apply` can print passwords and API keys, and they then go to the model. `redact` takes them out first.
 
 **Let your agent set it up.** Paste this into it:
 
@@ -97,11 +97,14 @@ To undo it, run `redact uninstall codex`.
 
 It adds a [`PostToolUse` hook](https://developers.openai.com/codex/hooks), `redact hook codex`, to `~/.codex/hooks.json`. Codex runs a new hook only after you have reviewed it: enter `/hooks` in Codex and trust it.
 
-Three things to know:
+Four things to know:
 
 - **Output of a command that is still running is not hidden.** Codex calls the hook when the command ends. For one that you follow, let Codex run `redact -c 'command'`.
-- **Very long output is hidden**, as Codex shows the hook only parts of it. The agent gets a note on how to get it: `redact -c 'command' > file`, and then the file in parts. For a command that changes something, such as a deployment, start with that, so that it needn't run twice.
+- **Very long output is hidden**, as Codex shows the hook only parts of it. The agent gets a note on how to get it: `redact -c 'command' > out 2> err`, and then these files in parts. For a command that changes something, such as a deployment, start with that, so that it needn't run twice.
 - **When there was a secret, Codex shows the result like an error and without the exit code.** That is how Codex lets a hook replace a result. `redact` puts a line before the result that says so. Results without secrets stay as they are.
+- **Only what goes to the model is changed.** Codex's session files on your disk still have the output as it was. To keep a secret out of them too, the command has to run as `redact -c 'command'`.
+
+Codex and opencode also mix the output of a command with its error messages before `redact` sees it. A warning in the middle of a Kubernetes Secret can then keep its values from being recognized. `redact -c 'kubectl get secret …'` looks at the two on their own.
 
 ## opencode
 
@@ -149,7 +152,7 @@ If opencode doesn't find `redact`, every result is hidden. Then put its full pat
 
 Very long output is hidden, as opencode gives the agent only a part of it. The agent gets a note on how to get all of it through `redact`, without running the command again.
 
-Only what goes to the model is changed. Your screen and opencode's session on your disk still have the command's output as it was.
+As in Codex, only what goes to the model is changed. Your screen and opencode's session on your disk still have the command's output as it was.
 
 ## Other agents
 
