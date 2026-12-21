@@ -123,6 +123,9 @@ var codeTokens = []*token{
 	{id: "sentry-token", pattern: `(?:sntrys_[A-Za-z0-9+/=_-]{40,}|sntry[uai]_[0-9a-fA-F]{64})`},
 	// https://console.settlemint.com/documentation/building-with-settlemint/dev-tools/application-access-tokens
 	{id: "settlemint-token", pattern: `sm_(?:pat|aat|sat)_[A-Za-z0-9]{16,}`},
+	// https://skyhook.io: a cluster's key, and the token its connector signs in with
+	{id: "skyhook-cluster-key", pattern: `ko_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`},
+	{id: "skyhook-agent-token", pattern: `ska_[0-9a-f]{64}`},
 	// https://docs.snyk.io/snyk-api/authentication-for-api
 	{id: "snyk-token", pattern: `snyk_(?:uat|sat|pat)\.[A-Za-z0-9_-]{6,64}(?:\.[A-Za-z0-9_-]{6,})+`},
 	// https://docs.sonarsource.com/sonarqube-server/latest/user-guide/managing-tokens/

@@ -77,7 +77,7 @@ PII-Shield also hides personal data such as card and phone numbers, and whatever
 
 | | What it has rules for |
 |---|---|
-| **redact** | **553 services:** 304 by the format of their key alone, and 249 by the name of their setting, each with a test |
+| **redact** | **554 services:** 305 by the format of their key alone, and 249 by the name of their setting, each with a test |
 | betterleaks | 291 services. Up to 164 by format alone, and 127 only with the name of the service beside the key |
 | portcullis | 242 patterns, for services and personal data |
 | flare-redact | 147 detectors, for services and personal data |

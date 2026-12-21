@@ -13,7 +13,7 @@ It replaces each secret with `[REDACTED]` and keeps what you need to debug: name
 - **The fastest on logs and JSON.** It reads about 1 GB of logs per second on one laptop core, 0.14 µs for a line. That's 3 times as much as the next best, and 10 to 4,600 times as much as the others.
 - **The most thorough.** It hides 91% of the secrets in the other projects' own tests. Only one other comes close, with 89%. The rest hide 59% or less.
 - **Quiet.** It changed **5** of 32,000 lines of [public logs](https://github.com/logpai/loghub) that we had never tried it on. The one tool that hides about as much changed 12,833.
-- **The broadest.** It knows the keys of **304 services** by their format, anywhere in a text, and of **249 more** by the name of their setting, such as `DEEPGRAM_API_KEY` ([the list](SERVICES.md)). The next longest list of the eight covers 291.
+- **The broadest.** It knows the keys of **305 services** by their format, anywhere in a text, and of **249 more** by the name of their setting, such as `DEEPGRAM_API_KEY` ([the list](SERVICES.md)). The next longest list of the eight covers 291.
 - **Made for Kubernetes.** In plain YAML text, it's the only one of the eight that hides every value in a Secret and the passwords in a container's environment.
 - **Small, with zero dependencies.** Two functions and one type, nothing to `require` in its `go.mod`, no network calls, nothing to configure. It adds half a megabyte to a Go server.
 
@@ -159,7 +159,7 @@ In short: `redact` and PII-Shield hide the most, but PII-Shield changes 40% of o
 
 It finds a secret in one of three ways:
 
-1. **A known format:** tokens, keys and secret addresses of 304 services, JWTs, private keys, password hashes, signed URLs.
+1. **A known format:** tokens, keys and secret addresses of 305 services, JWTs, private keys, password hashes, signed URLs.
 2. **A telling name:** `password=`, `"clientSecret":`, `--token`, `Authorization:`, cookies, connection strings, and commands such as `curl -u` and `mysql -p`.
 3. **Structure:** Kubernetes Secrets, environment lists, and blocks that span several lines.
 
