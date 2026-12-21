@@ -177,12 +177,21 @@ func TestInstall(t *testing.T) {
 			if back := read(t, path); back != want {
 				t.Errorf("after uninstalling:\n%s", back)
 			}
-			if _, err := os.Stat(filepath.Join(dir, "redact-shell")); !os.IsNotExist(err) {
-				t.Errorf("the script is still there: %v", err)
+			// A session that is still open runs its commands as they are.
+			script := filepath.Join(dir, "redact-shell")
+			cmd := program(t, "")
+			cmd.Path, cmd.Args = script, []string{script, "echo DB_PASSWORD=hunter2; exit 4"}
+			if out, _ := cmd.Output(); string(out) != "DB_PASSWORD=hunter2\n" || cmd.ProcessState.ExitCode() != 4 {
+				t.Errorf("after uninstalling, the script: %q, exit %d", out, cmd.ProcessState.ExitCode())
 			}
-			if msg := mustRun(t, "uninstall", "claude-code"); !strings.HasPrefix(msg, "Nothing") {
+			if msg := mustRun(t, "uninstall", "claude-code"); !strings.HasPrefix(msg, "Nothing") || !strings.Contains(msg, script) {
 				t.Errorf("uninstalling twice says %q", msg)
 			}
+			mustRun(t, "install", "claude-code")
+			if !strings.Contains(read(t, script), " -c \"$1\"") || strings.Contains(read(t, script), passThroughMark) {
+				t.Errorf("installing again: %s", read(t, script))
+			}
+			mustRun(t, "uninstall", "claude-code")
 		})
 	}
 }
