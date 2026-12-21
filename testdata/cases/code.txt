@@ -458,3 +458,13 @@ old «$1${{alnum 8}}${{alnum 22}}» and «$2x$05${{alnum 53}}» found
 «$argon2i$v=19$m=4096,t=3,p=1${{alnum 22}}${{alnum 43}}»
 «$argon2d$v=19$m=4096,t=3,p=1${{alnum 22}}${{alnum 43}}»
 awk '{print $1$2, $5$6}' cost $2a$ and $6$ are prefixes
+
+# skyhook-cluster-key
+2026-12-19T01:00:00Z INFO GET /agent/«ko_{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}»/tasks 200
+Post "https://api.example.com/agent/«ko_{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}»/status": EOF
+{"cluster":"«ko_{{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}»"}
+locale ko_KR and the ko_ prefix stay
+
+# skyhook-agent-token
+2026-12-19T01:00:00Z INFO agent «ska_{{hex 64}}» connected
+short ska_{{hex 16}} ignored

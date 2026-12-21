@@ -2,7 +2,7 @@
 
 What `redact` knows by name, so that you can look yours up. A test checks this file against the rules.
 
-- Keys of **304 services** are recognized by their format, wherever they stand: in a sentence, a stack trace or a URL.
+- Keys of **305 services** are recognized by their format, wherever they stand: in a sentence, a stack trace or a URL.
 - For **249 more**, whose keys look like any other random text, we test that the usual settings are hidden.
 
 A service that is not here is not necessarily missed. `redact` goes by words such as `password`, `secret`, `token` and `api_key` in a name, whatever the product: `ACME_API_KEY=…` is hidden too. So are passwords in URLs and connection strings of any database, JSON Web Tokens, private keys, `Authorization` headers and Kubernetes Secrets. Publishable keys are left as they are, and so are most ids; an AWS access key id is hidden, as it belongs to one secret key.
@@ -177,6 +177,7 @@ The names of the rules are what `redact --explain` prints. Services that use the
 | Retool | `retool-workflow-key` |
 | RubyGems | `rubygems-api-key` |
 | SettleMint | `settlemint-token` |
+| Skyhook | `skyhook-cluster-key`, `skyhook-agent-token` |
 | Snyk | `snyk-token` |
 | SonarQube | `sonar-token` |
 | Sourcegraph | `sourcegraph-token` |
