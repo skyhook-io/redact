@@ -37,6 +37,7 @@ func FindObject(v any) ([]ObjectFinding, error) {
 }
 
 func (r Rules) FindObject(v any) ([]ObjectFinding, error) {
+	r.IDs = nil // Findings have no replacement text.
 	w := walker{rules: r, collect: true}
 	if _, _, err := w.walk(v, walkCtx{}); err != nil {
 		return nil, err.format()

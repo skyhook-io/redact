@@ -109,6 +109,27 @@ func TestIDBoundaries(t *testing.T) {
 	}
 }
 
+func TestIDRepeatPass(t *testing.T) {
+	const id = "[REDACTED-0123456789abcdef]"
+	r := customRules(t, Config{Patterns: map[string]string{
+		"tag":  "TED-[0-9a-f]{8,}",
+		"tail": "ef]suffix",
+	}})
+	for _, key := range []*IDKey{nil, &IDKey{1}} {
+		r.IDs = key
+		for _, s := range []string{id, "Bearer abc" + id, "prefix " + id + " " + id} {
+			if got := r.Text(s); got != s {
+				t.Errorf("repeat pass: %q -> %q", s, got)
+			}
+		}
+		for _, s := range []string{"Bearer abcdef1234567890" + id, id + "suffix", id + " TED-12345678", "[REDACTED-12345678]"} {
+			if got := r.Text(s); strings.Contains(got, "abcdef1234567890") || strings.Contains(got, "suffix") || strings.Contains(got, "TED-12345678") {
+				t.Errorf("outside marker: %q -> %q", s, got)
+			}
+		}
+	}
+}
+
 func BenchmarkIDs(b *testing.B) {
 	r := Rules{IDs: NewIDKey()}
 	for _, tc := range []struct{ name, input string }{

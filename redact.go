@@ -82,6 +82,7 @@ func Contains(s string) bool { return Text(s) != s }
 // goroutines at once.
 type Lines struct{ lines engine.Lines }
 
-// Next returns the next line with the secrets in it replaced by [REDACTED].
-// Pass a line without its line break. There is always one line for each.
+// Next redacts one line. Pass it without the line break. For lines that
+// a reader would remove from a multiline secret, Next returns [REDACTED]
+// even with IDs enabled, keeping one output line per input line.
 func (l *Lines) Next(line string) string { return l.lines.Next(line) }

@@ -108,6 +108,15 @@ func validName(s string, minLen, maxLen int) bool {
 func patternMatcher(re *regexp.Regexp) func(string, int, int, []Finding) ([]Finding, int) {
 	return func(line string, _, _ int, out []Finding) ([]Finding, int) {
 		for _, m := range re.FindAllStringIndex(line, -1) {
+			// A user pattern can match any part of a generated ID.
+			// Ignore only matches contained in one complete marker.
+			lo := max(0, m[0]-idSize+1)
+			if i := strings.LastIndexByte(line[lo:m[0]+1], '['); i >= 0 {
+				start := lo + i
+				if m[1] <= start+markerLen(line[start:]) {
+					continue
+				}
+			}
 			out = append(out, Finding{Start: m[0], End: m[1]})
 		}
 		return out, len(line)

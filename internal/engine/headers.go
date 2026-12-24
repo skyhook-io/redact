@@ -28,10 +28,13 @@ func matchStandaloneBearer(line string, from, at int, out []Finding) ([]Finding,
 		return out, end
 	}
 	cred := line[valStart:valEnd]
-	if strings.HasSuffix(cred, Marker) {
-		return out, valEnd
+	// A marker's hex digits must not make an ordinary prefix look
+	// random. Still hide a prefix that is a credential on its own.
+	candidate := cred
+	if i := strings.LastIndexByte(cred, '['); i >= 0 && IsMarker(cred[i:]) {
+		candidate = cred[:i]
 	}
-	if len(cred) < 16 || !looksRandom(cred) {
+	if len(candidate) < 16 || !looksRandom(candidate) {
 		return out, end // The bearer TokenExchangeService returned …
 	}
 	start, stop := inDefault(line, valStart, valEnd)

@@ -36,6 +36,11 @@ func TestIDs(t *testing.T) {
 	if got := redact.Text("password=" + secret); got != "password=[REDACTED]" {
 		t.Fatalf("changed default: %q", got)
 	}
+	lines := r.NewLines()
+	lines.Next("password: |")
+	if first, next := lines.Next("  hunter2"), lines.Next("  hunter2"); !strings.Contains(first, "[REDACTED-") || next != "[REDACTED]" {
+		t.Fatalf("multiline value: %q, %q", first, next)
+	}
 	for range 4 {
 		t.Run("shared", func(t *testing.T) {
 			t.Parallel()
