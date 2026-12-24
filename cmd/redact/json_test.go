@@ -3,9 +3,58 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 )
+
+func TestJSONLines(t *testing.T) {
+	const record = `{"password":"hunter2"}`
+	const clean = "{\"password\":\"[REDACTED]\"}\n"
+	const first = "9007199254740993\r\n"
+	for _, tc := range []struct {
+		input, flag string
+		code        int
+		want, diag  string
+	}{
+		{"", "", 0, "", ""},
+		{first + record, "", 0, "9007199254740993\n" + clean, ""},
+		{first + record + "\n", "--explain", 0, "2:password named-value\n", ""},
+		{first + clean, "--check", 0, "", ""},
+		{first + record, "--check", 1, "", ""},
+		{record + "\n{hunter2", "--check", 2, "", "line 2"},
+		{record + "\n \n" + record, "", 1, clean, "line 2"},
+		{record + "\n{} {}", "--explain", 1, "1:password named-value\n", "line 2"},
+		{`{"k":1,"k":2}`, "", 1, "", "line 1"},
+		{record, "--json", 2, "", "choose"},
+		{record, "-c=true", 2, "", "-c"},
+		{`{"password":"` + strings.Repeat("sample", 20<<10) + `"}`, "", 0, clean, ""},
+		{`{"data":{"key":"abc"},"kind":"Secret"}`, "--check", 1, "", ""},
+	} {
+		args := []string{"--jsonl"}
+		if tc.flag != "" {
+			args = append(args, tc.flag)
+		}
+		var out, errs bytes.Buffer
+		code := run(args, strings.NewReader(tc.input), &out, &errs)
+		if code != tc.code || out.String() != tc.want || !strings.Contains(errs.String(), tc.diag) ||
+			(errs.Len() == 0) != (tc.diag == "") || strings.Contains(errs.String(), "hunter2") {
+			t.Errorf("%v %.40q: exit %d, output %.100q, stderr %q", args, tc.input, code, out.String(), errs.String())
+		}
+	}
+}
+
+func TestJSONLinesIO(t *testing.T) {
+	// Emit the first record before a later read fails. Discard the partial one.
+	src := io.MultiReader(strings.NewReader("true\nfalse"), errReader{io.ErrUnexpectedEOF})
+	var out bytes.Buffer
+	if err := runJSONLines(src, &out, modeRedact); !errors.Is(err, io.ErrUnexpectedEOF) || out.String() != "true\n" {
+		t.Fatalf("read error: %v, output %q", err, out.String())
+	}
+	if err := runJSONLines(strings.NewReader("true\n"), errWriter{io.ErrClosedPipe}, modeRedact); err == nil {
+		t.Fatal("lost write error")
+	}
+}
 
 func TestJSONCompactAndIndented(t *testing.T) {
 	t.Run("compact_with_trailing_newline", func(t *testing.T) {
