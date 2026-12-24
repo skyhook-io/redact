@@ -1,10 +1,10 @@
 # API keys and tokens that redact recognizes, by service
 
-We test token formats and credential fields across **1,083 services**. To check what gets hidden, look for your service under [token formats](#known-by-format), [setting names](#known-by-name) or [connector fields](#connector-fields).
+We test token formats and credential fields across **1,080 services**. To check what gets hidden, look for your service under [token formats](#known-by-format), [setting names](#known-by-name) or [connector fields](#connector-fields).
 
-- For **316 services**, tests cover at least one token format without a field name.
+- For **316 services**, we recognize at least one token format without a field name. Tests cover the rules, which some services share.
 - For **249 more**, tests use named settings such as `DEEPGRAM_API_KEY`.
-- Another [518 integrations](#connector-fields) use 137 distinct field paths. The same rule can cover many products.
+- Another [515 integrations](#connector-fields) use 137 distinct field paths. The same rule can cover many products.
 
 A bare value may stay visible when the field name is missing. Even for a service with a known format, other token types can look different. For example, we tested current Apertis standard, subscription and organization keys, and current ModelSite and Sandbase keys. Older versions and Apertis admin keys may need a field name.
 
@@ -647,7 +647,7 @@ These settings are tested as environment variables and in YAML and JSON. The [co
 
 Each row links to the connector code or schema that uses the field. The name belongs to that integration and may differ from the service's own SDK. Dots indicate nesting. Docker MCP rows use the environment variable supplied by the server configuration.
 
-**Only the listed field is tested.** For example, the Airbyte connectors for Appcues, SendOwl and ShipStation use `password` for the API secret. A paired API key in `username` may stay visible.
+**Only the listed field is tested.** In integrations that put an API key in `username`, the key may stay visible even if the password is hidden.
 
 We test each field with synthetic values in JSON text and parsed objects. The service name and request ID must stay readable. We also test environment variables in shell assignments and Kubernetes manifests. These tests exercise shared rules without adding a detector for every service.
 
@@ -673,7 +673,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | Alpaca | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-alpaca-broker-api/manifest.yaml#L346-L354) |
 | Alpha Vantage | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-alpha-vantage/manifest.yaml#L301-L305) |
 | APITemplate.io | `apiKey` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/ApiTemplateIoApi.credentials.ts#L18) |
-| Appcues | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-appcues/manifest.yaml#L381-L386) |
 | Appfigures | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-appfigures/manifest.yaml#L458-L461) |
 | AppFollow | `api_secret` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-appfollow/manifest.yaml#L176-L180) |
 | AppsFlyer | `api_token` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-appsflyer/source_appsflyer/spec.json#L14-L17) |
@@ -1051,7 +1050,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | Secoda | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-secoda/manifest.yaml#L493-L496) |
 | SecurityScorecard | `apiKey` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/SecurityScorecardApi.credentials.ts#L13) |
 | Sekoia.io | `apiKey` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/SekoiaApi.credentials.ts#L21) |
-| SendOwl | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-sendowl/manifest.yaml#L218-L224) |
 | SendPulse | `client_secret` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-sendpulse/manifest.yaml#L228-L233) |
 | Sendspark | `$auth.api_secret_key` | [Pipedream](https://github.com/PipedreamHQ/pipedream/blob/0241cc942c3ae807a6383fe31b340bf2d46268e6/components/sendspark/sendspark.app.mjs#L30) |
 | Sendy | `apiKey` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/SendyApi.credentials.ts#L20) |
@@ -1061,7 +1059,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | Sharetribe | `oauth_access_token` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-sharetribe/manifest.yaml#L520-L526) |
 | Shift4 | `$auth.api_key_secret` | [Pipedream](https://github.com/PipedreamHQ/pipedream/blob/0241cc942c3ae807a6383fe31b340bf2d46268e6/components/shift4/shift4.app.mjs#L100) |
 | Shiftbase | `access_token` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-shiftbase/manifest.yaml#L1443-L1447) |
-| ShipStation | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-shipstation/manifest.yaml#L611-L616) |
 | ShopWired | `api_secret` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-shopwired/manifest.yaml#L784-L792) |
 | Shortcut | `api_key_2` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-shortcut/manifest.yaml#L1248-L1252) |
 | Short.io | `SHORT_IO_API_KEY` | [Docker MCP](https://github.com/docker/mcp-registry/blob/7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c/servers/short-io/server.yaml#L22) |
