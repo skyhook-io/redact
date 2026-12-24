@@ -201,7 +201,7 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 				after++
 			}
 			v = span{i, after}
-			if i == after || !glued && after < len(line) && isSpace(line[after]) {
+			if i == after || !n.explicit && !glued && after < len(line) && isSpace(line[after]) {
 				return out, next // [press enter]
 			}
 			if s := line[i:after]; !n.explicit && f == formField && !glued && !isJSONNumber(s) && s != "null" {

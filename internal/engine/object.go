@@ -370,13 +370,7 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		if s, ok := val.(string); ok && !ctx.secretData && namesSecretKey(m, k, s) {
 			child = walkCtx{depth: ctx.depth + 1}
 		}
-		if w.rules.fields != nil {
-			child.custom = w.rules.hasField(k) || ctx.custom && eqFold(k, "value")
-			for _, name := range pairNames(k) {
-				raw, _ := m[name].(string)
-				child.custom = child.custom || w.rules.hasField(raw)
-			}
-		}
+		child.custom = w.rules.fields != nil && customValue(w.rules, m, k, ctx.custom)
 		if w.collect {
 			w.path = append(w.path, pathStep{key: k, index: -1})
 		}
@@ -471,12 +465,7 @@ func (w *walker) walkStringMap(m map[string]string, ctx walkCtx) (map[string]str
 				child.header = headerLine(m[f])
 			}
 		}
-		if w.rules.fields != nil {
-			child.custom = w.rules.hasField(k) || ctx.custom && eqFold(k, "value")
-			for _, name := range pairNames(k) {
-				child.custom = child.custom || w.rules.hasField(m[name])
-			}
-		}
+		child.custom = w.rules.fields != nil && customValue(w.rules, m, k, ctx.custom)
 		if w.collect {
 			w.path = append(w.path, pathStep{key: k, index: -1})
 		}
@@ -854,6 +843,28 @@ func describesSecret(m map[string]any) bool {
 func isK8sSecretList(m map[string]any) bool {
 	k, ok := m["kind"].(string)
 	return ok && k == "SecretList" && isV1API(m)
+}
+
+// customValue applies the same ASCII case folding to the wrapper keys as
+// to the configured name, including mixed pairs such as "Name" and "value".
+func customValue[V any](r Rules, m map[string]V, k string, wrapped bool) bool {
+	if r.hasField(k) {
+		return true
+	}
+	if !eqFold(k, "value") {
+		return false
+	}
+	if wrapped {
+		return true
+	}
+	for name, v := range m {
+		if eqFold(name, "name") || eqFold(name, "key") {
+			if s, ok := any(v).(string); ok && r.hasField(s) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // pairNames returns the fields that may name what the field valKey holds, as in

@@ -72,6 +72,23 @@ func TestCustomHooks(t *testing.T) {
 	}
 }
 
+func TestCustomNonDirectoryParent(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	path := filepath.Join(home, ".config")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadConfig(nil, false); err != nil {
+		t.Fatal(err)
+	}
+	explicit := filepath.Join(path, "redact", "rules.json")
+	if _, err := loadConfig(&explicit, false); err == nil {
+		t.Fatal("ignored missing explicit file")
+	}
+}
+
 func TestCustomDevNullHome(t *testing.T) {
 	t.Setenv("HOME", os.DevNull)
 	t.Setenv("USERPROFILE", os.DevNull)

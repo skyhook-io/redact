@@ -22,6 +22,15 @@ func TestCustomRules(t *testing.T) {
 		{"-internal_ref=old --internal_ref=abc foo-internal_ref=yes", "-internal_ref=[REDACTED] --internal_ref=[REDACTED] foo-internal_ref=yes"},
 		{"> X-Acme-Auth: Custom abc", "> X-Acme-Auth: [REDACTED]"},
 		{"curl -H 'X-Acme-Auth: Custom abc' example.com", "curl -H 'X-Acme-Auth: [REDACTED]' example.com"},
+		{`{"msg":"denied X-Acme-Auth:","status":401}`, `{"msg":"denied X-Acme-Auth:","status":401}`},
+		{`{"msg":"denied X-Acme-Auth: Custom \"abc\"","status":401}`, `{"msg":"denied X-Acme-Auth: [REDACTED]","status":401}`},
+		{`{"internal_ref": [ 123 , 234 ]}`, `{"internal_ref": [ "[REDACTED]" , "[REDACTED]" ]}`},
+		{`> X-Acme-Auth: HMAC key="id", sig="SECRET"`, `> X-Acme-Auth: [REDACTED]`},
+		{`curl -H 'Acme-Auth: HMAC key="id", sig="SECRET"' url`, `curl -H 'Acme-Auth: [REDACTED]' url`},
+		{`internal_ref = ["one", "two"] next=public`, `internal_ref = [REDACTED] next=public`},
+		{`internal_ref = {"k": "v}", "nested": [123]} next=public`, `internal_ref = [REDACTED] next=public`},
+		{`"X-Acme-Auth": Custom abc`, `"X-Acme-Auth": [REDACTED]`},
+		{"{ \"name\": \"internal_ref\",\n  \"value\": \"x\" }", "{ \"name\": \"internal_ref\",\n  \"value\": \"[REDACTED]\" }"},
 		{"denied Acme-Auth: Custom abc", "denied Acme-Auth: [REDACTED]"},
 		{"X-Acme-Auth: [Custom abc]", "X-Acme-Auth: [[REDACTED]]"},
 		{"internal_ref: [one two , three]", "internal_ref: [[REDACTED] , [REDACTED]]"},
@@ -150,6 +159,23 @@ func TestCustomTemplate(t *testing.T) {
 	}
 }
 
+func TestCustomMixedPair(t *testing.T) {
+	r := customRules(t, Config{Fields: []string{"internal_ref"}})
+	for _, in := range []any{
+		map[string]any{"Name": "internal_ref", "value": "abc"},
+		map[string]string{"kEy": "INTERNAL_REF", "VaLuE": "abc"},
+	} {
+		obj, err := r.Object(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := Encode(obj, "")
+		if err != nil || strings.Contains(string(raw), "abc") || !strings.Contains(string(raw), Marker) {
+			t.Errorf("got %s, %v", raw, err)
+		}
+	}
+}
+
 func TestCustomObject(t *testing.T) {
 	r := customRules(t, Config{Fields: []string{"pin", "internal_ref", "secretKey"}, Patterns: map[string]string{"acme": "acme_[a-z]+"}})
 	in := map[string]any{
@@ -190,6 +216,17 @@ func benchConfig(n int) Config {
 		}
 	}
 	return c
+}
+
+func TestCustomHostile(t *testing.T) {
+	if testing.Short() {
+		t.Skip("measures time")
+	}
+	r := customRules(t, Config{Fields: []string{"pin"}, Patterns: map[string]string{"acme": "acme_[a-z]{8,}"}})
+	checkHostile(t, 2<<10, []hostileUnit{
+		{"", `\"pin: \"x\" `}, {"", "pin: [abc] "}, {"", "pin=[{"}, {"", "pin="},
+		{"", "acme_a "}, {"", "acme_abcdefgh "}, {"pin: ", "acme_!"}, {"", "name: pin\nvalue: abc\n"},
+	}, r.Text)
 }
 
 func BenchmarkCustom(b *testing.B) {

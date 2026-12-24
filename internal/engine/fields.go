@@ -32,6 +32,10 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 		i = skipHSpace(line, i)
 		if op := assignOpLen(line, i); op != 0 {
 			val := skipHSpace(line, i+op)
+			if val < len(line) && (line[val] == '{' || line[val] == '[' && !strings.HasPrefix(line[val:], Marker)) {
+				stop := assignmentEnd(line, val)
+				return append(out, Finding{Start: val, End: stop}), stop
+			}
 			return fieldScalar(line, val, n, false, out)
 		}
 		if i == len(line) || line[i] != ':' || isColonExcluded(line, i) {
@@ -76,15 +80,38 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 		if !whole && n.quote == 0 {
 			q := val + countBackslashesForward(line, val)
 			if q < len(line) && line[q] != '"' && line[q] != '\'' {
-				if stop := strings.IndexAny(line[val:], "\"'"); stop >= 0 {
-					stop += val
-					line = line[:stop-backslashes(line, stop)]
+				from := max(0, start-4096)
+				if j := strings.LastIndexAny(line[from:start], "\"'"); j >= 0 {
+					open := from + j
+					stop, _ := scanQuoted(line, val, line[open], backslashes(line, open))
+					line = line[:stop]
 				}
 				whole = true
 			}
 		}
 		return fieldScalar(line, val, n, whole, out)
 	}
+}
+
+// assignmentEnd consumes a bracketed assignment including spaces, quoted
+// delimiters and an attached suffix such as the one in {SSHA}abc.
+func assignmentEnd(line string, at int) int {
+	depth := 0
+	for i := at; i < len(line); i++ {
+		switch line[i] {
+		case '"', '\'':
+			_, after := scanQuoted(line, i+1, line[i], backslashes(line, i))
+			i = after - 1
+		case '{', '[':
+			depth++
+		case '}', ']':
+			depth--
+			if depth == 0 {
+				return scanUnquoted(line, i+1)
+			}
+		}
+	}
+	return len(line)
 }
 
 // fieldScalar sees a single value, never an arbitrary subtree. A standalone
@@ -100,6 +127,9 @@ func fieldScalar(line string, at int, n name, whole bool, out []Finding) ([]Find
 	after := at
 	k := countBackslashesForward(line, at)
 	if q := at + k; q < len(line) && (line[q] == '"' || line[q] == '\'') {
+		if n.quote == 0 && closesMessage(line, q, k) {
+			return out, q + 1
+		}
 		f.Start = q + 1
 		f.End, after = scanQuoted(line, f.Start, line[q], k)
 		if whole && after == f.End && after == len(line) && k == 0 {
@@ -121,6 +151,11 @@ func fieldScalar(line string, at int, n name, whole bool, out []Finding) ([]Find
 		}
 		after = f.End
 		if n.quote != 0 {
+			// A quoted YAML key can still have an unquoted multiword value.
+			if next := skipHSpace(line, f.End); whole && next > f.End && next < len(line) && !isJSONDelim(line[next]) {
+				f.End = len(strings.TrimRight(line, " \t\r"))
+				after = f.End
+			}
 			v := line[at:f.End]
 			if v == "true" || v == "false" || v == "null" {
 				return out, after
@@ -150,6 +185,9 @@ type pendingField struct {
 
 func (p *pendingField) start(line string, kind opens, at int) {
 	_, col, _ := manifestField(line)
+	if kind == opensPair && col < len(line) && line[col] == '{' {
+		col = skipHSpace(line, col+1)
+	}
 	*p = pendingField{kind: kind, col: col, left: 4}
 	if kind == opensQuoted {
 		p.quote = line[at-1]

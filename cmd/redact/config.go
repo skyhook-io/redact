@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/skyhook-io/redact/internal/engine"
@@ -41,8 +42,10 @@ func loadConfig(explicit *string, validateOnly bool) (configuration, error) {
 		path = filepath.Join(home, ".config", "redact", "rules.json")
 	}
 	info, err := os.Stat(path)
-	if explicit == nil && errors.Is(err, os.ErrNotExist) {
-		if _, linkErr := os.Lstat(path); errors.Is(linkErr, os.ErrNotExist) {
+	// A non-directory parent also rules out a default file. Lstat the
+	// final component so a broken rules.json symlink is still an error.
+	if explicit == nil && (errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)) {
+		if _, linkErr := os.Lstat(path); errors.Is(linkErr, os.ErrNotExist) || errors.Is(linkErr, syscall.ENOTDIR) {
 			return configuration{}, nil
 		}
 	}
