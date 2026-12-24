@@ -94,6 +94,7 @@ jobs:
       - run: |
           echo 'password=hunter2' > 'build log.txt'
           echo '{"password":"hunter2"}' > report.json
+          echo '{"password":"hunter2"' > malformed.json
       - uses: ./
         id: log
         with:
@@ -115,3 +116,32 @@ jobs:
           grep -Fxq 'password=[REDACTED]' "$LOG"
           grep -Fxq '{"password":"[REDACTED]"}' "$REPORT"
           grep -Fxq 'password=hunter2' 'build log.txt'
+      - uses: ./
+        id: missing
+        continue-on-error: true
+        with:
+          file: missing.log
+      - uses: ./
+        id: unsupported
+        continue-on-error: true
+        with:
+          file: report.json
+          format: invalid
+      - uses: ./
+        id: malformed
+        continue-on-error: true
+        with:
+          file: malformed.json
+          format: json
+      - name: Check that invalid inputs fail without publishing a file
+        env:
+          MISSING: ${{ steps.missing.outputs.file }}
+          UNSUPPORTED: ${{ steps.unsupported.outputs.file }}
+          MALFORMED: ${{ steps.malformed.outputs.file }}
+        run: |
+          test "${{ steps.missing.outcome }}" = failure
+          test -z "$MISSING"
+          test "${{ steps.unsupported.outcome }}" = failure
+          test -z "$UNSUPPORTED"
+          test "${{ steps.malformed.outcome }}" = failure
+          test -z "$MALFORMED"
