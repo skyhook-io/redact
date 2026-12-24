@@ -110,9 +110,10 @@ PII-Shield also hides personal data such as card and phone numbers, and whatever
 
 ## Services covered
 
-| | What it has rules for |
+| | Documented coverage |
 |---|---|
-| **redact** | [1,091 services tested](../SERVICES.md). 316 by token format and 775 by setting or connector field name. Multiple services can share a rule. |
+| **redact** | [316 services by token format](../SERVICES.md#known-by-format), plus tests of named settings for 249 more |
+| TruffleHog | [Over 800 secret types](https://github.com/trufflesecurity/trufflehog) |
 | betterleaks | 291 services. Up to 164 by format alone, and 127 only with the name of the service beside the key |
 | portcullis | 242 patterns, for services and personal data |
 | Gitleaks | 222 [default rules](https://github.com/gitleaks/gitleaks/blob/v8.30.1/config/gitleaks.toml), including multiple rules for some services |
@@ -122,7 +123,7 @@ PII-Shield also hides personal data such as card and phone numbers, and whatever
 | detect-secrets | 26 plugins |
 | PII-Shield | 7 formats. It mostly goes by how random a value looks |
 
-Service counts and rule counts measure different things. We grouped betterleaks rules by service. The other tools can have several rules for one service or a single rule for a field like `api_key` used by many services. The [connector tests](../SERVICES.md#connector-fields) check those shared rules in `redact` and are separate from the external benchmark.
+Service counts and rule counts measure different things. We grouped betterleaks rules by service. The other tools can have several rules for one service or a single rule for a field like `api_key` used by many services. We separately tested these shared rules on [524 more integrations](../SERVICES.md#connector-fields) using 137 distinct field paths. These checks count toward our 1,089 tested services and stay out of the external benchmark.
 
 ## Speed
 

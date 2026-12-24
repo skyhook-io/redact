@@ -83,9 +83,6 @@ func TestServices(t *testing.T) {
 			}
 		}
 	}
-	if want := fmt.Sprintf("%d services use %d distinct field paths", connectors, len(fields)); !strings.Contains(text, want) {
-		t.Errorf("SERVICES.md should say %s", want)
-	}
 	detectors := map[string]bool{}
 	for _, d := range std().detectors {
 		detectors[d.id] = true
@@ -117,7 +114,9 @@ func TestServices(t *testing.T) {
 	}
 	for _, want := range []string{
 		fmt.Sprintf("**%d services**", len(byFormat)),
-		fmt.Sprintf("**%d more**", len(byName)),
+		fmt.Sprintf("**%d more**", len(byName)-connectors),
+		fmt.Sprintf("%d integrations", connectors),
+		fmt.Sprintf("%d distinct field paths", len(fields)),
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("SERVICES.md should say %s", want)
@@ -179,7 +178,11 @@ func checkConnectorField(t *testing.T, name, path, value string) {
 		for _, key := range slices.Backward(fields[1:]) {
 			nested = map[string]any{key: nested}
 		}
-		return map[string]any{"service": name, "request_id": "job-17", fields[0]: nested}
+		return map[string]any{
+			"service": name, "request_id": "job-17", "username": "deploy-bot",
+			"client_id": "dashboard-web", "base_url": "https://api.example.org/v2",
+			fields[0]: nested,
+		}
 	}
 	input := configuration(value)
 	raw, err := json.Marshal(input)

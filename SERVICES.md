@@ -1,11 +1,14 @@
 # API keys and tokens that redact recognizes, by service
 
-We test **1,091 services**. To check what gets hidden, look for your service under [token formats](#known-by-format), [setting names](#known-by-name) or [connector fields](#connector-fields).
+We test **1,089 services**. To check what gets hidden, look for your service under [token formats](#known-by-format), [setting names](#known-by-name) or [connector fields](#connector-fields).
 
-- Keys of **316 services** are recognized by their format, wherever they stand: in a sentence, a stack trace or a URL.
-- For **775 more**, tests use a setting or connector field name. A value on its own may stay visible. Many products use the same field, such as `api_key`.
+- For **316 services**, tests cover at least one token format without a field name.
+- For **249 more**, tests use named settings such as `DEEPGRAM_API_KEY`.
+- Another [524 integrations](#connector-fields) use 137 distinct field paths. The same rule can cover many products.
 
-A service that is not here is not necessarily missed. `redact` goes by words such as `password`, `secret`, `token` and `api_key` in a name, whatever the product: `ACME_API_KEY=…` is hidden too. So are passwords in URLs and connection strings of any database, JSON Web Tokens, private keys, `Authorization` headers and Kubernetes Secrets. Publishable keys are left as they are, and so are most ids; an AWS access key id is hidden, as it belongs to one secret key.
+A bare value may stay visible when the field name is missing. Even for a service with a known format, other token types can look different. For example, we tested current Apertis standard, subscription and organization keys, and current ModelSite and Sandbase keys. Older versions and Apertis admin keys may need a field name.
+
+Unlisted services can work too. `redact` goes by words such as `password`, `secret`, `token` and `api_key` in a name, whatever the product: `ACME_API_KEY=…` is hidden too. So are passwords in URLs and connection strings of any database, JSON Web Tokens, private keys, `Authorization` headers and Kubernetes Secrets. Publishable keys are left as they are, and so are most ids; an AWS access key id is hidden, as it belongs to one secret key.
 
 Is one missing? A token format is [one line of code](CONTRIBUTING.md).
 
@@ -436,7 +439,7 @@ These settings are tested as environment variables and in YAML and JSON. The [co
 | Coder | `CODER_SESSION_TOKEN` |
 | Coinbase | `CDP_API_KEY_SECRET`, `CDP_WALLET_SECRET`, `COINBASE_API_SECRET` |
 | CoinGecko | `COINGECKO_PRO_API_KEY` |
-| Comet | `COMET_API_KEY` |
+| Comet | `COMET_API_KEY`, [`OPIK_API_KEY`](https://github.com/docker/mcp-registry/blob/7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c/servers/opik/server.yaml#L19) |
 | Cortex XSOAR | `DEMISTO_API_KEY` |
 | Couchbase Capella | `CAPELLA_AUTHENTICATION_TOKEN` |
 | Coze | `COZE_API_TOKEN` |
@@ -642,7 +645,7 @@ These settings are tested as environment variables and in YAML and JSON. The [co
 
 ### Connector fields
 
-These 526 services use 139 distinct field paths. Each row links to the connector code or schema that uses the field. The name belongs to that integration and may differ from the service's own SDK. Dots indicate nesting. Docker MCP rows use the environment variable supplied by the server configuration.
+Each row links to the connector code or schema that uses the field. The name belongs to that integration and may differ from the service's own SDK. Dots indicate nesting. Docker MCP rows use the environment variable supplied by the server configuration.
 
 We test each field with synthetic values in JSON text and parsed objects. The service name and request ID must stay readable. We also test environment variables in shell assignments and Kubernetes manifests. These tests exercise shared rules without adding a detector for every service.
 
@@ -963,7 +966,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | OpenAQ | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-openaq/manifest.yaml#L665-L669) |
 | OpenCTI | `apiKey` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/OpenCTIApi.credentials.ts#L21) |
 | openFDA | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-openfda/manifest.yaml#L308-L316) |
-| Opik | `OPIK_API_KEY` | [Docker MCP](https://github.com/docker/mcp-registry/blob/7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c/servers/opik/server.yaml#L19) |
 | Opine | `OPINE_API_KEY` | [Docker MCP](https://github.com/docker/mcp-registry/blob/7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c/servers/opine-mcp-server/server.yaml#L20) |
 | Opinion Stage | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-opinion-stage/manifest.yaml#L162-L165) |
 | OPUSWatch | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-opuswatch/manifest.yaml#L467-L471) |
@@ -1037,7 +1039,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | RISKEN | `RISKEN_ACCESS_TOKEN` | [Docker MCP](https://github.com/docker/mcp-registry/blob/7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c/servers/risken/server.yaml#L22) |
 | Rocket.Chat | `authKey` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/RocketchatApi.credentials.ts#L24) |
 | Rocketlane | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-rocketlane/manifest.yaml#L415-L423) |
-| Rube | `RUBE_API_KEY` | [Docker MCP](https://github.com/docker/mcp-registry/blob/7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c/servers/rube/server.yaml#L21) |
 | Ruddr | `api_token` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-ruddr/manifest.yaml#L513-L521) |
 | Rumble | `$auth.live_streaming_api_key` | [Pipedream](https://github.com/PipedreamHQ/pipedream/blob/0241cc942c3ae807a6383fe31b340bf2d46268e6/components/rumble/rumble.app.mjs#L21) |
 | Rundeck | `token` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/RundeckApi.credentials.ts#L25) |

@@ -40,7 +40,7 @@ On one Apple M-series core, `redact` processed **931 MiB of logs per second** in
 
 For Gitleaks and detect-secrets, the benchmark masks the values they report. We measured [TruffleHog findings separately](docs/comparison.md#which-inputs-trigger-a-finding). We tuned `redact` on the test cases and excluded one file of random strings that PII-Shield handles better. [Full results and methodology](docs/comparison.md) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
 
-- **[1,091 services tested](SERVICES.md).** It recognizes keys for **316 services** by format. For **775 more**, tests cover setting names and [connector fields](SERVICES.md#connector-fields) such as `api_key`. A key without its field name may stay visible.
+- **[1,089 services tested](SERVICES.md).** We recognize token formats for **316 services**. For **249 more**, we test settings like `DEEPGRAM_API_KEY`. Another [524 integrations](SERVICES.md#connector-fields) share 137 distinct field paths like `api_key`. These last two groups need the field name.
 - **Kubernetes.** It hides every value in a Secret and passwords in container environment variables, even in plain YAML.
 - **Small.** The library adds [about 0.5 MB](docs/comparison.md#dependencies-and-size) to a Go server.
 
