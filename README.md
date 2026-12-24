@@ -32,7 +32,7 @@ On one Apple M-series core, `redact` processed **982 MB of logs per second** in 
 
 We tuned `redact` on the test cases and excluded one file of random strings that PII-Shield handles better. [Full results and methodology](docs/comparison.md) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
 
-- **[554 services](SERVICES.md).** It recognizes keys for 305 services by format and 249 more by setting name, such as `DEEPGRAM_API_KEY`.
+- **[554 services](SERVICES.md).** It recognizes keys for **305 services** by format and **249 more** by setting name, such as `DEEPGRAM_API_KEY`.
 - **Kubernetes.** It hides every value in a Secret and passwords in container environment variables, even in plain YAML.
 - **Small.** The library adds [about 0.5 MB](docs/comparison.md#dependencies-and-size) to a Go server.
 
