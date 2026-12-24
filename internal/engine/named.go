@@ -836,9 +836,10 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if f == formPair && startsLine(line, n.start) {
 		end = restOfValue(line, end)
 	}
-	if v := line[at:end]; v == Marker || isEncrypted(v) || n.publicKeyValue(line, f, v, end) {
+	if v := line[at:end]; v == Marker || isEncrypted(v) {
 		return out, end
 	}
+	rawStart := at
 	at, end = inDefault(line, at, end)
 	v := line[at:end]
 	if f == formSpace && n.weak && strings.HasPrefix(v, "0x") { // unexpected token 0x7FFF…
@@ -881,6 +882,10 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	}
 	if f == formAssign && end < len(line) && isQuotedArgument(line, n.start, line[end]) {
 		end, _ = scanQuoted(line, end, line[n.start-1], 0)
+	}
+	// Check the whole scalar, including any words after the first in YAML.
+	if at == rawStart && n.publicKeyValue(line, f, line[at:end], end) {
+		return out, next
 	}
 	if (f == formField || f == formPair && n.quote != 0) && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
 		return append(out, Finding{Start: at, End: end, with: quotedMarker(n.quote, n.escape), hasWith: true}), end
@@ -1239,6 +1244,9 @@ var flutterwavePublicKey = regexp.MustCompile(`^FLWPUBK(_TEST)?-[0-9a-fA-F]{32}-
 func (n name) publicKeyValue(line string, f form, v string, after int) bool {
 	if f != formAssign && f != formColon && f != formField && f != formPair {
 		return false
+	}
+	if strings.HasSuffix(line[:n.start], "${") {
+		return false // the name in a standalone shell default
 	}
 	return isPublicKey(line[n.start:n.end], v) &&
 		(after == len(line) || isSpace(line[after]) || strings.IndexByte(",;}]", line[after]) >= 0)

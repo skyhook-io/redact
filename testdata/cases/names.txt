@@ -589,6 +589,9 @@ api_key = "FLWPUBK-{{hex 32}}-X";
 api_key: FLWPUBK-{{hex 32}}-X
 {"apiKey":"FLWPUBK_TEST-{{hex 32}}-X"}
 api_key=${API_KEY:-«FLWPUBK-{{hex 32}}-X»}
+${API_KEY:-«FLWPUBK-{{hex 32}}-X»}
+${API_KEY:=«FLWPUBK-{{hex 32}}-X»}
+api_key: «FLWPUBK-{{hex 32}}-X privateSuffix»
 api_key = "«FLWSECK_TEST-{{hex 32}}-X»"
 password=«FLWPUBK-{{hex 32}}-X»
 -e SUMO_ACCESS_KEY=`etcdctl get /sumologic_secret`
