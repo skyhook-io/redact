@@ -25,13 +25,15 @@ import (
 	"github.com/skyhook-io/redact/internal/engine"
 )
 
-const usageText = `Usage: redact [--config file] [--json | --jsonl] [--explain | --check] [file]
-       redact [--config file] -c 'command'
+const usageText = `Usage: redact [--ids] [--config file] [--json | --jsonl] [--explain | --check] [file]
+       redact [--ids] [--config file] -c 'command'
        redact install claude-code|codex [--prompts=redact|block|off]
 
 Reads one file or standard input (-) and writes redacted text to standard output.
 
 Flags:
+  --ids      give equal hidden values the same ID within this run only.
+             Use --ids=false to override "ids": true in your rules file.
   --config file
              add fields and patterns from this JSON file instead of
              ~/.config/redact/rules.json (optional). Built-ins stay on.
@@ -173,6 +175,7 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 	fs := flag.NewFlagSet("redact", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // errors are printed below
 	fs.Usage = func() {}
+	ids := fs.Bool("ids", false, "")
 	check := fs.Bool("check", false, "")
 	explain := fs.Bool("explain", false, "")
 	asJSON := fs.Bool("json", false, "")
@@ -218,6 +221,15 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		report(err, errOut)
 		return 2
 	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "ids" {
+			if *ids && cfg.rules.IDs == nil {
+				cfg.rules.IDs = engine.NewIDKey()
+			} else if !*ids {
+				cfg.rules.IDs = nil
+			}
+		}
+	})
 	if command != nil {
 		if *asJSON || *asJSONL || *explain {
 			fmt.Fprintln(errOut, "redact: -c can't be used with --json, --jsonl or --explain; use a pipe: command | redact --json")
@@ -227,7 +239,7 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		if !ok {
 			return report(errors.New("-c needs real files"), errOut)
 		}
-		return runCommand(*command, i, o, e, cfg.raw)
+		return runCommand(*command, i, o, e, cfg)
 	}
 	mode := modeRedact
 	if *check {

@@ -79,7 +79,7 @@ func Text(text string) string { return Rules{}.Text(text) }
 
 func (r Rules) Text(text string) string {
 	var b block
-	return render(text, r.index().find(text, &b, nil))
+	return r.render(text, r.index().find(text, &b, nil))
 }
 
 // Find returns what Text hides, sorted by position. Findings may overlap.
@@ -176,7 +176,7 @@ func (s *Stream) Rest() string {
 // Text redacts what Next or Rest returned. The results, joined, are what the
 // function Text returns for all the lines together, unless one Kubernetes
 // object is longer than maxManifest.
-func (s *Stream) Text(lines string) string { return render(lines, s.Find(lines)) }
+func (s *Stream) Text(lines string) string { return s.Rules.render(lines, s.Find(lines)) }
 
 // Find returns what Text hides. Use one of the two.
 func (s *Stream) Find(lines string) []Finding { return s.Rules.index().find(lines, &s.b, nil) }
@@ -189,7 +189,7 @@ type Lines struct {
 
 // Next returns a line, without its line break, with the secrets in it replaced.
 func (l *Lines) Next(line string) string {
-	out := render(line+"\n", l.Rules.index().find(line+"\n", &l.b, nil))
+	out := l.Rules.render(line+"\n", l.Rules.index().find(line+"\n", &l.b, nil))
 	if out == "" && line != "" {
 		return Marker // a line in the middle of a secret
 	}
@@ -334,7 +334,7 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 
 // render replaces each finding in text, and overlapping or touching ones
 // together. It sorts fs.
-func render(text string, fs []Finding) string {
+func (r Rules) render(text string, fs []Finding) string {
 	if len(fs) == 0 {
 		return text
 	}
@@ -344,12 +344,19 @@ func render(text string, fs []Finding) string {
 	last := 0
 	for i := 0; i < len(fs); {
 		f := fs[i]
+		key := r.IDs
+		if key != nil && f.Rule == "private-key" {
+			key = nil // the first line can be just a shared PEM header
+		}
 		with := Marker
 		if f.hasWith {
 			with = f.with
 		}
 		for i++; i < len(fs) && fs[i].Start <= f.End; i++ {
 			g := fs[i]
+			if key != nil && g.Rule == "private-key" {
+				key = nil
+			}
 			switch {
 			case g.hasWith && g.with == "" && g.Start == f.Start && g.End >= f.End:
 				with = "" // a line removed as a whole, with a secret in it
@@ -359,6 +366,16 @@ func render(text string, fs []Finding) string {
 			f.End = max(f.End, g.End)
 		}
 		b.WriteString(text[last:f.Start])
+		if key != nil && with != "" {
+			// Hash once after merging. A numeric value may need quotes
+			// around the replacement to keep the result valid JSON.
+			marker := key.marker(text[f.Start:f.End])
+			if with == Marker {
+				with = marker
+			} else {
+				with = strings.Replace(with, Marker, marker, 1)
+			}
+		}
 		b.WriteString(with)
 		last = f.End
 	}

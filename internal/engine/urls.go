@@ -42,9 +42,11 @@ func matchURLPassword(line string, from, at int, out []Finding) ([]Finding, int)
 		if isSpace(c) || c == '"' || c == '\'' || c == '`' || c == '/' || c == '?' || c == '#' || c == '<' || c == '>' {
 			break
 		}
-		if c == '[' && strings.HasPrefix(line[i:], Marker) {
-			i += len(Marker)
-			continue
+		if c == '[' {
+			if size := markerLen(line[i:]); size != 0 {
+				i += size
+				continue
+			}
 		}
 		switch c {
 		case '\\':

@@ -26,7 +26,7 @@ const drainTime = time.Second
 // The output goes through other redact processes, not through this one, so that
 // what the command leaves in the background can go on writing after this one
 // has exited, and still has its output redacted.
-func runCommand(command string, stdin, out, errOut *os.File, config []byte) int {
+func runCommand(command string, stdin, out, errOut *os.File, cfg configuration) int {
 	fail := func(err error) int {
 		fmt.Fprintf(errOut, "redact: %v\n", err)
 		return 1
@@ -37,7 +37,7 @@ func runCommand(command string, stdin, out, errOut *os.File, config []byte) int 
 	}
 	var filters []*filter
 	start := func(to *os.File) (*os.File, error) {
-		f, err := startFilter(self, to, config)
+		f, err := startFilter(self, to, cfg)
 		if err != nil {
 			return nil, err
 		}

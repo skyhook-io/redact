@@ -16,7 +16,10 @@ type Config struct {
 }
 
 // Rules is immutable. The zero value uses the built-in index.
-type Rules struct{ idx *index }
+type Rules struct {
+	idx *index
+	IDs *IDKey
+}
 
 func (r Rules) index() *index {
 	if r.idx == nil {

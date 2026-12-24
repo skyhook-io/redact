@@ -220,6 +220,9 @@ func (b *block) line(line string) (f Finding, skip bool) {
 				return Finding{Rule: "named-value", Start: 0, End: len(line), hasWith: true}, true
 			}
 			b.shown = true
+			if IsMarker(content[start:]) {
+				return f, true
+			}
 			return Finding{Rule: "named-value", Start: start, End: bodyEnd}, true
 		}
 		b.kind = opensNothing
@@ -262,6 +265,9 @@ func (b *block) line(line string) (f Finding, skip bool) {
 		if after > end {
 			b.kind = opensNothing
 		}
+		if IsMarker(content[start:end]) {
+			return f, after == end
+		}
 		return Finding{Rule: "named-value", Start: start, End: end}, after == end
 	}
 	if b.kind == opensPair {
@@ -300,6 +306,9 @@ func (b *block) line(line string) (f Finding, skip bool) {
 			}
 			if v, after, ok := quoted(content, at); ok && v.end == after && !b.name.weak {
 				b.start(content, opensQuoted, v.start)
+				if IsMarker(content[v.start:v.end]) {
+					return f, false
+				}
 				return Finding{Rule: "named-value", Start: v.start, End: v.end}, false
 			}
 			n := name{class: b.name.class, plural: b.name.plural, weak: b.name.weak, env: b.name.env}

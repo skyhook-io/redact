@@ -132,7 +132,7 @@ func FuzzCustomText(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s string) {
 		got := r.Text(s)
 		fs := r.Find(s)
-		if got != render(s, fs) {
+		if got != r.render(s, fs) {
 			t.Errorf("inconsistent findings for %q", s)
 		}
 	})

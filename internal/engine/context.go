@@ -101,8 +101,8 @@ func cookies(line string, i int, set, list bool, out []Finding) ([]Finding, int)
 			if !ok {
 				v.start, v.end = i+1, scanTemplatePrefix(line, i+1)
 				for v.end < len(line) && !isSpace(line[v.end]) && strings.IndexByte(`;"'\,])}>`, line[v.end]) < 0 {
-					if strings.HasPrefix(line[v.end:], Marker) {
-						v.end += len(Marker) - 1
+					if size := markerLen(line[v.end:]); size != 0 {
+						v.end += size - 1
 					}
 					v.end++
 				}
@@ -480,8 +480,8 @@ func urlEnd(line string, i int) int {
 		case j > i:
 			i = j
 			continue
-		case strings.HasPrefix(line[i:], Marker):
-			i += len(Marker)
+		case line[i] == '[' && markerLen(line[i:]) != 0:
+			i += markerLen(line[i:])
 			continue
 		case strings.HasPrefix(line[i:], ",&"):
 		case isSpace(line[i]) || strings.IndexByte("\"'`<>)]},", line[i]) >= 0:
@@ -573,7 +573,7 @@ func hideSignatures(line string, start, end int, out []Finding) []Finding {
 			case !hide:
 				signed = signed || signedURLNames.has(key)
 			case signatures.has(key) || signed && signatureOf.has(key):
-				if v := strings.TrimPrefix(strings.TrimRight(line[value:i], "."), Marker); len(v) > maxHarmlessLen || !harmless(v) {
+				if v := strings.TrimRight(line[value+markerLen(line[value:i]):i], "."); len(v) > maxHarmlessLen || !harmless(v) {
 					out = append(out, Finding{Start: value, End: i})
 				}
 			}
@@ -602,9 +602,6 @@ func matchEncodedURL(line string, from, at int, out []Finding) ([]Finding, int) 
 	start, end := -1, -1
 	for i < len(line) && !isSpace(line[i]) && strings.IndexByte(`"'&\/`, line[i]) < 0 {
 		c, n := line[i], 1
-		if strings.HasPrefix(line[i:], Marker) {
-			return out, i
-		}
 		if c == '%' && strings.HasPrefix(line[i:], percent) && len(line)-i >= len(percent)+2 {
 			n = len(percent) + 2
 			switch code := line[i+len(percent) : i+n]; {
@@ -632,7 +629,7 @@ func matchEncodedURL(line string, from, at int, out []Finding) ([]Finding, int) 
 		}
 		i += n
 	}
-	if start < 0 || end <= start {
+	if start < 0 || end <= start || IsMarker(line[start:end]) {
 		return out, i
 	}
 	return append(out, Finding{Start: start, End: end}), i

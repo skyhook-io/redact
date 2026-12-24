@@ -127,7 +127,7 @@ func assignedValue(line string, at int, n name, out []Finding, afterArrow bool) 
 	if at >= len(line) {
 		return out, at
 	}
-	if line[at] == '{' || line[at] == '[' && !strings.HasPrefix(line[at:], Marker) {
+	if line[at] == '{' || line[at] == '[' && markerLen(line[at:]) == 0 {
 		// Include an attached suffix, as in {SSHA}abc.
 		stop := scanUnquoted(line, containerEnd(line, at))
 		return append(out, Finding{Start: at, End: stop}), stop
@@ -189,7 +189,7 @@ func configuredValue(line string, at int, n name, whole bool, out []Finding) ([]
 		}
 		at = v
 	}
-	if line[at] == '[' && !strings.HasPrefix(line[at:], Marker) {
+	if line[at] == '[' && markerLen(line[at:]) == 0 {
 		if isBlank(line[at+1:]) {
 			return append(out, Finding{Start: at, End: at, opens: opensHeaders}), at + 1
 		}
@@ -248,7 +248,7 @@ func fieldScalar(line string, at int, n name, whole bool, out []Finding) ([]Find
 		f.Start = q + 1
 		f.End, after = scanQuoted(line, f.Start, line[q], k)
 		if whole && after == f.End && after == len(line) && k == 0 {
-			if line[f.Start:f.End] == Marker {
+			if IsMarker(line[f.Start:f.End]) {
 				f.End = f.Start
 			}
 			f.opens = opensQuoted
@@ -260,7 +260,7 @@ func fieldScalar(line string, at int, n name, whole bool, out []Finding) ([]Find
 			f.End = len(strings.TrimRight(line, " \t\r"))
 		} else {
 			f.End = scanUnquoted(line, at)
-			if n.quote == 0 && (line[at] == '{' || line[at] == '[' && !strings.HasPrefix(line[at:], Marker)) {
+			if n.quote == 0 && (line[at] == '{' || line[at] == '[' && markerLen(line[at:]) == 0) {
 				f.End = at
 				for f.End < len(line) && !isSpace(line[f.End]) {
 					f.End++
@@ -284,7 +284,7 @@ func fieldScalar(line string, at int, n name, whole bool, out []Finding) ([]Find
 			}
 		}
 	}
-	if f.Start < f.End && line[f.Start:f.End] != Marker {
+	if f.Start < f.End && !IsMarker(line[f.Start:f.End]) {
 		out = append(out, f)
 	}
 	return out, after
@@ -337,14 +337,14 @@ func (p *pendingField) next(raw string, offset int, out []Finding) []Finding {
 		if after > end {
 			p.kind = opensNothing
 		}
-		if end > at && line[at:end] != Marker {
+		if end > at && !IsMarker(line[at:end]) {
 			out = append(out, Finding{Start: offset + at, End: offset + end, Rule: customField})
 		}
 		return out
 	}
 	if p.kind == opensText {
 		if at > p.col {
-			if line[at:] != Marker {
+			if !IsMarker(line[at:]) {
 				out = append(out, Finding{Start: offset + at, End: offset + len(line), Rule: customField})
 			}
 			return out

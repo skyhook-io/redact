@@ -25,7 +25,7 @@ Run `redact doctor` to check both local installations, or choose one with `redac
 
 Run the Claude Code check in a regular shell. If `CLAUDE_PROJECT_DIR` is set there, the shell wrapper passes commands through and the check fails.
 
-Project settings, Codex hook trust and running sessions are outside this check. To verify a live setup, start a new session and ask the agent to run `printf '%s=%s\n' DB_PASSWORD hunter2; false`, which also fails. It should see `DB_PASSWORD=[REDACTED]`.
+Project settings, Codex hook trust and running sessions are outside this check. To verify a live setup, start a new session and ask the agent to run `printf '%s=%s\n' DB_PASSWORD hunter2; false`, which also fails. By default it should see `DB_PASSWORD=[REDACTED]`. If you enable [redaction IDs](recipes.md#how-do-i-tell-if-two-redacted-values-are-the-same), the marker includes a 16-digit hex ID. Each hook call uses a fresh key. Compare IDs only within the same call.
 
 **None of them covers:**
 

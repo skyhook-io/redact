@@ -110,7 +110,7 @@ func matchAuthorization(line string, from, at int, out []Finding) ([]Finding, in
 
 	// Handle array-wrapped headers such as "Authorization":["Bearer xxx"] and
 	// Go http.Header %v output Authorization:[Bearer xxx].
-	if line[pos] == '[' && !strings.HasPrefix(line[pos:], Marker) {
+	if line[pos] == '[' && markerLen(line[pos:]) == 0 {
 		pos = skipHSpace(line, pos+1)
 		for pos < len(line) && line[pos] != ']' {
 			var next int
@@ -173,7 +173,7 @@ func parseCredentials(line string, pos int, out []Finding) ([]Finding, int) {
 		if eqFold(scheme, "oauth") && strings.HasPrefix(line[start:], "oauth_") {
 			return scanAuthParams(line, end, len(line), "oauth_signature", out) // OAuth 1.0
 		}
-		hide = isCommonAuthScheme(scheme) || eqFold(scheme, "oauth") && strings.IndexByte(line[start:credEnd], '=') < 0 || isOpaque(line[start:credEnd]) || line[start:credEnd] == Marker
+		hide = isCommonAuthScheme(scheme) || eqFold(scheme, "oauth") && strings.IndexByte(line[start:credEnd], '=') < 0 || isOpaque(line[start:credEnd]) || IsMarker(line[start:credEnd])
 		if hide || !isCredential(scheme) {
 			pos, end = start, credEnd
 		}
@@ -266,7 +266,7 @@ func scanAuthParams(line string, start, limit int, targetKey string, out []Findi
 			vEnd, nextI := scanQuoted(line[:limit], vStart, line[vq], vk)
 			if eqFold(line[keyStart:keyEnd], targetKey) {
 				val := line[vStart:vEnd]
-				if val != "" && val != Marker && (len(val) > maxHarmlessLen || !harmless(val)) {
+				if val != "" && !IsMarker(val) && (len(val) > maxHarmlessLen || !harmless(val)) {
 					out = append(out, Finding{Start: vStart, End: vEnd})
 				}
 			}
@@ -276,7 +276,7 @@ func scanAuthParams(line string, start, limit int, targetKey string, out []Findi
 			vEnd := scanAuthParamValue(line[:limit], vStart)
 			if eqFold(line[keyStart:keyEnd], targetKey) {
 				val := line[vStart:vEnd]
-				if val != "" && val != Marker && (len(val) > maxHarmlessLen || !harmless(val)) {
+				if val != "" && !IsMarker(val) && (len(val) > maxHarmlessLen || !harmless(val)) {
 					out = append(out, Finding{Start: vStart, End: vEnd})
 				}
 			}
@@ -295,9 +295,11 @@ func scanAuthParamValue(line string, start int) int {
 		if isSpace(c) || c == ',' || c == '"' {
 			return i
 		}
-		if c == '[' && strings.HasPrefix(line[i:], Marker) {
-			i += len(Marker)
-			continue
+		if c == '[' {
+			if size := markerLen(line[i:]); size != 0 {
+				i += size
+				continue
+			}
 		}
 		switch c {
 		case '\\':
@@ -334,9 +336,11 @@ func scanHeaderCred(line string, start int) int {
 			end = i
 			break
 		}
-		if c == '[' && strings.HasPrefix(line[i:], Marker) {
-			i += len(Marker)
-			continue
+		if c == '[' {
+			if size := markerLen(line[i:]); size != 0 {
+				i += size
+				continue
+			}
 		}
 		switch c {
 		case '\\':

@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/skyhook-io/redact/internal/engine"
 )
 
 // doctor checks only the settings written by install. Never run a command
@@ -26,7 +28,14 @@ func doctor(names []string, out io.Writer) error {
 		return err
 	}
 	if cfg.path != "" {
-		fmt.Fprintf(out, "Rules: built-ins plus %d from %s\n", cfg.count, cfg.path)
+		if cfg.count == 0 {
+			fmt.Fprintf(out, "Rules: built-ins only, settings from %s\n", cfg.path)
+		} else {
+			fmt.Fprintf(out, "Rules: built-ins plus %d from %s\n", cfg.count, cfg.path)
+		}
+		if cfg.ids {
+			fmt.Fprintln(out, "Redaction IDs: on, local to each hook call")
+		}
 	} else if home, e := os.UserHomeDir(); e != nil || !filepath.IsAbs(home) || home == os.DevNull {
 		fmt.Fprintln(out, "Rules: built-ins only (home directory unavailable)")
 	} else {
@@ -45,7 +54,7 @@ func doctor(names []string, out io.Writer) error {
 	var result strings.Builder
 	ready, failed := false, false
 	for _, name := range names {
-		installed, mode, err := agents[name].checkSetup(self, name == "codex")
+		installed, mode, err := agents[name].checkSetup(self, name == "codex", cfg.ids)
 		switch {
 		case err != nil:
 			failed = true
@@ -72,7 +81,7 @@ func doctor(names []string, out io.Writer) error {
 		}
 	}
 	if ready {
-		result.WriteString("In a new session, ask the agent to run\n  printf '%s=%s\\n' DB_PASSWORD hunter2; false\nExpect DB_PASSWORD=[REDACTED].\n")
+		result.WriteString("In a new session, ask the agent to run\n  printf '%s=%s\\n' DB_PASSWORD hunter2; false\nExpect " + sampleOutput(cfg.ids) + ".\n")
 	}
 	if _, err := io.WriteString(out, result.String()); err != nil {
 		return err
@@ -86,7 +95,7 @@ func doctor(names []string, out io.Writer) error {
 	return nil
 }
 
-func (a agent) checkSetup(self string, codex bool) (installed bool, mode string, err error) {
+func (a agent) checkSetup(self string, codex, ids bool) (installed bool, mode string, err error) {
 	path, script, err := a.paths(false)
 	if err != nil {
 		return false, "", err
@@ -176,7 +185,7 @@ func (a agent) checkSetup(self string, codex bool) (installed bool, mode string,
 	const sample = `{"hook_event_name":"PostToolUse","tool_response":"DB_PASSWORD=hunter2"}`
 	var reply bytes.Buffer
 	if err := runHook(codex, strings.NewReader(sample), &reply); err != nil ||
-		!strings.Contains(reply.String(), "DB_PASSWORD=[REDACTED]") || strings.Contains(reply.String(), "hunter2") {
+		!sampleMasked(reply.String(), ids) || strings.Contains(reply.String(), "hunter2") {
 		return false, "", errors.New("sample hook redaction failed")
 	}
 	if prompts {
@@ -188,6 +197,19 @@ func (a agent) checkSetup(self string, codex bool) (installed bool, mode string,
 		}
 	}
 	return true, mode, nil
+}
+
+func sampleOutput(ids bool) string {
+	if ids {
+		return "DB_PASSWORD=[REDACTED-…] with a 16-digit hex ID"
+	}
+	return "DB_PASSWORD=[REDACTED]"
+}
+
+func sampleMasked(reply string, ids bool) bool {
+	_, tail, ok := strings.Cut(reply, "DB_PASSWORD=")
+	end := strings.IndexByte(tail, ']')
+	return ok && end >= 0 && engine.IsMarker(tail[:end+1]) && (tail[:end+1] != engine.Marker) == ids
 }
 
 func checkHooks(entries []json.RawMessage, path, event, match, hook string) (bool, error) {
