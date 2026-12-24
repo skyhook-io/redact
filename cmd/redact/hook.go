@@ -23,8 +23,11 @@ func runPromptHook(codex bool, in io.Reader, out io.Writer) error {
 		doc, err := engine.Decode(data)
 		call, _ := doc.(map[string]any)
 		prompt, ok := call["prompt"].(string)
-		if err == nil && ok && call["hook_event_name"] == promptEvent {
-			clean := engine.Text(prompt)
+		cfg, configErr := loadConfig(nil, false)
+		if configErr != nil {
+			reason = "Redact could not load the rules. Run redact doctor and try again."
+		} else if err == nil && ok && call["hook_event_name"] == promptEvent {
+			clean := cfg.rules.Text(prompt)
 			if clean == prompt {
 				return nil
 			}

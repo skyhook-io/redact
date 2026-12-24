@@ -93,6 +93,29 @@ func TestIncompletePrompt(t *testing.T) {
 	}
 }
 
+func TestCustomPromptRules(t *testing.T) {
+	for _, tc := range []struct{ rules, prompt, want string }{
+		{exampleRules, "internal_ref=one", "line 1"},
+		{exampleRules, `log\nacme_example`, "line 2"},
+		{exampleRules, "internal_ref=[REDACTED]", ""},
+		{`{"patterns":{"oops":"private["}}`, "hello", "redact doctor"},
+	} {
+		path := rulesFile(t, tc.rules)
+		for _, agent := range []string{"claude-code", "codex"} {
+			in := `{"hook_event_name":"UserPromptSubmit","prompt":"` + tc.prompt + `"}`
+			var out, stderr bytes.Buffer
+			code := run([]string{"hook", agent, "--prompts"}, strings.NewReader(in), &out, &stderr)
+			s := out.String()
+			if code != 0 || stderr.Len() > 0 || strings.Contains(s, path) || strings.Contains(s, "private") || strings.Contains(s, tc.prompt) {
+				t.Fatalf("%s: exit %d, stdout %q, stderr %q", agent, code, s, &stderr)
+			}
+			if tc.want == "" && s != "" || tc.want != "" && (!strings.Contains(s, `"decision":"block"`) || !strings.Contains(s, tc.want)) {
+				t.Errorf("%s: expected %q, got %q", agent, tc.want, s)
+			}
+		}
+	}
+}
+
 func TestPromptInstall(t *testing.T) {
 	for name, a := range agents {
 		t.Run(name, func(t *testing.T) {

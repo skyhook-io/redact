@@ -44,6 +44,8 @@ It hides what is printed by accident. It doesn't stop an agent that sets out to 
 
 The first interactive install asks how to handle likely secrets in typed or pasted text. All three choices keep tool output masking on.
 
+Redact and Block use the same [custom rules](../README.md#custom-rules) as the tool hooks. If the submission hook cannot load the rules, it stops the prompt and suggests running `redact doctor`.
+
 | Mode | What happens to `DB_PASSWORD=sample_test_123` | Claude Code | Codex |
 |---|---|---|---|
 | **Redact** | Sends `DB_PASSWORD=[REDACTED]` and continues | Default | Unavailable |
