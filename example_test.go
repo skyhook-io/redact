@@ -37,20 +37,19 @@ func ExampleObject() {
 	// {"apiVersion":"v1","data":{"password":"[REDACTED]"},"kind":"Secret","metadata":{"name":"db-creds"}}
 }
 
-// redactingWriter hides the secrets in what is written to w.
-type redactingWriter struct{ w io.Writer }
-
-func (r redactingWriter) Write(p []byte) (int, error) {
-	if _, err := io.WriteString(r.w, redact.Text(string(p))); err != nil {
-		return 0, err
+func ExampleNewReader() {
+	src := strings.NewReader("password=hunter2")
+	output, err := io.ReadAll(redact.NewReader(src))
+	if err != nil {
+		panic(err)
 	}
-	return len(p), nil
+	fmt.Println(string(output))
+	// Output: password=[REDACTED]
 }
 
-// Put Text in front of the output of a logger. The handlers of slog write each
-// record at once, and so do most other loggers.
-func ExampleText_logger() {
-	logger := slog.New(slog.NewJSONHandler(redactingWriter{os.Stdout}, &slog.HandlerOptions{
+func ExampleNewWriter() {
+	w := redact.NewWriter(os.Stdout)
+	logger := slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{
 		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 			if a.Key == slog.TimeKey {
 				return slog.Attr{} // the same output each time
@@ -59,6 +58,9 @@ func ExampleText_logger() {
 		},
 	}))
 	logger.Error("connect failed", "user", "app", "password", "hunter2", "dsn", "postgres://app:hunter2@db/shop")
+	if err := w.Close(); err != nil {
+		panic(err)
+	}
 	// Output:
 	// {"level":"ERROR","msg":"connect failed","user":"app","password":"[REDACTED]","dsn":"postgres://app:[REDACTED]@db/shop"}
 }

@@ -93,6 +93,14 @@ safe, err := redact.Object(map[string]any{"user": "app", "password": "hunter2"})
 
 Use `Object` when you have the structure, as it sees which value belongs to which field. It takes what `encoding/json` and YAML decoders return, such as `map[string]any` or the content of an `unstructured.Unstructured`; convert typed structs first. It returns a copy. On a type it doesn't know you get an error and no data.
 
+**Streams**, even when reads or writes split a secret across chunks:
+
+```go
+_, err := io.Copy(dst, redact.NewReader(src))
+```
+
+For a logger, wrap its destination with [`redact.NewWriter`](docs/recipes.md#how-do-i-redact-secrets-from-go-logs). Close the wrapper to flush the last line. Both wrappers can hold a Kubernetes manifest until its kind is known.
+
 **Lines** that arrive one by one, such as a log you follow:
 
 ```go

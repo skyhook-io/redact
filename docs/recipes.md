@@ -19,22 +19,19 @@ redact install codex          # then trust the hook: /hooks in Codex
 
 ## How do I redact secrets from Go logs?
 
-Wrap the writer that your logger writes to. This works for `log/slog`, `log`, and others that write each record at once:
+Wrap the destination of `log/slog`, `log` or any logger that writes text to an `io.Writer`. The writer keeps incomplete lines across writes.
 
 ```go
-type redactingWriter struct{ w io.Writer }
-
-func (r redactingWriter) Write(p []byte) (int, error) {
-	if _, err := io.WriteString(r.w, redact.Text(string(p))); err != nil {
-		return 0, err
-	}
-	return len(p), nil
-}
-
-logger := slog.New(slog.NewJSONHandler(redactingWriter{os.Stdout}, nil))
+w := redact.NewWriter(os.Stdout)
+logger := slog.New(slog.NewJSONHandler(w, nil))
 logger.Error("connect failed", "user", "app", "password", "hunter2", "dsn", "postgres://app:hunter2@db/shop")
 // {…,"msg":"connect failed","user":"app","password":"[REDACTED]","dsn":"postgres://app:[REDACTED]@db/shop"}
+if err := w.Close(); err != nil {
+    return err
+}
 ```
+
+Close the writer after the last log message to flush any remaining text. It leaves the destination open. Use a separate writer for each stream.
 
 It also catches secrets that nobody marked as such, for example in an error message from a database driver. For a type of your own that must never be logged, implement [`slog.LogValuer`](https://pkg.go.dev/log/slog#LogValuer) as well.
 
