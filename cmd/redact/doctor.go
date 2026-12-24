@@ -45,7 +45,7 @@ func doctor(names []string, out io.Writer) error {
 	var result strings.Builder
 	ready, failed := false, false
 	for _, name := range names {
-		installed, prompts, err := agents[name].checkSetup(self, name == "codex")
+		installed, mode, err := agents[name].checkSetup(self, name == "codex")
 		switch {
 		case err != nil:
 			failed = true
@@ -55,10 +55,16 @@ func doctor(names []string, out io.Writer) error {
 		default:
 			ready = true
 			fmt.Fprintf(&result, "%s: local settings and sample redaction passed.\n", name)
-			if prompts {
+			if mode == "redact" {
+				result.WriteString("  Prompt masking and backup blocking configured. Check that the mod loads in a new session. Local history may still contain the original.\n")
+			} else if mode == "block" {
 				result.WriteString("  Prompt blocking configured. Local history may still contain the original.\n")
 			} else {
-				fmt.Fprintf(&result, "  Prompt blocking off. To enable, run redact install %s --prompts\n", name)
+				recommended := "block"
+				if name == "claude-code" {
+					recommended = "redact"
+				}
+				fmt.Fprintf(&result, "  Prompt protection off. To enable, run redact install %s --prompts=%s\n", name, recommended)
 			}
 			if name == "codex" {
 				result.WriteString("  Check hook trust in Codex with /hooks.\n")
@@ -80,87 +86,108 @@ func doctor(names []string, out io.Writer) error {
 	return nil
 }
 
-func (a agent) checkSetup(self string, codex bool) (installed, prompts bool, err error) {
+func (a agent) checkSetup(self string, codex bool) (installed bool, mode string, err error) {
 	path, script, err := a.paths(false)
 	if err != nil {
-		return false, false, err
+		return false, "", err
 	}
 	settings, _, err := readSettings(path)
 	if err != nil {
-		return false, false, fmt.Errorf("cannot read or parse %s", path)
+		return false, "", fmt.Errorf("cannot read or parse %s", path)
 	}
 	env, hooks, post, err := settings.parts()
 	var disabled bool
 	if err != nil || settings.read("disableAllHooks", &disabled) != nil {
-		return false, false, fmt.Errorf("invalid hook settings in %s", path)
+		return false, "", fmt.Errorf("invalid hook settings in %s", path)
 	}
 	hook := a.hookCommand(self)
 	found, err := checkHooks(post, path, "PostToolUse", hookMatcher, hook)
 	if err != nil {
-		return false, false, err
+		return false, "", err
 	}
 	var entries []json.RawMessage
 	if err := hooks.read(promptEvent, &entries); err != nil {
-		return false, false, fmt.Errorf("invalid prompt hooks in %s", path)
+		return false, "", fmt.Errorf("invalid prompt hooks in %s", path)
 	}
-	prompts, err = checkHooks(entries, path, promptEvent, "", promptCommand(hook))
+	prompts, err := checkHooks(entries, path, promptEvent, "", promptCommand(hook))
 	if err != nil {
-		return false, false, err
+		return false, "", err
+	}
+	if prompts {
+		mode = "block"
+	}
+	if !codex {
+		mod, err := installedMod(modPath(path))
+		if err != nil {
+			return false, "", err
+		}
+		if mod != nil {
+			if !prompts {
+				return false, "", fmt.Errorf("prompt mod present but submission hook missing in %s", path)
+			}
+			if err := checkMod(modPath(path), settings, true); err != nil {
+				return false, "", err
+			}
+			if !maps.Equal(mod, bundledMod(self)) {
+				return false, "", fmt.Errorf("prompt mod differs from this installation in %s", modPath(path))
+			}
+			mode = "redact"
+		}
 	}
 	if prompts && !found {
-		return false, false, fmt.Errorf("prompt hook present but PostToolUse hook missing in %s", path)
+		return false, "", fmt.Errorf("prompt hook present but PostToolUse hook missing in %s", path)
 	}
 	if found && disabled {
-		return false, false, fmt.Errorf("disableAllHooks is set in %s", path)
+		return false, "", fmt.Errorf("disableAllHooks is set in %s", path)
 	}
 	if script != "" {
 		var prefix, project string
 		if env.read(prefixName, &prefix) != nil || env.read(projectName, &project) != nil {
-			return false, false, fmt.Errorf("invalid shell settings in %s", path)
+			return false, "", fmt.Errorf("invalid shell settings in %s", path)
 		}
 		if !found && !isOurPrefix(prefix, script, false) {
-			return false, false, nil
+			return false, "", nil
 		}
 		if !found {
-			return false, false, fmt.Errorf("shell prefix present but PostToolUse hook missing in %s", path)
+			return false, "", fmt.Errorf("shell prefix present but PostToolUse hook missing in %s", path)
 		}
 		if !isOurPrefix(prefix, script, false) {
-			return false, false, fmt.Errorf("%s in %s must point to %s", prefixName, path, script)
+			return false, "", fmt.Errorf("%s in %s must point to %s", prefixName, path, script)
 		}
 		if project != "" {
-			return false, false, fmt.Errorf("%s in %s prevents shell redaction", projectName, path)
+			return false, "", fmt.Errorf("%s in %s prevents shell redaction", projectName, path)
 		}
 		info, err := os.Stat(script)
 		_, execErr := exec.LookPath(script)
 		if err != nil || !info.Mode().IsRegular() || execErr != nil {
-			return false, false, fmt.Errorf("missing or non-executable shell wrapper at %s", script)
+			return false, "", fmt.Errorf("missing or non-executable shell wrapper at %s", script)
 		}
 		body, err := os.ReadFile(script)
 		if err != nil || string(body) != fmt.Sprintf(wrapper, shellQuote(self)) {
-			return false, false, fmt.Errorf("shell wrapper at %s differs from this installation", script)
+			return false, "", fmt.Errorf("shell wrapper at %s differs from this installation", script)
 		}
 		if os.Getenv(projectName) != "" {
-			return false, false, fmt.Errorf("%s is set here, so the wrapper would pass commands through. Check again in a shell without it", projectName)
+			return false, "", fmt.Errorf("%s is set here, so the wrapper would pass commands through. Check again in a shell without it", projectName)
 		}
 	}
 	if !found {
-		return false, false, nil
+		return false, "", nil
 	}
 	const sample = `{"hook_event_name":"PostToolUse","tool_response":"DB_PASSWORD=hunter2"}`
 	var reply bytes.Buffer
 	if err := runHook(codex, strings.NewReader(sample), &reply); err != nil ||
 		!strings.Contains(reply.String(), "DB_PASSWORD=[REDACTED]") || strings.Contains(reply.String(), "hunter2") {
-		return false, false, errors.New("sample hook redaction failed")
+		return false, "", errors.New("sample hook redaction failed")
 	}
 	if prompts {
 		const prompt = `{"hook_event_name":"UserPromptSubmit","prompt":"DB_PASSWORD=hunter2"}`
 		reply.Reset()
 		if err := runPromptHook(codex, strings.NewReader(prompt), &reply); err != nil ||
 			!strings.Contains(reply.String(), `"decision":"block"`) || strings.Contains(reply.String(), "hunter2") {
-			return false, false, errors.New("sample prompt check failed")
+			return false, "", errors.New("sample prompt check failed")
 		}
 	}
-	return true, prompts, nil
+	return true, mode, nil
 }
 
 func checkHooks(entries []json.RawMessage, path, event, match, hook string) (bool, error) {

@@ -27,7 +27,7 @@ import (
 
 const usageText = `Usage: redact [--config file] [--json | --jsonl] [--explain | --check] [file]
        redact [--config file] -c 'command'
-       redact install claude-code|codex [--prompts | --no-prompts]
+       redact install claude-code|codex [--prompts=redact|block|off]
 
 Reads one file or standard input (-) and writes redacted text to standard output.
 
@@ -52,10 +52,11 @@ Flags:
 Coding agents:
   redact install claude-code    hide secrets in shell output and MCP results
   redact install codex          before the agent reads them
-    --prompts                   block prompts containing likely secrets
-    --no-prompts                leave prompts unchecked
+    --prompts=redact            mask and continue (Claude Code mod + blocking hook)
+    --prompts=block             stop on a likely secret (also --prompts)
+    --prompts=off               leave prompts unchecked (also --no-prompts)
                                 first terminal install asks, reinstalls keep your choice
-  redact uninstall ...          undo that (--prompts removes only prompt blocking)
+  redact uninstall ...          undo that (--prompts removes only prompt protection)
   redact doctor [agent]         check local setup for claude-code or codex
   redact hook [codex]           check tool results (--prompts for submissions)
 Others, and your own code: https://github.com/skyhook-io/redact/blob/main/docs/agents.md
@@ -94,17 +95,16 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 	}
 	if len(args) > 0 && (args[0] == "hook" || args[0] == "install" || args[0] == "uninstall" || args[0] == "doctor") {
 		var choice string
-		i := slices.Index(args, "--prompts")
-		if args[0] == "install" && i < 0 {
-			i = slices.Index(args, "--no-prompts")
-		}
-		if i > 0 && args[0] != "doctor" {
-			choice = args[i]
-			args = slices.Concat(args[:i], args[i+1:])
-			if slices.Contains(args, "--prompts") || slices.Contains(args, "--no-prompts") {
-				fmt.Fprintln(errOut, "redact: choose only one prompt option")
-				return 2
+		for i, arg := range args[1:] {
+			if arg != "--prompts" && !(args[0] == "install" && (arg == "--no-prompts" || strings.HasPrefix(arg, "--prompts="))) {
+				continue
 			}
+			if args[0] == "doctor" {
+				break
+			}
+			choice = arg
+			args = slices.Concat(args[:i+1], args[i+2:])
+			break
 		}
 		known := len(args) == 2
 		if known {
@@ -119,6 +119,22 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 			}
 			return report(runHook(known && args[1] == "codex", in, out), errOut)
 		case args[0] == "install" && known:
+			switch choice {
+			case "--prompts", "--prompts=block":
+				choice = "block"
+			case "--no-prompts", "--prompts=off":
+				choice = "off"
+			case "--prompts=redact":
+				if args[1] == "codex" {
+					fmt.Fprintln(errOut, "redact: Codex cannot rewrite prompts. Choose --prompts=block or --prompts=off")
+					return 2
+				}
+				choice = "redact"
+			case "":
+			default:
+				fmt.Fprintln(errOut, "redact: choose --prompts=redact, --prompts=block or --prompts=off")
+				return 2
+			}
 			return report(install(args[1], choice, in, out), errOut)
 		case args[0] == "uninstall" && known:
 			return report(uninstall(args[1], choice == "--prompts", out), errOut)

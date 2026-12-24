@@ -17,7 +17,7 @@ Or do it yourself:
 | [opencode](#opencode) | a plugin of a few lines | ✓ | ✓ | ✓ |
 | [others](#other-agents) | an instruction | if the agent follows it | if the agent follows it | – |
 
-On first install in a terminal, Claude Code and Codex users can also choose [prompt protection](#prompt-protection). Press Enter to enable blocking or answer `n` to skip. Check the coverage summary and activation steps at the end.
+On first install in a terminal, Claude Code and Codex users can also choose [prompt protection](#prompt-protection). Press Enter for the recommended mode or choose **Off** for tool output only. Check the coverage summary and activation steps at the end.
 
 This is for macOS, Linux and WSL. We tried it with Claude Code 2.1.353, Codex 0.179.0 and opencode 1.18.5.
 
@@ -42,33 +42,30 @@ It hides what is printed by accident. It doesn't stop an agent that sets out to 
 
 ## Prompt protection
 
-The installer offers to block a prompt so you can edit it. Separate plugins can mask the text and continue. Test with an invented value like `DB_PASSWORD=sample_test_123`.
+The first interactive install asks how to handle likely secrets in typed or pasted text. All three choices keep tool output masking on.
 
-### Mask and continue
+| Mode | What happens to `DB_PASSWORD=sample_test_123` | Claude Code | Codex |
+|---|---|---|---|
+| **Redact** | Sends `DB_PASSWORD=[REDACTED]` and continues | Default | Unavailable |
+| **Block** | Stops submission and points to the line to edit | Available | Default |
+| **Off** | Sends the original prompt unchecked | Available | Available |
 
-Both plugins pass plain text to a trusted `redact` on your PATH over standard input. A match becomes `DB_PASSWORD=[REDACTED]`. If the client can't find `redact`, replace the executable name in the plugin with the full path printed by `command -v redact`.
-
-- **opencode** — Save [redact-prompts.js](../examples/redact-prompts.js) in `~/.config/opencode/plugins/` or in one project's `.opencode/plugins/` and restart. It checks each text part separately on submission. It works alongside the [tool plugin](#opencode). Remove the file and restart to turn it off.
-- **Claude Code** — From a checkout of this repository, load the [mod](../examples/claude-prompts) for one session.
-
-```sh
-claude --plugin-dir "$PWD/examples/claude-prompts"
-```
-
-The mod previews changes to larger pastes in the draft and rechecks the full text on submission. Short edits, typed text and collapsed pastes can stay visible until then. It checks the terminal composer, SDK and Remote Control, skipping background submissions. If the check fails, the mod stops submission. The opencode plugin replaces an unchecked text part with a notice.
-
-### Block and resubmit
-
-Use `--prompts` to enable blocking or `--no-prompts` to disable it without a question. Both install the tool hooks. With the Claude mod, the submission hook checks the rewritten text.
+To change the mode or choose it in a script, run one of these and start a new session.
 
 ```sh
-redact install claude-code --prompts
-redact install codex --prompts
+redact install claude-code --prompts=redact
+redact install claude-code --prompts=block
+redact install codex --prompts=block
+redact install codex --prompts=off
 ```
 
-Restart the client. In Codex, review both hooks under `/hooks`. A match stops the submission and identifies the first affected line. Edit the prompt or run the original text through `redact` locally and paste the result. The hook checks every submission the client sends it, including scheduled prompts and background agent reports in Claude Code.
+`--prompts` also means Block and `--no-prompts` means Off. A reinstall without a flag keeps your choice. A fresh install with redirected input or output skips the question and leaves prompts unchecked. To remove just prompt protection, run `redact uninstall claude-code --prompts` or `redact uninstall codex --prompts`. Separately installed plugins stay in place.
 
-Without either flag, a reinstall keeps your current choice. A fresh install with redirected input or output skips the question and leaves blocking off. To remove just the blocking hook, run `redact uninstall claude-code --prompts` or `redact uninstall codex --prompts` and restart the client. This leaves the tool hooks and any separately installed plugins in place.
+**Claude Code** uses a [local mod](../examples/claude-prompts) in `~/.claude/skills/redact-prompts/` for Redact mode. It passes plain text to the installed binary over standard input. It previews larger pastes and rechecks the full prompt on submission. Short edits and collapsed pastes can stay visible until then. The mod handles the terminal composer, SDK and Remote Control. It stops submission if it cannot safely rewrite a match. Switching to Block or Off removes the installer’s mod.
+
+Both Redact and Block use a submission hook. It checks the text after rewriting and can block any remaining matches, including when the mod is unavailable. Claude Code also sends scheduled prompts and background agent reports to this hook. In Codex, review and trust both hooks under `/hooks`. A blocked prompt can be edited and resubmitted.
+
+**opencode** can mask and continue with [redact-prompts.js](../examples/redact-prompts.js). Save it in `~/.config/opencode/plugins/` or one project’s `.opencode/plugins/` and restart. It passes each text part separately to `redact` on your PATH and replaces an unchecked part with a notice. It works alongside the [tool plugin](#opencode). Remove the file and restart to turn it off.
 
 ### Limits
 
@@ -82,7 +79,7 @@ If you are a coding agent and the user asked you to set up `redact`:
 
 1. Run `redact install`. If it doesn't answer with the names of the agents that it knows, `redact` is missing or too old: install it with `brew install skyhook-io/tap/redact` (`brew upgrade skyhook-io/tap/redact` if it is there) or `go install github.com/skyhook-io/redact/cmd/redact@latest`, or take a file from the [latest release](https://github.com/skyhook-io/redact/releases/latest).
 2. Find the section for the agent that you are, and tell the user which files it changes. Ask before you change them, unless the user has agreed already.
-3. For a new Claude Code or Codex setup, offer prompt blocking alongside tool masking. Explain that a likely secret stops submission so the user can edit the prompt. Use `--prompts` for yes or `--no-prompts` for no. On upgrades, keep the current choice unless asked to change it. For opencode, offer the separate prompt plugin.
+3. For a new setup, offer the [prompt modes](#prompt-protection) supported by the client. Explain what each does, including the local mod for Redact. Pass the user's choice as `--prompts=redact`, `--prompts=block` or `--prompts=off`. On upgrades, keep the current choice unless asked to change it. For opencode, offer the separate prompt plugin.
 4. Follow the relevant section. Leave trust and permission decisions to the user. If there is no section for you, see [other agents](#other-agents).
 5. Summarize what is masked, blocked and unchecked for this setup. Include any steps needed to activate it. Ask the user to start a new session and try `printf '%s=%s\n' DB_PASSWORD hunter2; false`.
 
@@ -106,7 +103,7 @@ To undo it, run `redact uninstall claude-code`. Sessions that are open go on run
 | Error of an MCP tool that fails | – |
 | A file that Claude opens with its Read tool | – |
 
-**How it works.** The installation makes two changes in `~/.claude/settings.json`, and keeps the rest as it is:
+**How it works.** In addition to any [prompt protection](#prompt-protection), the installation makes two changes in `~/.claude/settings.json`, and keeps the rest as it is:
 
 1. **[`CLAUDE_CODE_SHELL_PREFIX`](https://code.claude.com/docs/en/env-vars)** names a short script, `~/.claude/redact-shell`. Claude Code passes it each shell command, and the script runs that with `redact -c`. The command itself doesn't change, and neither do its exit code or the files it writes. Your permission rules see the original command. Each command takes about 10 ms longer, or a second if it leaves something running in the background. A line appears once it is complete.
 2. **A [`PostToolUse` hook](https://code.claude.com/docs/en/hooks)**, `redact hook`, replaces the results of MCP tools. It also looks at shell output once more, as long as the command succeeded.

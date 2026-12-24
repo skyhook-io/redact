@@ -142,29 +142,43 @@ func install(name, choice string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	hook := a.hookCommand(self)
-	installed, previous, err := settings.remove(script, hook)
+	installed, previous, err := settings.remove(script, hook, true)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	if err := settings.add(script, hook, previous); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	keep := choice != "--no-prompts"
-	changed, err := settings.promptHook(promptCommand(hook), choice == "--prompts", keep)
-	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	prompts := changed && keep
-	if choice == "" && !installed && !prompts && isTerminal(in) && isTerminal(out) {
-		enable, err := askPrompts(name, in, out)
+	var mod modFiles
+	if name == "claude-code" {
+		mod, err = installedMod(modPath(path))
 		if err != nil {
 			return err
 		}
-		if enable {
-			prompts, err = settings.promptHook(promptCommand(hook), true, true)
-			if err != nil {
-				return fmt.Errorf("%s: %w", path, err)
-			}
+	}
+	if choice == "" && mod != nil {
+		choice = "redact"
+	}
+	if choice == "" && !installed && isTerminal(in) && isTerminal(out) {
+		choice, err = askPrompts(name, in, out)
+		if err != nil {
+			return err
+		}
+	}
+	if choice == "redact" {
+		if err := checkMod(modPath(path), settings, mod != nil); err != nil {
+			return err
+		}
+	}
+	keep := choice != "off"
+	changed, err := settings.promptHook(promptCommand(hook), choice == "block" || choice == "redact", keep)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if choice == "" {
+		choice = "off"
+		if changed {
+			choice = "block"
 		}
 	}
 	if script != "" {
@@ -180,7 +194,17 @@ func install(name, choice string, in io.Reader, out io.Writer) error {
 	if err := settings.write(path, before); err != nil {
 		return err
 	}
-	_, err = io.WriteString(out, installSummary(name, path, script, prompts, styleFor(out)))
+	// Put the blocking hook in place before enabling automatic rewriting.
+	if choice == "redact" {
+		if err := writeMod(modPath(path), mod, self); err != nil {
+			return fmt.Errorf("blocking configured, but could not install the prompt mod: %w", err)
+		}
+	} else if mod != nil {
+		if err := mod.remove(modPath(path)); err != nil {
+			return fmt.Errorf("hooks updated, but could not remove the prompt mod: %w", err)
+		}
+	}
+	_, err = io.WriteString(out, installSummary(name, path, script, choice, styleFor(out)))
 	return err
 }
 
@@ -199,35 +223,57 @@ func styleFor(out io.Writer) installStyle {
 	}
 }
 
-func askPrompts(name string, in io.Reader, out io.Writer) (bool, error) {
+func askPrompts(name string, in io.Reader, out io.Writer) (string, error) {
 	s := styleFor(out)
-	message := "\n" + s.accent + "Redact" + s.reset + "  /  " + s.bold + agents[name].label + s.reset + "\n\n" +
-		"  " + s.green + "Included" + s.reset + "   Mask likely secrets in shell output and successful MCP results.\n" +
-		"  " + s.accent + "Optional" + s.reset + "   Block typed or pasted prompts containing likely secrets.\n"
+	var menu strings.Builder
+	fmt.Fprintf(&menu, "\n%sRedact%s  /  %s%s%s\n\n", s.accent, s.reset, s.bold, agents[name].label, s.reset)
+	fmt.Fprintf(&menu, "  %sIncluded%s   Mask likely secrets in shell output and successful MCP results.\n\n", s.green, s.reset)
+	fmt.Fprintf(&menu, "  %sHow should Redact handle secrets in your prompts?%s\n\n", s.bold, s.reset)
+	modes := []string{"block", "off"}
 	if name == "claude-code" {
-		message += "             Also checks scheduled prompts and background agent reports.\n"
+		modes = []string{"redact", "block", "off"}
 	}
-	question := "\n" + s.accent + "› " + s.reset + s.bold + "Enable prompt blocking?" + s.reset + " " + s.accent + "[Y/n]" + s.reset + " "
+	for i, mode := range modes {
+		label, detail := "Off", "Leave prompts unchecked"
+		switch mode {
+		case "redact":
+			label, detail = "Redact", "Mask and continue with the Claude Code mod"
+		case "block":
+			label, detail = "Block", "Stop so you can edit and resubmit"
+		}
+		suffix := ""
+		if i == 0 {
+			suffix = "  " + s.green + "(recommended)" + s.reset
+		}
+		fmt.Fprintf(&menu, "  %s%d%s  %s%-8s%s%s%s\n", s.accent, i+1, s.reset, s.bold, label, s.reset, detail, suffix)
+	}
+	if name == "claude-code" {
+		menu.WriteString("\n  Redact blocks any matches left after masking. Both modes also check\n  scheduled prompts and background agent reports.\n")
+	}
+	question := "\n" + s.accent + "› " + s.reset + s.bold + "Choose" + s.reset + " " + s.accent + "[1]" + s.reset + " "
+	message := menu.String()
 	reader := bufio.NewReader(in)
 	for {
 		if _, err := io.WriteString(out, message+question); err != nil {
-			return false, err
+			return "", err
 		}
 		answer, err := reader.ReadSlice('\n')
 		if err != nil {
-			return false, errors.New("installation cancelled before an answer was received")
+			return "", errors.New("installation cancelled before an answer was received")
 		}
 		reply := strings.ToLower(strings.TrimSpace(string(answer)))
-		switch reply {
-		case "", "y", "yes", "n", "no":
-			_, err := io.WriteString(out, "\n")
-			return reply != "n" && reply != "no", err
+		for i, mode := range modes {
+			if reply == "" || reply == mode || reply == fmt.Sprint(i+1) {
+				_, err := io.WriteString(out, "\n")
+				return mode, err
+			}
 		}
-		message = s.yellow + "Please answer yes or no." + s.reset + "\n"
+		message = s.yellow + "Choose " + strings.Join(modes, ", ") + " or enter a number from the list." + s.reset + "\n"
 	}
 }
 
-func installSummary(name, path, script string, prompts bool, s installStyle) string {
+func installSummary(name, path, script, mode string, s installStyle) string {
+	prompts := mode != "off"
 	var b strings.Builder
 	fmt.Fprintf(&b, "%sRedact configured for %s%s\n\n", s.bold, agents[name].label, s.reset)
 	row := func(label, color, status, detail string) {
@@ -240,10 +286,12 @@ func installSummary(name, path, script string, prompts bool, s installStyle) str
 		row("Shell output", s.green, "Masked", "Including failed commands")
 	}
 	row("MCP results", s.green, "Masked", "On success. Errors pass through.")
-	if prompts {
+	if mode == "redact" {
+		row("Prompts", s.green, "Masked", "Plain text. Remaining matches are blocked.")
+	} else if prompts {
 		row("Prompts", s.accent, "Blocked", "On a likely secret. Edit and resubmit.")
 	} else {
-		row("Prompts", s.yellow, "Unchecked", "Prompt blocking is off")
+		row("Prompts", s.yellow, "Unchecked", "Prompt protection is off")
 	}
 	row("Other inputs", s.yellow, "Unchecked", "Direct file reads, attachments and tool arguments")
 	if prompts || name == "codex" {
@@ -256,6 +304,10 @@ func installSummary(name, path, script string, prompts bool, s installStyle) str
 	if script != "" {
 		fmt.Fprintf(&b, "Wrapper   %s\n", script)
 	}
+	if mode == "redact" {
+		fmt.Fprintf(&b, "Mod       %s\n", modPath(path))
+		b.WriteString("If the mod doesn't load, the submission hook can still block matches.\n")
+	}
 	if name == "codex" {
 		b.WriteString("\n" + s.bold + "Start a new Codex session." + s.reset + " In " + s.accent + "/hooks" + s.reset + ", review and trust\n  PostToolUse       redact hook codex\n")
 		if prompts {
@@ -265,12 +317,16 @@ func installSummary(name, path, script string, prompts bool, s installStyle) str
 		b.WriteString("\n" + s.bold + "Start a new Claude Code session" + s.reset + " to activate the hooks.\n")
 	}
 	b.WriteString("\nAsk the agent to run  printf '%s=%s\\n' DB_PASSWORD hunter2; false\nExpect DB_PASSWORD=[REDACTED].\n\n")
-	if prompts {
-		fmt.Fprintf(&b, "Turn off prompt blocking  redact uninstall %s --prompts\n", name)
-	} else {
-		fmt.Fprintf(&b, "Turn on prompt blocking   redact install %s --prompts\n", name)
+	if name == "claude-code" && mode != "redact" {
+		b.WriteString("Mask prompts     redact install claude-code --prompts=redact\n")
 	}
-	fmt.Fprintf(&b, "Remove this setup         redact uninstall %s\n", name)
+	if mode != "block" {
+		fmt.Fprintf(&b, "Block prompts    redact install %s --prompts=block\n", name)
+	}
+	if prompts {
+		fmt.Fprintf(&b, "Skip prompts     redact uninstall %s --prompts\n", name)
+	}
+	fmt.Fprintf(&b, "Uninstall        redact uninstall %s\n", name)
 	return b.String()
 }
 
@@ -292,35 +348,44 @@ func uninstall(name string, promptsOnly bool, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if promptsOnly {
-		if hadPrompts {
-			if err := settings.write(path, before); err != nil {
-				return err
-			}
-		}
-		_, err := io.WriteString(out, "Prompt blocking off from the next session. Tool hooks unchanged.\n")
-		return err
-	}
-	ours := false
-	if script != "" {
-		if ours, err = isOurScript(script); err != nil {
+	var mod modFiles
+	if name == "claude-code" {
+		mod, err = installedMod(modPath(path))
+		if err != nil {
 			return err
 		}
-		// Without the script no command would run, so a prefix that names it goes,
-		// also if it is a link to nothing. But it stays if another program is there.
-		if _, err := os.Stat(script); !ours && err == nil {
-			script = ""
-		}
 	}
-	removed, _, err := settings.remove(script, a.hookCommand(self))
-	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+	ours, removed := false, false
+	if !promptsOnly {
+		if script != "" {
+			if ours, err = isOurScript(script); err != nil {
+				return err
+			}
+			// Remove a dangling prefix, but keep it if another program is there.
+			if _, err := os.Stat(script); !ours && err == nil {
+				script = ""
+			}
+		}
+		removed, _, err = settings.remove(script, a.hookCommand(self), false)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
 	}
 	removed = removed || hadPrompts
 	if removed {
 		if err := settings.write(path, before); err != nil {
 			return err
 		}
+	}
+	if mod != nil {
+		if err := mod.remove(modPath(path)); err != nil {
+			return err
+		}
+		removed = true
+	}
+	if promptsOnly {
+		_, err = io.WriteString(out, "Prompt protection off from the next session. Tool hooks unchanged.\n")
+		return err
 	}
 	msg := "Done. From its next session on, it gets everything as it is again.\n"
 	if ours {
@@ -648,7 +713,8 @@ func (hooks *object) removeHook(event, match, hook string) (object, error) {
 }
 
 // remove takes out what add put in, returning whether anything changed and the previous command.
-func (o *object) remove(script, hook string) (bool, object, error) {
+// Reinstalls keep the empty objects so their keys stay in the same place.
+func (o *object) remove(script, hook string, reinstall bool) (bool, object, error) {
 	env, hooks, _, err := o.parts()
 	if err != nil {
 		return false, nil, err
@@ -659,7 +725,7 @@ func (o *object) remove(script, hook string) (bool, object, error) {
 	}
 	removed := previous != nil
 	if removed {
-		if err := o.setOrRemove("hooks", hooks, len(hooks) == 0); err != nil {
+		if err := o.setOrRemove("hooks", hooks, !reinstall && len(hooks) == 0); err != nil {
 			return false, nil, err
 		}
 	}
@@ -672,7 +738,7 @@ func (o *object) remove(script, hook string) (bool, object, error) {
 		if err := env.set(prefixName, nil); err != nil {
 			return false, nil, err
 		}
-		if err := o.setOrRemove("env", env, len(env) == 0); err != nil {
+		if err := o.setOrRemove("env", env, !reinstall && len(env) == 0); err != nil {
 			return false, nil, err
 		}
 	}

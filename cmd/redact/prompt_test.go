@@ -159,7 +159,8 @@ func TestPromptSettingsSurviveUpgrade(t *testing.T) {
 			if got := read(t, path); strings.Contains(got, promptEvent) || !strings.Contains(got, `"timeout": 17`) {
 				t.Fatalf("prompt-only uninstall: %s", got)
 			}
-			if got := mustRun(t, "doctor", name); !strings.Contains(got, "Prompt blocking off") {
+			want := map[string]string{"claude-code": "--prompts=redact", "codex": "--prompts=block"}[name]
+			if got := mustRun(t, "doctor", name); !strings.Contains(got, "Prompt protection off") || !strings.Contains(got, want) {
 				t.Fatalf("tool hooks should still work: %s", got)
 			}
 		})
@@ -171,46 +172,185 @@ func TestInstallPromptChoice(t *testing.T) {
 	t.Cleanup(func() { isTerminal = was })
 	isTerminal = func(any) bool { return true }
 
-	for name, a := range agents {
-		for _, tc := range []struct {
-			answer string
-			on     bool
-		}{
-			{"\n", true}, {"YES\n", true}, {"n\n", false}, {"maybe\n No \n", false},
-		} {
-			t.Run(name+"/"+strings.TrimSpace(tc.answer), func(t *testing.T) {
-				dir := claudeDir(t, "{}")
-				path := filepath.Join(dir, a.file)
-				const other = `{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"other"}]}]}}`
-				if err := os.WriteFile(path, []byte(other), 0600); err != nil {
+	for _, tc := range []struct{ name, answer, mode string }{
+		{"claude-code", "\n", "redact"}, {"claude-code", "1\n", "redact"}, {"claude-code", "2\n", "block"}, {"claude-code", "3\n", "off"},
+		{"claude-code", " ReDact \n", "redact"}, {"claude-code", "oops\n block\n", "block"},
+		{"codex", "\n", "block"}, {"codex", "1\n", "block"}, {"codex", "2\n", "off"}, {"codex", "redact\n Off \n", "off"},
+	} {
+		t.Run(tc.name+"/"+strings.TrimSpace(tc.answer), func(t *testing.T) {
+			dir := claudeDir(t, "{}")
+			path := filepath.Join(dir, agents[tc.name].file)
+			var out, stderr bytes.Buffer
+			if code := run([]string{"install", tc.name}, strings.NewReader(tc.answer), &out, &stderr); code != 0 {
+				t.Fatalf("install failed: %s", &stderr)
+			}
+			summary := out.String()
+			status := map[string]string{"redact": "Remaining matches", "block": "Edit and resubmit", "off": "Prompt protection is off"}[tc.mode]
+			for _, item := range []string{"[1]", "Shell output", "MCP results", "Prompts", "Direct file reads", "attachments", "tool arguments", status} {
+				if !strings.Contains(summary, item) {
+					t.Errorf("missing %q in %s", item, summary)
+				}
+			}
+			if strings.Contains(summary, "Mask and continue") != (tc.name == "claude-code") {
+				t.Errorf("wrong menu: %s", summary)
+			}
+			if tc.name == "codex" && (!strings.Contains(summary, "/hooks") || !strings.Contains(summary, "Live output") || strings.Contains(summary, "UserPromptSubmit") != (tc.mode == "block")) {
+				t.Errorf("incorrect Codex guidance: %s", summary)
+			}
+			before := read(t, path)
+			if strings.Contains(before, promptEvent) != (tc.mode != "off") {
+				t.Fatalf("incorrect settings: %s", before)
+			}
+			if got := mustRun(t, "install", tc.name); strings.Contains(got, "[1]") || read(t, path) != before || !strings.Contains(got, status) {
+				t.Errorf("reinstall should keep the choice: %s", got)
+			}
+		})
+	}
+}
+
+func TestModLifecycle(t *testing.T) {
+	const other = `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"other-hook"}]}]}}`
+	dir := claudeDir(t, other)
+	path := filepath.Join(dir, "settings.json")
+	plugin := modPath(path)
+	self, err := stablePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"install", "claude-code", "--prompts=block"},
+		{"install", "claude-code", "--prompts=off"},
+		{"uninstall", "claude-code", "--prompts"},
+		{"uninstall", "claude-code"},
+	} {
+		mustRun(t, "install", "claude-code", "--prompts=redact")
+		if got := read(t, filepath.Join(plugin, sourceFile)); !strings.Contains(got, self) || strings.Contains(got, `["redact", "-"]`) {
+			t.Fatal("mod is not pinned to the installer")
+		}
+		if got := mustRun(t, "doctor", "claude-code"); !strings.Contains(got, "Prompt masking") {
+			t.Fatal(got)
+		}
+		mustRun(t, args...)
+		if _, err := os.Stat(plugin); !os.IsNotExist(err) {
+			t.Fatalf("mod remained after %s", args)
+		}
+		got := read(t, path)
+		if strings.Contains(got, "--prompts") != (args[len(args)-1] == "--prompts=block") || strings.Count(got, "other-hook") != 1 || strings.Contains(got, "PostToolUse") != (len(args) == 3) {
+			t.Fatalf("%v: %s", args, got)
+		}
+	}
+}
+
+func TestDoctorMod(t *testing.T) {
+	dir := claudeDir(t, "{}")
+	path := filepath.Join(dir, "settings.json")
+	mustRun(t, "install", "claude-code", "--prompts=redact")
+	original := read(t, path)
+	for _, tc := range []struct{ settings, problem string }{
+		{strings.Replace(original, "{", `{"enabledPlugins":{"redact-prompts@skills-dir":false},`, 1), "disabled"},
+		{strings.Replace(original, promptEvent, "unrelated", 1), "submission hook missing"},
+	} {
+		if err := os.WriteFile(path, []byte(tc.settings), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if doctor([]string{"claude-code"}, &out) == nil || !strings.Contains(out.String(), tc.problem) {
+			t.Fatalf("missed %s: %s", tc.problem, &out)
+		}
+	}
+	mustRun(t, "install", "claude-code")
+	mustRun(t, "doctor", "claude-code")
+	extra := filepath.Join(modPath(path), "notes.txt")
+	if err := os.WriteFile(extra, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, "uninstall", "claude-code")
+	if read(t, extra) != "keep" {
+		t.Fatal("uninstall changed unrelated files")
+	}
+}
+
+func TestModUpgradeAndRemoval(t *testing.T) {
+	dir := claudeDir(t, "{}")
+	path := filepath.Join(dir, "settings.json")
+	plugin := modPath(path)
+	mustRun(t, "install", "claude-code", "--prompts=redact")
+	for _, name := range []string{manifestFile, hooksFile} {
+		if err := os.WriteFile(filepath.Join(plugin, name), []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if doctor([]string{"claude-code"}, io.Discard) == nil {
+		t.Fatal("missed outdated plugin")
+	}
+	mustRun(t, "install", "claude-code")
+	mustRun(t, "doctor", "claude-code")
+	if err := os.WriteFile(path, []byte(`{"hooks":{"PostToolUse":false}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if uninstall("claude-code", false, io.Discard) == nil {
+		t.Fatal("accepted invalid tool hooks")
+	}
+	if _, err := os.Stat(filepath.Join(plugin, manifestFile)); err != nil {
+		t.Fatal("removed plugin before validating settings")
+	}
+	const unrelated = `{"custom":true}`
+	if err := os.WriteFile(path, []byte(unrelated), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, "uninstall", "claude-code")
+	if got := read(t, path); got != unrelated {
+		t.Fatal("rewrote unrelated settings")
+	}
+	if _, err := os.Stat(plugin); !os.IsNotExist(err) {
+		t.Fatal("did not remove standalone mod")
+	}
+}
+
+func TestModConflict(t *testing.T) {
+	for _, kind := range []string{"directory", "symlink", "linked file", "disabled"} {
+		t.Run(kind, func(t *testing.T) {
+			initial := "{}"
+			if kind == "disabled" {
+				initial = `{"enabledPlugins":{"redact-prompts@skills-dir":false}}`
+			}
+			dir := claudeDir(t, initial)
+			path := filepath.Join(dir, "settings.json")
+			plugin := modPath(path)
+			if err := os.MkdirAll(filepath.Dir(plugin), 0700); err != nil {
+				t.Fatal(err)
+			}
+			switch kind {
+			case "directory":
+				if err := os.Mkdir(plugin, 0700); err != nil {
 					t.Fatal(err)
 				}
-				var out, stderr bytes.Buffer
-				if code := run([]string{"install", name}, strings.NewReader(tc.answer), &out, &stderr); code != 0 {
-					t.Fatalf("install failed: %s", &stderr)
-				}
-				summary := out.String()
-				for _, item := range []string{"[Y/n]", "Shell output", "MCP results", "Prompts", "Direct file reads", "attachments", "tool arguments"} {
-					if !strings.Contains(summary, item) {
-						t.Errorf("missing %q in %s", item, summary)
+			case "linked file":
+				for _, sub := range []string{"hooks", ".claude-plugin"} {
+					if err := os.MkdirAll(filepath.Join(plugin, sub), 0700); err != nil {
+						t.Fatal(err)
 					}
 				}
-				if name == "codex" && (!strings.Contains(summary, "/hooks") || !strings.Contains(summary, "Live output") ||
-					strings.Contains(summary, "UserPromptSubmit") != tc.on) {
-					t.Errorf("incorrect Codex setup guidance: %s", summary)
+				if err := os.Symlink(path, filepath.Join(plugin, sourceFile)); err != nil {
+					t.Fatal(err)
 				}
-				if strings.Contains(summary, "Blocked") != tc.on || strings.Contains(summary, "Turn on prompt blocking") == tc.on {
-					t.Errorf("wrong prompt state: %s", summary)
+			case "symlink":
+				if err := os.Symlink(t.TempDir(), plugin); err != nil {
+					t.Fatal(err)
 				}
-				before := read(t, path)
-				if strings.Contains(before, promptEvent) != tc.on || !strings.Contains(before, "other") {
-					t.Fatalf("incorrect settings: %s", before)
+			}
+			var out bytes.Buffer
+			if run([]string{"install", "claude-code", "--prompts=redact"}, nil, &out, &out) == 0 || read(t, path) != initial {
+				t.Fatalf("conflict: %s", &out)
+			}
+			mustRun(t, "install", "claude-code", "--prompts=block")
+			mustRun(t, "uninstall", "claude-code")
+			if kind != "disabled" {
+				if _, err := os.Lstat(plugin); err != nil {
+					t.Fatal(err)
 				}
-				if got := mustRun(t, "install", name); strings.Contains(got, "[Y/n]") || read(t, path) != before {
-					t.Errorf("reinstall should keep the choice: %s", got)
-				}
-			})
-		}
+			}
+		})
 	}
 }
 
@@ -228,7 +368,7 @@ func TestInstallWithoutQuestion(t *testing.T) {
 			return v != &out
 		}
 		if code := run([]string{"install", "codex"}, in, &out, &stderr); code != 0 || in.Len() != 4 ||
-			strings.Contains(out.String(), "[Y/n]") || strings.Contains(read(t, filepath.Join(dir, "hooks.json")), promptEvent) {
+			strings.Contains(out.String(), "[1]") || strings.Contains(read(t, filepath.Join(dir, "hooks.json")), promptEvent) {
 			t.Errorf("redirected %s: exit %d, %s %s", redirect, code, &out, &stderr)
 		}
 	}
@@ -237,7 +377,7 @@ func TestInstallWithoutQuestion(t *testing.T) {
 		dir := claudeDir(t, "{}")
 		for _, option := range []string{first, "--prompts", "--no-prompts"} {
 			got := mustRun(t, "install", option, "claude-code")
-			if strings.Contains(got, "[Y/n]") || strings.Contains(read(t, filepath.Join(dir, "settings.json")), promptEvent) != (option == "--prompts") {
+			if strings.Contains(got, "[1]") || strings.Contains(read(t, filepath.Join(dir, "settings.json")), promptEvent) != (option == "--prompts") {
 				t.Fatalf("install %s: %s", option, got)
 			}
 		}
@@ -266,14 +406,14 @@ func TestInstallFormatting(t *testing.T) {
 				t.Fatalf("exit %d: %s", code, &stderr)
 			}
 			got := out.String()
-			if strings.Contains(got, "[Y/n]") != tc.terminal || strings.Contains(got, "\x1b[") != tc.color {
+			if strings.Contains(got, "[1]") != tc.terminal || strings.Contains(got, "\x1b[") != tc.color {
 				t.Fatalf("unexpected formatting: %q", out.String())
 			}
-			if tc.terminal && (!strings.Contains(got, "Included") || !strings.Contains(got, "Optional") ||
-				!strings.Contains(got, "Enable prompt blocking?")) {
+			if tc.terminal && (!strings.Contains(got, "Included") || !strings.Contains(got, "Block") ||
+				!strings.Contains(got, "How should Redact handle secrets in your prompts?")) {
 				t.Fatalf("missing prompt layout: %q", got)
 			}
-			if tc.color && !strings.Contains(got, "[Y/n]\x1b[0m ") {
+			if tc.color && !strings.Contains(got, "[1]\x1b[0m ") {
 				t.Fatal("reset terminal style before reading the answer")
 			}
 		})
@@ -289,6 +429,9 @@ func TestInstallPromptCancelled(t *testing.T) {
 		{"install", "claude-code"},
 		{"install", "claude-code", "--prompts", "--no-prompts"},
 		{"uninstall", "claude-code", "--no-prompts"},
+		{"install", "claude-code", "--prompts="},
+		{"install", "claude-code", "--prompts=redact", "--no-prompts"},
+		{"install", "codex", "--prompts=redact"},
 	} {
 		var out, stderr bytes.Buffer
 		if run(args, strings.NewReader(""), &out, &stderr) == 0 || read(t, filepath.Join(dir, "settings.json")) != "{}" {
