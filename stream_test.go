@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"testing/iotest"
 
@@ -70,6 +71,26 @@ func TestStreamBoundaries(t *testing.T) {
 	}
 	if err := iotest.TestReader(r, []byte(redact.Text(input))); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestConcurrentLogRecords(t *testing.T) {
+	var dst bytes.Buffer
+	w := redact.NewWriter(&dst)
+	var wg sync.WaitGroup
+	for range 100 {
+		wg.Go(func() {
+			if _, err := io.WriteString(w, "password=hunter2\n"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if dst.String() != strings.Repeat("password=[REDACTED]\n", 100) {
+		t.Fatal("concurrent records were lost or interleaved")
 	}
 }
 

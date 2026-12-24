@@ -31,7 +31,9 @@ if err := w.Close(); err != nil {
 }
 ```
 
-Close the writer after the last log message to flush any remaining text. It leaves the destination open. Use a separate writer for each stream.
+Close the writer after the last log message to flush any remaining text. It leaves the destination open. Concurrent writes are serialized, so a logger can share the writer when it writes each record in one call.
+
+If the destination fails, the writer stops forwarding text. Later writes and `Close` return the first error. This matters with `slog`, which doesn't return write errors to the caller.
 
 It also catches secrets that nobody marked as such, for example in an error message from a database driver. For a type of your own that must never be logged, implement [`slog.LogValuer`](https://pkg.go.dev/log/slog#LogValuer) as well.
 

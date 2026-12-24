@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/skyhook-io/redact/internal/engine"
 )
@@ -50,12 +51,14 @@ func (r *reader) Read(p []byte) (int, error) {
 // NewWriter returns a writer that redacts text before writing it to dst.
 // Like NewReader it buffers incomplete lines and sometimes a Kubernetes
 // manifest. Close writes the remaining text without closing dst.
-// Use one writer per stream and check the errors from both Write and Close.
+// Concurrent calls are serialized. Use one writer per logical stream.
+// After a write error, subsequent writes and Close return that error.
 func NewWriter(dst io.Writer) io.WriteCloser {
 	return &writer{dst: dst}
 }
 
 type writer struct {
+	mu      sync.Mutex
 	dst     io.Writer
 	stream  engine.Stream
 	partial strings.Builder
@@ -79,6 +82,8 @@ func (w *writer) emit(lines string) error {
 }
 
 func (w *writer) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if w.err != nil {
 		return 0, w.err
 	}
@@ -110,6 +115,8 @@ func (w *writer) Write(p []byte) (int, error) {
 }
 
 func (w *writer) Close() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if w.dst == nil || w.err != nil {
 		return w.err
 	}
