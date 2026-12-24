@@ -19,6 +19,9 @@ func TestStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range all {
+		if redact.Contains(c.Input) != (c.Input != c.Want) || redact.Contains(c.Want) {
+			t.Fatalf("Contains disagrees with expected output for %s", c.ID)
+		}
 		got, err := io.ReadAll(redact.NewReader(iotest.OneByteReader(strings.NewReader(c.Input))))
 		if err != nil || string(got) != c.Want {
 			t.Fatalf("reader %s: %q, %v, want %q", c.ID, got, err, c.Want)

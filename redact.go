@@ -19,6 +19,10 @@ import "github.com/skyhook-io/redact/internal/engine"
 // its own: a private key is only found whole if all its lines are in s.
 func Text(s string) string { return engine.Text(s) }
 
+// Contains reports whether Text would change s. A string that is already
+// redacted returns false.
+func Contains(s string) bool { return Text(s) != s }
+
 // Lines redacts a text one line at a time, for lines that arrive one by one or
 // that have something else before each, such as a timestamp. It remembers the
 // lines before, so it finds what [Text] finds in all of them together, such as

@@ -25,7 +25,7 @@ import (
 	"github.com/skyhook-io/redact/internal/engine"
 )
 
-const usageText = `Usage: redact [--json] [--explain] [file]
+const usageText = `Usage: redact [--json] [--explain | --check] [file]
        redact -c 'command'
        redact install claude-code|codex
 
@@ -38,6 +38,8 @@ Flags:
              on Windows only where there is bash or sh
   --json     read one JSON document: finds more than plain text mode, knows
              Kubernetes objects, and always writes valid JSON
+  --check    print no output and exit 0 if clean, 1 if redaction would change
+             the input, or 2 on error
   --explain  instead of the text, print line:column (or the path in JSON) and
              the rule for each secret
   --version  print the version
@@ -55,6 +57,7 @@ Examples:
   kubectl logs -f my-pod | redact
   kubectl get deploy my-app -o json | redact --json
   redact --explain app.log
+  redact --check app.log
   redact -c 'terraform plan'
 `
 
@@ -129,6 +132,7 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 	fs := flag.NewFlagSet("redact", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // errors are printed below
 	fs.Usage = func() {}
+	check := fs.Bool("check", false, "")
 	explain := fs.Bool("explain", false, "")
 	asJSON := fs.Bool("json", false, "")
 	showVersion := fs.Bool("version", false, "")
@@ -154,6 +158,10 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "redact: expected one input file, or none with -c or --version")
 		return 2
 	}
+	if *check && (*explain || command != nil || *showVersion) {
+		fmt.Fprintln(errOut, "redact: --check cannot be combined with --explain, -c or --version")
+		return 2
+	}
 	if *showVersion {
 		_, err := fmt.Fprintln(out, "redact", versionText())
 		return report(err, errOut)
@@ -169,39 +177,75 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		}
 		return runCommand(*command, i, o, e)
 	}
-	if path := fs.Arg(0); fs.NArg() == 1 && path != "-" {
-		file, err := os.Open(path)
+	mode := modeRedact
+	if *check {
+		mode = modeCheck
+	} else if *explain {
+		mode = modeExplain
+	}
+	err := runInput(fs.Args(), in, out, *asJSON, mode)
+	if err == errWouldChange {
+		return 1
+	}
+	if *check && err != nil {
+		report(err, errOut)
+		return 2
+	}
+	return report(err, errOut)
+}
+
+type outputMode int
+
+const (
+	modeRedact outputMode = iota
+	modeExplain
+	modeCheck
+)
+
+var errWouldChange = errors.New("redaction would change the input")
+
+func runInput(args []string, in io.Reader, out io.Writer, asJSON bool, mode outputMode) error {
+	if len(args) == 1 && args[0] != "-" {
+		file, err := os.Open(args[0])
 		if err != nil {
-			return report(err, errOut)
+			return err
 		}
 		defer file.Close()
 		info, err := file.Stat()
 		if err != nil {
-			return report(err, errOut)
+			return err
 		}
 		if info.IsDir() {
-			return report(errors.New("expected a file, got a directory"), errOut)
+			return errors.New("expected a file, got a directory")
 		}
 		if dst, ok := out.(*os.File); ok && info.Mode().IsRegular() && sameFile(file, dst) {
-			return report(errors.New("input and output are the same file"), errOut)
+			return errors.New("input and output are the same file")
 		}
 		in = file
 	}
-	if *asJSON {
-		return report(runJSON(in, out, *explain), errOut)
+	if asJSON {
+		return runJSON(in, out, mode)
 	}
-	return report(runText(in, out, *explain), errOut)
+	return runText(in, out, mode)
 }
 
 // runText redacts line by line and writes each line as soon as it can, so that
 // following a log works. With explain it writes "line:column rule" instead.
-func runText(in io.Reader, out io.Writer, explain bool) error {
+func runText(in io.Reader, out io.Writer, mode outputMode) error {
 	br := bufio.NewReader(in)
 	bw := bufio.NewWriter(out)
 	var st engine.Stream
 	n := 1
+	changed := false
 	write := func(lines string) error {
-		if !explain {
+		if mode == modeCheck {
+			// Keep reading after a match so a later I/O error wins.
+			if !changed && st.Text(lines) != lines {
+				changed = true
+			}
+			return nil
+		}
+		if mode == modeRedact {
 			_, err := bw.WriteString(st.Text(lines))
 			return err
 		}
@@ -230,6 +274,9 @@ func runText(in io.Reader, out io.Writer, explain bool) error {
 		if rerr == io.EOF {
 			if err := write(st.Rest()); err != nil {
 				return err
+			}
+			if changed {
+				return errWouldChange
 			}
 			return bw.Flush()
 		}

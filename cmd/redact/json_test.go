@@ -11,7 +11,7 @@ func TestJSONCompactAndIndented(t *testing.T) {
 	t.Run("compact_with_trailing_newline", func(t *testing.T) {
 		in := "{\"password\":\"hunter2-prod\",\"host\":\"db.local\",\"id\":90071992547409931234567890,\"html\":\"<a>&</a>\"}\n"
 		var out bytes.Buffer
-		if err := runJSON(strings.NewReader(in), &out, false); err != nil {
+		if err := runJSON(strings.NewReader(in), &out, modeRedact); err != nil {
 			t.Fatalf("Run error: %v", err)
 		}
 		want := "{\"host\":\"db.local\",\"html\":\"<a>&</a>\",\"id\":90071992547409931234567890,\"password\":\"[REDACTED]\"}\n"
@@ -23,7 +23,7 @@ func TestJSONCompactAndIndented(t *testing.T) {
 	t.Run("indented_when_linebreak_between_tokens", func(t *testing.T) {
 		in := "{\n  \"password\": \"hunter2-prod\",\n  \"host\": \"db.local\"\n}\n"
 		var out bytes.Buffer
-		if err := runJSON(strings.NewReader(in), &out, false); err != nil {
+		if err := runJSON(strings.NewReader(in), &out, modeRedact); err != nil {
 			t.Fatalf("Run error: %v", err)
 		}
 		want := "{\n  \"host\": \"db.local\",\n  \"password\": \"[REDACTED]\"\n}\n"
@@ -50,7 +50,7 @@ func TestJSONExplain(t *testing.T) {
 		]
 	}`
 	var out bytes.Buffer
-	if err := runJSON(strings.NewReader(in), &out, true); err != nil {
+	if err := runJSON(strings.NewReader(in), &out, modeExplain); err != nil {
 		t.Fatalf("Run explain error: %v", err)
 	}
 	want := strings.Join([]string{
@@ -66,7 +66,7 @@ func TestJSONExplain(t *testing.T) {
 
 func TestJSONExplainEmpty(t *testing.T) {
 	var out bytes.Buffer
-	if err := runJSON(strings.NewReader(`{"host":"db.local","port":5432}`), &out, true); err != nil {
+	if err := runJSON(strings.NewReader(`{"host":"db.local","port":5432}`), &out, modeExplain); err != nil {
 		t.Fatalf("Run explain error: %v", err)
 	}
 	if out.Len() != 0 {
@@ -90,26 +90,26 @@ func TestJSONErrorsWriteNothing(t *testing.T) {
 		{"trailing_data", `{"a":1} {"b":2}`},
 		{"too_deep", strings.Repeat("[", 1001) + strings.Repeat("]", 1001)},
 	}
-	for _, explain := range []bool{false, true} {
+	for _, mode := range []outputMode{modeRedact, modeExplain, modeCheck} {
 		for _, tc := range inputs {
 			var out bytes.Buffer
-			err := runJSON(strings.NewReader(tc.in), &out, explain)
+			err := runJSON(strings.NewReader(tc.in), &out, mode)
 			if err == nil {
-				t.Errorf("%s (explain=%v): want error, got nil", tc.name, explain)
+				t.Errorf("%s (mode=%v): want error, got nil", tc.name, mode)
 			}
 			if out.Len() != 0 {
-				t.Errorf("%s (explain=%v): wrote %q on error", tc.name, explain, out.String())
+				t.Errorf("%s (mode=%v): wrote %q on error", tc.name, mode, out.String())
 			}
 			if err != nil && strings.Contains(err.Error(), secret) {
 				t.Errorf("%s: error %q leaked secret", tc.name, err.Error())
 			}
 		}
 		var out bytes.Buffer
-		if err := runJSON(failReader{}, &out, explain); err == nil {
-			t.Errorf("read error (explain=%v): want error", explain)
+		if err := runJSON(failReader{}, &out, mode); err == nil {
+			t.Errorf("read error (mode=%v): want error", mode)
 		}
 		if out.Len() != 0 {
-			t.Errorf("read error (explain=%v): wrote %q", explain, out.String())
+			t.Errorf("read error (mode=%v): wrote %q", mode, out.String())
 		}
 	}
 }

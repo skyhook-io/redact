@@ -56,6 +56,8 @@ $ redact --explain app.log
 2:13 named-value
 ```
 
+For a silent check in CI, `redact --check app.log` exits **0** if nothing needs redacting, **1** if it would redact something, and **2** on error. With `--json`, changes to spacing and key order do not count.
+
 ## Hide secrets from Claude Code, Codex and other agents
 
 Paste this into your agent:
@@ -82,6 +84,8 @@ It does not cover files that the agent opens, MCP calls that fail, or in Codex t
 ```go
 redact.Text("login failed: password=hunter2 user=app")
 // login failed: password=[REDACTED] user=app
+
+redact.Contains("password=hunter2") // true
 ```
 
 **Data**, such as parsed JSON, YAML or a Kubernetes object:
