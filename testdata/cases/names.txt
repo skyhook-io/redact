@@ -586,6 +586,8 @@ api_key = "FLWPUBK_TEST-{{hex 32}}-X"
 apiKey=FLWPUBK-{{hex 32}}-X
 api_key = "FLWPUBK-{{hex 32}}-X";
 ~ api_key = "FLWPUBK-{{hex 32}}-X" -> "«new-secret-value»"
+{name: API_KEY, oldValue: FLWPUBK-{{hex 32}}-X, newValue: «hunter2»}
+{"name":"API_KEY","oldValue":"FLWPUBK-{{hex 32}}-X","newValue":"«hunter2»"}
 api_key: FLWPUBK-{{hex 32}}-X
 {"apiKey":"FLWPUBK_TEST-{{hex 32}}-X"}
 api_key=${API_KEY:-«FLWPUBK-{{hex 32}}-X»}

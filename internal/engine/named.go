@@ -885,7 +885,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	}
 	// Check the whole scalar, including any words after the first in YAML.
 	if at == rawStart && n.publicKeyValue(line, f, line[at:end], end) {
-		return out, next
+		return out, end // a paired newValue can follow a public oldValue
 	}
 	if (f == formField || f == formPair && n.quote != 0) && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
 		return append(out, Finding{Start: at, End: end, with: quotedMarker(n.quote, n.escape), hasWith: true}), end
