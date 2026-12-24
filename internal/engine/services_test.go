@@ -20,8 +20,8 @@ type service struct {
 	connector bool
 }
 
-// loadServices reads the two parts of SERVICES.md: services whose keys we know
-// by their format, and those we know by the name of a setting.
+// loadServices reads the format and setting tables, including the evidence
+// for connector fields. The tests never fetch external sources.
 func loadServices(t *testing.T) (byFormat, byName []service, text string) {
 	t.Helper()
 	b, err := os.ReadFile("../../SERVICES.md")
@@ -31,6 +31,7 @@ func loadServices(t *testing.T) (byFormat, byName []service, text string) {
 	text = string(b)
 	code := regexp.MustCompile("`([^`]+)`")
 	source := regexp.MustCompile(`^\[[^]]+\]\(https://github\.com/[^/]+/[^/]+/blob/[0-9a-f]{40}/[^ )]+#L[0-9]+(-L[0-9]+)?\)$`)
+	provider := regexp.MustCompile(`^\[(Same name|Credential)\]\(https://[^ )]+\)$`)
 	into := &byFormat
 	connector := false
 	for line := range strings.Lines(text) {
@@ -44,8 +45,9 @@ func loadServices(t *testing.T) (byFormat, byName []service, text string) {
 			continue
 		}
 		cells := strings.Split(line, "|")
-		if connector && (len(cells) != 5 || !source.MatchString(strings.TrimSpace(cells[3]))) {
-			t.Errorf("connector field needs a pinned source link: %s", line)
+		if connector && (len(cells) != 6 || !source.MatchString(strings.TrimSpace(cells[3])) ||
+			!provider.MatchString(strings.TrimSpace(cells[4]))) {
+			t.Errorf("connector field needs a pinned connector link and a labeled provider link: %s", line)
 			continue
 		}
 		if !connector && len(cells) != 4 {
