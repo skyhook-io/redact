@@ -104,8 +104,19 @@ func pairValues(line string, at int, n name, whole bool, out []Finding) ([]Findi
 			return out, after, true
 		}
 		if val, ok := valueField(line, i); ok {
-			// Resume after the second value as well. Otherwise repeated
-			// pair names in a long list cause the same tail to be rescanned.
+			// Resume offsets are per field. Revisit the first container
+			// only when it repeats this name. In that case bound the
+			// sibling list scan since the index can see it again.
+			size := n.end - n.start
+			for j := after; size > 0 && j+size <= end; j++ {
+				if strings.EqualFold(line[j:j+size], line[n.start:n.end]) {
+					n.unsure = true
+					out, _ = configuredValue(line, val, n, whole, out)
+					return out, j, false
+				}
+			}
+			// Otherwise advance past the second value, avoiding repeated
+			// scans of the same tail for names inside a long scalar list.
 			out, after = configuredValue(line, val, n, whole, out)
 		}
 	}

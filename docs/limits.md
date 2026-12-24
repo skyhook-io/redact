@@ -20,7 +20,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 `Object`, or `--json` on the command line, doesn't have the limits in this part. Use it for what is JSON or a parsed manifest.
 
-- **Custom fields with a colon** can have multiword values, so `pin: 1 status=500` may hide the status too. Text mode can miss fields in nested lists and later lines of a multiline assignment such as `internal_ref = [`. For change records, it can miss the second value in multiline YAML or after a long inline container. Use `Object` or `--json` for structured data.
+- **Custom fields with a colon** can have multiword values, so `pin: 1 status=500` may hide the status too. Text mode can miss fields in nested lists and later lines of a multiline assignment such as `internal_ref = [`. For change records, it can miss the second value in multiline YAML or after a long inline container. If the first container repeats the field name, the scan of a second list is bounded and may miss later items. Use `Object` or `--json` for structured data.
 - **A command written as a list**, such as `["redis-cli", "-a", "…"]`.
 - **A value before its name:** `{"value": "…", "name": "DB_PASSWORD"}`.
 - **Some forms of a Kubernetes Secret:**

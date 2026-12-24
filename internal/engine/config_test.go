@@ -35,6 +35,9 @@ func TestCustomRules(t *testing.T) {
 		{`{"msg":"X-Acme-Auth missing; X-Acme-Auth: tok","status":401}`, `{"msg":"X-Acme-Auth missing; X-Acme-Auth: [REDACTED]","status":401}`},
 		{`{"msg":"X-Acme-Auth bad","other":"X-Acme-Auth: tok","status":401}`, `{"msg":"X-Acme-Auth bad","other":"X-Acme-Auth: [REDACTED]","status":401}`},
 		{`{"a":"Acme-Auth: a","b":"X-Acme-Auth: b","status":401}`, `{"a":"Acme-Auth: [REDACTED]","b":"X-Acme-Auth: [REDACTED]","status":401}`},
+		{`{"name":"internal_ref","oldValue":{"pin":"abc"},"newValue":"b"}`, `{"name":"internal_ref","oldValue":{"pin":"[REDACTED]"},"newValue":"[REDACTED]"}`},
+		{`{"name":"internal_ref","oldValue":{"internal_ref":"abc"},"newValue":"b"}`, `{"name":"internal_ref","oldValue":{"internal_ref":"[REDACTED]"},"newValue":"[REDACTED]"}`},
+		{`{"name":"internal_ref","oldValue":[{"INTERNAL_REF":"abc"}],"newValue":"b"}`, `{"name":"internal_ref","oldValue":[{"INTERNAL_REF":"[REDACTED]"}],"newValue":"[REDACTED]"}`},
 		{`"internal_ref": [Custom abc, beta]`, `"internal_ref": [[REDACTED], [REDACTED]]`},
 		{`{"msg":"internal_ref = (known after apply)"}`, `{"msg":"internal_ref = (known after apply)"}`},
 		{`{
@@ -335,6 +338,8 @@ func TestCustomHostile(t *testing.T) {
 	checkHostile(t, 2<<10, []hostileUnit{
 		{"", `\"pin: \"x\" `}, {"", "pin: [abc] "}, {"", "pin=[{"}, {"", "pin="},
 		{"", `name:pin,value:"x",value:[`},
+		{"", `name:pin,value:{},value:[`},
+		{"", `name:pin,value:{"pin":"x"},value:[`},
 		{"", `"pin" :[{}, `}, {"", `"pin" :[{}, "x", `},
 		{"", `{"pin":[`}, {"", `"pin":{"value":`}, {"", `msg="ok" pin: abc `},
 		{"", "acme_a "}, {"", "acme_abcdefgh "}, {"pin: ", "acme_!"}, {"", "name: pin\nvalue: abc\n"},
