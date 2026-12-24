@@ -345,6 +345,7 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		out = make(map[string]any, len(m))
 	}
 	changed := false
+	var pair fieldPair
 	for k, val := range m {
 		in := ctx
 		if isMap(val) {
@@ -370,7 +371,7 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		if s, ok := val.(string); ok && !ctx.secretData && namesSecretKey(m, k, s) {
 			child = walkCtx{depth: ctx.depth + 1}
 		}
-		child.custom = w.rules.idx != nil && w.rules.idx.fields != nil && customValue(w.rules, m, k, ctx.custom)
+		child.custom = w.rules.idx != nil && w.rules.idx.fields != nil && customValue(w.rules.idx, m, k, ctx.custom, &pair)
 		if w.collect {
 			w.path = append(w.path, pathStep{key: k, index: -1})
 		}
@@ -458,6 +459,7 @@ func (w *walker) walkStringMap(m map[string]string, ctx walkCtx) (map[string]str
 		out = make(map[string]string, len(m))
 	}
 	changed := false
+	var pair fieldPair
 	for k, val := range m {
 		child := mapFieldCtx(ctx, k, isSecret, false, pairNameString(m, k), val)
 		for _, f := range pairNames(k) {
@@ -465,7 +467,7 @@ func (w *walker) walkStringMap(m map[string]string, ctx walkCtx) (map[string]str
 				child.header = headerLine(m[f])
 			}
 		}
-		child.custom = w.rules.idx != nil && w.rules.idx.fields != nil && customValue(w.rules, m, k, ctx.custom)
+		child.custom = w.rules.idx != nil && w.rules.idx.fields != nil && customValue(w.rules.idx, m, k, ctx.custom, &pair)
 		if w.collect {
 			w.path = append(w.path, pathStep{key: k, index: -1})
 		}
@@ -845,26 +847,31 @@ func isK8sSecretList(m map[string]any) bool {
 	return ok && k == "SecretList" && isV1API(m)
 }
 
-// customValue applies the same ASCII case folding to the wrapper keys as
-// to the configured name, including mixed pairs such as "Name" and "value".
-func customValue[V any](r Rules, m map[string]V, k string, wrapped bool) bool {
-	if r.hasField(k) {
+// Scan for a paired name only when a value key is present, at most once
+// per map even if several keys end in "value".
+type fieldPair struct{ checked, match bool }
+
+func customValue[V any](x *index, m map[string]V, k string, wrapped bool, pair *fieldPair) bool {
+	if x.hasField(k) || wrapped && eqFold(k, "value") {
 		return true
 	}
-	if !eqFold(k, "value") {
+	if !pairValueName(k) {
 		return false
 	}
-	if wrapped {
-		return true
+	if pair.checked {
+		return pair.match
 	}
+	pair.checked = true
 	for name, v := range m {
 		if eqFold(name, "name") || eqFold(name, "key") {
-			if s, ok := any(v).(string); ok && r.hasField(s) {
-				return true
+			// Parameter Store can put the name at the end of a path.
+			if s, ok := any(v).(string); ok && x.hasField(s[strings.LastIndexByte(s, '/')+1:]) {
+				pair.match = true
+				break
 			}
 		}
 	}
-	return false
+	return pair.match
 }
 
 // pairNames returns the fields that may name what the field valKey holds, as in

@@ -185,6 +185,11 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 	}
 	for i := at + 1; ; {
 		i = skipHSpace(line, i)
+		// After a nested element the index must revisit this part of
+		// the list. Bound that lookahead for scalar elements as well.
+		if n.explicit && n.unsure && i >= at+maxHarmlessLen {
+			return out, next
+		}
 		if n.explicit && f == formField && i < len(line) && (line[i] == '{' || line[i] == '[' && !strings.HasPrefix(line[i:], Marker)) {
 			// Only direct scalar elements inherit a configured field name.
 			// The same name may occur inside the container. Let the index
@@ -221,7 +226,7 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 			if i == after || !n.explicit && !glued && after < len(line) && isSpace(line[after]) {
 				return out, next // [press enter]
 			}
-			if s := line[i:after]; !n.explicit && f == formField && !glued && !isJSONNumber(s) && s != "null" {
+			if s := line[i:after]; f == formField && (n.explicit || !glued) && !isJSONNumber(s) && s != "null" && !(n.explicit && (s == "true" || s == "false")) {
 				return out, next
 			}
 		}
@@ -707,6 +712,19 @@ func skipTypeField(line string, i int) int {
 	return skipHSpace(line, j+5+comma+1)
 }
 
+// pairValueName also covers newValue and attribute_value.
+func pairValueName(k string) bool {
+	if len(k) > maxPrefix || !hasSuffixFold(k, "value") || eqFold(k, "minvalue") || eqFold(k, "maxvalue") {
+		return false
+	}
+	for i := 0; i < len(k)-len("value"); i++ {
+		if !isWord(k[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // valueField returns where the value starts if line[i:] is value: … or
 // "value": … or value=….
 func valueField(line string, i int) (int, bool) {
@@ -718,7 +736,7 @@ func valueField(line string, i int) (int, bool) {
 	for i < len(line) && i-start < maxPrefix && isWord(line[i]) {
 		i++
 	}
-	if f := line[start:i]; !hasSuffixFold(f, "value") || eqFold(f, "minvalue") || eqFold(f, "maxvalue") {
+	if !pairValueName(line[start:i]) {
 		return 0, false
 	}
 	i += countBackslashesForward(line, i)

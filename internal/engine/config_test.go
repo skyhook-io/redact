@@ -20,12 +20,17 @@ func TestCustomRules(t *testing.T) {
 	r := customRules(t, Config{Fields: []string{"X-Acme-Auth", "internal_ref", "token", "pin", "billingCredential", "Acme-Auth"}, Patterns: map[string]string{"acme": `acme_(live|test)_[a-z0-9]{3,}`, "int": `INT-[a-f0-9]+\b`}})
 	for _, tc := range []struct{ in, want string }{
 		{"-internal_ref=old --internal_ref=abc foo-internal_ref=yes", "-internal_ref=[REDACTED] --internal_ref=[REDACTED] foo-internal_ref=yes"},
+		{`~ internal_ref = (known after apply) -> "new"`, `~ internal_ref = (known after apply) -> "[REDACTED]"`},
+		{`~ internal_ref = "old" -> (known after apply)`, `~ internal_ref = "[REDACTED]" -> (known after apply)`},
+		{`~ internal_ref = (sensitive value) -> "new"`, `~ internal_ref = (sensitive value) -> "[REDACTED]"`},
+		{`msg="` + strings.Repeat("a", 8192) + `" X-Acme-Auth: HMAC key="id", sig="SECRET"`, `msg="` + strings.Repeat("a", 8192) + `" X-Acme-Auth: [REDACTED]`},
 		{`~ internal_ref = "old" -> "new"`, `~ internal_ref = "[REDACTED]" -> "[REDACTED]"`},
 		{`+ internal_ref = null -> "new"`, `+ internal_ref = null -> "[REDACTED]"`},
 		{`internal_ref=null`, `internal_ref=[REDACTED]`},
 		{`internal_ref = ""  ->   "new" next=ok`, `internal_ref = ""  ->   "[REDACTED]" next=ok`},
 		{`internal_ref = "old" -> null`, `internal_ref = "[REDACTED]" -> null`},
 		{`internal_ref = ["old"] -> ["new"]`, `internal_ref = [REDACTED] -> [REDACTED]`},
+		{`msg="X-Acme-Auth" X-Acme-Auth: HMAC key="id", sig="SECRET"`, `msg="X-Acme-Auth" X-Acme-Auth: [REDACTED]`},
 		{`msg="denied" X-Acme-Auth: HMAC key="id", sig="SECRET"`, `msg="denied" X-Acme-Auth: [REDACTED]`},
 		{`msg='denied' X-Acme-Auth: HMAC key='id', sig='SECRET'`, `msg='denied' X-Acme-Auth: [REDACTED]`},
 		{`{"msg":"can't X-Acme-Auth: abc","status":401}`, `{"msg":"can't X-Acme-Auth: [REDACTED]","status":401}`},
@@ -101,6 +106,13 @@ func FuzzCustomText(f *testing.F) {
 			t.Errorf("inconsistent findings for %q", s)
 		}
 	})
+}
+
+func TestCustomLineEndings(t *testing.T) {
+	r := customRules(t, Config{Patterns: map[string]string{"end": `acme_[a-z0-9]+$`, "rest": `rest_.+`}})
+	if got := r.Text("acme_1234\r\nrest_something\r\n"); got != "[REDACTED]\r\n[REDACTED]\r\n" {
+		t.Fatal(got)
+	}
 }
 
 func TestCustomConfig(t *testing.T) {
@@ -215,6 +227,9 @@ func TestCustomMixedPair(t *testing.T) {
 	r := customRules(t, Config{Fields: []string{"internal_ref"}})
 	for _, in := range []any{
 		map[string]any{"Name": "internal_ref", "value": "abc"},
+		map[string]any{"Name": "/prod/internal_ref", "Value": "abc"},
+		map[string]any{"name": "internal_ref", "originalValue": "abc", "newValue": "abc"},
+		map[string]string{"key": "/prod/INTERNAL_REF", "newValue": "abc", "attribute_value": "abc"},
 		map[string]string{"kEy": "INTERNAL_REF", "VaLuE": "abc"},
 	} {
 		obj, err := r.Object(in)
@@ -277,6 +292,7 @@ func TestCustomHostile(t *testing.T) {
 	r := customRules(t, Config{Fields: []string{"pin"}, Patterns: map[string]string{"acme": "acme_[a-z]{8,}"}})
 	checkHostile(t, 2<<10, []hostileUnit{
 		{"", `\"pin: \"x\" `}, {"", "pin: [abc] "}, {"", "pin=[{"}, {"", "pin="},
+		{"", `"pin" :[{}, `}, {"", `"pin" :[{}, "x", `},
 		{"", `{"pin":[`}, {"", `"pin":{"value":`}, {"", `msg="ok" pin: abc `},
 		{"", "acme_a "}, {"", "acme_abcdefgh "}, {"pin: ", "acme_!"}, {"", "name: pin\nvalue: abc\n"},
 	}, r.Text)

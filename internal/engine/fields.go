@@ -8,7 +8,7 @@ const customField = "custom-field"
 // doesn't match "pin_count". Explicit names don't need the guesses about
 // value strength used by matchNamedValue.
 func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
-	return func(line string, _, at int, out []Finding) ([]Finding, int) {
+	return func(line string, from, at int, out []Finding) ([]Finding, int) {
 		end := at + size
 		before := at
 		for before > 0 && at-before < 2 && line[before-1] == '-' {
@@ -56,7 +56,7 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 		if !whole && n.quote == 0 && line[val] != '[' {
 			q := val + countBackslashesForward(line, val)
 			if q < len(line) && line[q] != '"' && line[q] != '\'' {
-				if open := enclosingQuote(line, start); open >= 0 {
+				if open := enclosingQuote(line, from, start); open >= 0 {
 					stop, _ := scanQuoted(line, val, line[open], backslashes(line, open))
 					line = line[:stop]
 				}
@@ -69,8 +69,14 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 
 // Only a quote still open at the header delimits its value. An earlier
 // msg="denied" must not cut a header off at the first quoted parameter.
-func enclosingQuote(line string, at int) int {
-	for i := max(0, at-4096); i < at; {
+// Start at the detector's last resume point so long prefixes are read
+// once and repeated headers don't rescan the line from the beginning.
+func enclosingQuote(line string, from, at int) int {
+	// The last hit may itself be the end of a quoted field name.
+	if from > 0 && from < at && isNameByte(line[from-1]) && (line[from] == '"' || line[from] == '\'') {
+		from++
+	}
+	for i := from; i < at; {
 		q := line[i]
 		if q != '"' && q != '\'' || q == '\'' && i > 0 && isWord(line[i-1]) && isWord(line[i+1]) {
 			i++
@@ -93,6 +99,12 @@ func assignedValue(line string, at int, n name, out []Finding, afterArrow bool) 
 		// Include an attached suffix, as in {SSHA}abc.
 		stop := scanUnquoted(line, containerEnd(line, at))
 		return append(out, Finding{Start: at, End: stop}), stop
+	}
+	// Terraform uses these literal annotations instead of a value.
+	for _, placeholder := range []string{"(known after apply)", "(sensitive value)"} {
+		if strings.HasPrefix(line[at:], placeholder) {
+			return out, at + len(placeholder)
+		}
 	}
 	if strings.HasPrefix(line[at:], "null") && (at+4 == len(line) || isSpace(line[at+4])) &&
 		(afterArrow || strings.HasPrefix(line[skipHSpace(line, at+4):], "->")) {

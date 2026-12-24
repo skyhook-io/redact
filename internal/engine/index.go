@@ -14,9 +14,10 @@ type index struct {
 	fields      map[string]struct{} // explicit field names, folded to lowercase
 	// present has a 1 at each hash that an anchor has. table, which is smaller,
 	// maps the low bits of the hash to a group of entries, or to 0.
-	present [hashMask + 1]byte
-	table   [tableMask + 1]uint16
-	groups  [][]entry
+	present      [hashMask + 1]byte
+	table        [tableMask + 1]uint16
+	groups       [][]entry
+	fieldLengths [maxNameLen + 1]bool // skip folding and hashing unrelated object keys
 }
 
 // entry says that three bytes of text may be those at offset in anchor.

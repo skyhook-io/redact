@@ -79,6 +79,9 @@ func Compile(c Config, validateOnly bool) (Rules, error) {
 		r.idx = newIndex(slices.Concat(builtins(), ds))
 		r.idx.customStart = len(builtins())
 		r.idx.fields = fields
+		for key := range fields {
+			r.idx.fieldLengths[len(key)] = true
+		}
 	}
 	return r, nil
 }
@@ -108,14 +111,14 @@ func patternMatcher(re *regexp.Regexp) func(string, int, int, []Finding) ([]Find
 	}
 }
 
-func (r Rules) hasField(s string) bool {
-	if r.idx == nil || r.idx.fields == nil || len(s) < minAnchor || len(s) > maxNameLen {
+func (x *index) hasField(s string) bool {
+	if len(s) > maxNameLen || !x.fieldLengths[len(s)] {
 		return false
 	}
 	var buf [maxNameLen]byte
 	for i := range len(s) {
 		buf[i] = lowerASCII(s[i])
 	}
-	_, ok := r.idx.fields[string(buf[:len(s)])]
+	_, ok := x.fields[string(buf[:len(s)])]
 	return ok
 }
