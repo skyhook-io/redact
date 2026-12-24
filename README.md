@@ -8,16 +8,29 @@ msg="connect failed" dsn=postgres://app:[REDACTED]@db:5432/orders
 DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
 ```
 
-It replaces each secret with `[REDACTED]` and keeps what you need to debug: names, hosts, ids, structure. We ran it against seven similar tools, on public logs and on those projects' own test cases. It is:
+It replaces each secret with `[REDACTED]` and keeps the names, hosts, IDs and structure you need to debug. [Install](#install) · [Usage examples](#use)
 
-- **The fastest on logs and JSON.** It reads about 1 GB of logs per second on one laptop core, 0.14 µs for a line. That's 3 times as much as the next best, and 10 to 4,600 times as much as the others.
-- **The most thorough.** It hides 91% of the secrets in the other projects' own tests. Only one other comes close, with 89%. The rest hide 59% or less.
-- **Quiet.** It changed **5** of 32,000 lines of [public logs](https://github.com/logpai/loghub) that we had never tried it on. The one tool that hides about as much changed 12,833.
-- **The broadest.** It knows the keys of **305 services** by their format, anywhere in a text, and of **249 more** by the name of their setting, such as `DEEPGRAM_API_KEY` ([the list](SERVICES.md)). The next longest list of the eight covers 291.
-- **Made for Kubernetes.** In plain YAML text, it's the only one of the eight that hides every value in a Secret and the passwords in a container's environment.
-- **Small, with zero dependencies.** Two functions and one type, nothing to `require` in its `go.mod`, no network calls, nothing to configure. It adds half a megabyte to a Go server.
+<a id="how-it-compares-with-other-redaction-tools"></a>
 
-[The numbers](#how-it-compares-with-other-redaction-tools) are below, with their fine print. See also the [charts](docs/comparison.md#at-a-glance) and [where other tools win](docs/comparison.md#when-to-use-another-tool).
+`redact` hid **91% of secrets** in six other projects' tests and changed **5 of 32,000 lines** on its first run through [public logs](https://github.com/logpai/loghub).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/accuracy-dark.svg">
+  <img src="docs/img/accuracy-light.svg" alt="redact hid 91% of secrets and changed under 0.1% of public log lines and 2.8% of harmless test cases. PII-Shield hid 89% and changed 40% of log lines and 45% of harmless cases. The other six tools hid 59% or less.">
+</picture>
+
+On one Apple M-series core, `redact` processed **982 MB of logs per second** in 64 KB chunks.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/speed-dark.svg">
+  <img src="docs/img/speed-light.svg" alt="Log throughput in MB/s on one core. redact 982, goredact 340, mask-go 92, PII-Shield 20, portcullis 9.2, betterleaks 3.7, detect-secrets 0.4, flare-redact 0.2.">
+</picture>
+
+We tuned `redact` on the test cases and excluded one file of random strings that PII-Shield handles better. [Full results and methodology](docs/comparison.md) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
+
+- **[554 services](SERVICES.md).** It recognizes keys for 305 services by format and 249 more by setting name, such as `DEEPGRAM_API_KEY`.
+- **Kubernetes.** It hides every value in a Secret and passwords in container environment variables, even in plain YAML.
+- **Zero dependencies.** It adds about 0.5 MB to a Go server and makes no network calls.
 
 > **Status:** new. Until v1.0, the API may still change.
 
@@ -136,25 +149,6 @@ None of the tools we tried does all three. goredact, mask-go and portcullis miss
 
 <sub>With default settings, except that rules for personal data are off in flare-redact and all patterns are on in mask-go, and without a file name, which betterleaks needs for its rule for Kubernetes Secrets. betterleaks, PII-Shield and flare-redact still hide a value in a Secret if its key is one such as `password`.</sub>
 
-## How it compares with other redaction tools
-
-We ran eight tools on the same input: the test cases that six of the projects wrote for themselves, and public logs.
-
-| | **redact** | PII-Shield | betterleaks | flare-redact | goredact | mask-go | portcullis | [detect-secrets] |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Secrets hidden in the _other_ projects' tests¹ | **91%** | 89% | 27% | 59% | 17% | 23% | 31% | 28% |
-| Lines changed, of 32,000 in public logs² | 5 | 12,833 | 0 | 57 | 5 | 0 | 238 | 1 |
-| Harmless text changed in those tests³ | 2.8% | 45% | 0.7% | 10% | 1.4% | 1.2% | 2.6% | 6.2% |
-| Time for a line of logs | **0.14 µs** | 6.4 µs | 6.4 µs | 600 µs | 0.68 µs | 0.64 µs | 3.4 µs | 740 µs |
-| Dependencies it brings⁴ | **0** | 0 | 8 | 0 | 0 | 0 | 0 | 2 |
-| Added to a Go server⁴ | 0.5 MB | 0.3 MB | 6.0 MB | 0.3 MB | 0.3 MB | 0.3 MB | 0.2 MB | Python |
-
-<sub>Each tool has one setting in the whole table, the one that hides most: the deep profile of goredact, a fixed mask for flare-redact.<br>¹ Each tool is left out of the count for its own cases, and ours are left out for all. This is no blind test: we read what we missed there while writing `redact`. One large file of PII-Shield, random strings without a name, is not in it; PII-Shield hides 85% of those, and `redact` none.<br>² The 16 samples of [Loghub](https://github.com/logpai/loghub). The 5 are from the first time we ran `redact` on them. They were all one kind of line, which we have fixed since, so a new run changes none.<br>³ Of 1,197 cases in which two AI models, who knew nothing of the tools, saw nothing like a credential. Each tool's own are left out here too. The [other cases](docs/comparison.md#harmless-text-changed) are mostly keys of a wrong length and placeholders.<br>⁴ Modules compiled into your program, and what they add to a server that already uses `net/http`, `encoding/json` and `regexp`.</sub>
-
-In short: `redact` and PII-Shield hide the most, but PII-Shield changes 40% of ordinary log lines. The tools that leave logs alone hide a third of the secrets or less, except for flare-redact, which takes over 4,000 times as long. Four of the tools, goredact, betterleaks, mask-go and portcullis, make fewer mistakes than `redact` on the harmless text in the tests.
-
-**[Full results](docs/comparison.md)**, with the method, what is unfair about it, and when another tool is the better choice.
-
 ## What it hides, and what it doesn't
 
 It finds a secret in one of three ways:
@@ -199,4 +193,3 @@ Missed a secret, or hid something it shouldn't? Add the line as a test case, wit
 [goredact]: https://github.com/baum-ai/goredact
 [mask-go]: https://github.com/koki-develop/mask-go
 [portcullis]: https://github.com/docker/portcullis
-[detect-secrets]: https://github.com/Yelp/detect-secrets

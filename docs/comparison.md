@@ -15,14 +15,29 @@ Without more flags this leaves out detect-secrets and the cases of flare-redact,
   <img src="img/accuracy-light.svg" alt="Secrets hidden, public log lines changed and harmless test cases changed, for eight tools. redact hides 91 percent, and changes 5 of 32,000 log lines and 2.8 percent of the harmless cases. PII-Shield hides 89 percent, and changes 40 percent of the log lines and 45 percent of the harmless cases. The others hide 59 percent or less. betterleaks changes the fewest harmless cases, 0.7 percent. The tables below have all numbers.">
 </picture>
 
-The first and the last column come from the _other_ projects' tests: each tool is left out for its own, and ours are left out for all. What a bar lacks to the full width in the first are the secrets that stay readable, the false negatives. The other two columns are false positives. Each tool has one setting here, the one that hides most.
+The unfilled part of each bar in the first column shows how many secrets stay readable. The other two columns show how often each tool hides harmless text.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/speed-dark.svg">
   <img src="img/speed-light.svg" alt="Megabytes of logs per second on one core: redact 982, goredact 340, mask-go 92, PII-Shield 20, portcullis 9.2, betterleaks 3.7, detect-secrets 0.4, flare-redact 0.2.">
 </picture>
 
-Measured on pieces of 64 KB, with the default settings of goredact and flare-redact.
+We measured throughput in 64 KB chunks on one core of an Apple M-series laptop.
+
+### Results by tool
+
+The accuracy chart and the table below use goredact's deep profile and a fixed mask for flare-redact. The speed chart above uses their defaults.
+
+| | **redact** | PII-Shield | betterleaks | flare-redact | goredact | mask-go | portcullis | [detect-secrets](https://github.com/Yelp/detect-secrets) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Secrets hidden in the _other_ projects' tests¹ | **91%** | 89% | 27% | 59% | 17% | 23% | 31% | 28% |
+| Lines changed, of 32,000 in public logs² | 5 | 12,833 | 0 | 57 | 5 | 0 | 238 | 1 |
+| Harmless text changed in those tests³ | 2.8% | 45% | 0.7% | 10% | 1.4% | 1.2% | 2.6% | 6.2% |
+| Time for a line of logs | **0.14 µs** | 6.4 µs | 6.4 µs | 600 µs | 0.68 µs | 0.64 µs | 3.4 µs | 740 µs |
+| Dependencies it brings⁴ | **0** | 0 | 8 | 0 | 0 | 0 | 0 | 2 |
+| Added to a Go server⁴ | 0.5 MB | 0.3 MB | 6.0 MB | 0.3 MB | 0.3 MB | 0.3 MB | 0.2 MB | Python |
+
+<sub>¹ We exclude each tool's own cases and exclude ours for everyone. We tuned `redact` on these tests and [left out one file of random strings](#secrets-hidden) that favors PII-Shield.<br>² The first run on 32,000 lines from [Loghub](#harmless-text-changed), before we fixed the five false positives.<br>³ Of 1,197 cases that two AI models judged to contain nothing like a credential, excluding each tool's own cases.<br>⁴ For Go tools, we count only modules compiled into the program. We measured the increase in binary size on a server that already uses `net/http`, `encoding/json` and `regexp`.</sub>
 
 ## Secrets hidden
 
