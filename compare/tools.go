@@ -30,6 +30,7 @@ var AllToolNames = []string{
 	"goredact-deep",
 	"mask-go",
 	"betterleaks",
+	"gitleaks",
 	"portcullis",
 	"flare-redact",
 	"flare-redact-mask",
@@ -86,6 +87,8 @@ func ToolPackage(name string) string {
 		return "github.com/koki-develop/mask-go"
 	case "betterleaks":
 		return "github.com/betterleaks/betterleaks/v2/redact"
+	case "gitleaks":
+		return "github.com/zricethezav/gitleaks/v8/detect"
 	case "portcullis":
 		return "github.com/docker/portcullis"
 	case "flare-redact", "flare-redact-mask":
@@ -229,6 +232,8 @@ func SetupOne(name string, opts Options) (Tool, error) {
 			Docs:     "https://github.com/betterleaks/betterleaks",
 			Text:     bl.String,
 		}, nil
+	case "gitleaks":
+		return setupGitleaks()
 	case "portcullis":
 		_ = portcullis.Redact("warmup")
 		return Tool{

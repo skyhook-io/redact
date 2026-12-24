@@ -7,6 +7,7 @@ A repeatable, fair comparison harness for `github.com/skyhook-io/redact` and oth
 - `goredact-deep` (`github.com/baum-ai/goredact`, deep profile)
 - `mask-go` (`github.com/koki-develop/mask-go`, all built-in patterns)
 - `betterleaks` (`github.com/betterleaks/betterleaks/v2/redact`)
+- `gitleaks` ([Gitleaks](https://github.com/gitleaks/gitleaks), Go detector with default rules)
 - `portcullis` (`github.com/docker/portcullis`)
 - `flare-redact` (`github.com/flare-collection/flare-redact/sdk/go`, text and object; email, obfuscated email, credit card, and IBAN detectors disabled)
 - `flare-redact-mask` (the same with a fixed `[REDACTED]` mask, which hides the start of tokens too, and more of the text around them)
@@ -31,7 +32,7 @@ By default it writes `results.json` and `RESULTS.md` to `compare/results/` (giti
 |---|---|
 | `-out <dir>` | Directory for `results.json` and `RESULTS.md` (default `compare/results`). |
 | `-sets <list>` | Comma-separated case sets to run (`ours,betterleaks,goredact,mask-go,portcullis,flare-redact,pii-shield`). |
-| `-tools <list>` | Comma-separated tools to run (`redact,goredact,goredact-deep,mask-go,betterleaks,portcullis,flare-redact,flare-redact-mask,pii-shield,detect-secrets`). |
+| `-tools <list>` | Comma-separated tools to run (`redact,goredact,goredact-deep,mask-go,betterleaks,gitleaks,portcullis,flare-redact,flare-redact-mask,pii-shield,detect-secrets`). |
 | `-src <name=dir>` | Repeatable override for a source checkout directory. Needed for `flare-redact` because the `sdk/go` module zip omits the parent repo's `spec/conformance/` fixtures; without it that set is skipped and noted in the report. When set, the checkout's short commit (or `unknown`) is recorded beside the SDK version in `results.json` and `RESULTS.md`. `detect-secrets` also needs a checkout; without it the tool is skipped and the report says so. |
 | `-python <program>` | The Python that runs `detect-secrets` (default `python3`). It needs the packages `requests` and `PyYAML`. |
 | `-misses <tool>` | Print every case that `<tool>` failed (`id`, `source`, `location`, `reason`, `output`). |
@@ -42,6 +43,9 @@ Examples:
 ```sh
 # Include flare-redact's conformance suite from a local clone
 go run ./cmd/compare -src flare-redact=/path/to/flare-redact
+
+# Compare the two Go libraries on all six external sets plus our own
+go run ./cmd/compare -tools redact,gitleaks -src flare-redact=/path/to/flare-redact
 
 # Include detect-secrets
 git clone --depth 1 --branch v1.5.0 https://github.com/Yelp/detect-secrets /path/to/detect-secrets
@@ -113,6 +117,9 @@ A tool that is not written in Go runs in a worker: a process that is started onc
   - On its own set it passes nearly everything by selection: what its tests expect counts only where PII-Shield does the same with its default settings. The report gives the number of cases left out for that.
   - Its largest test file is not in the set: 2,186 generated tokens, labelled `secret`, `safe` or `ambiguous`, which its test puts into `event … done`. There they can only be told by their looks, so the file measures the one thing that PII-Shield does and tools that go by names and formats don't. Of the 1,381 secrets in it PII-Shield hides 1,167 and `redact` none. After `password=`, `redact` hides all of them. Leaving the file out favors `redact`.
   - Its tests count some values as secrets that others would not (`key=value`, `password=secret.txt`), and some lines as harmless that others would not (`the password is 12345`). They are taken as they are.
+- **Gitleaks** reports findings. Its `--redact` flag masks the report. It does not produce a cleaned copy of the input.
+  - We use `detect.NewDetectorDefaultConfig` and `DetectString` with no file path or Git history. The harness replaces each reported secret with `[REDACTED]` inside the reported match only, then grades the result like any other tool. Timing includes that replacement.
+  - We use the same six external sets as before. Gitleaks and betterleaks share many rules, so we keep the betterleaks row visible and give a separate result without it in [the comparison](../docs/comparison.md#secrets-hidden).
 - **detect-secrets** is made to find secrets in source code before a commit, not to clean logs.
   - It reports values and changes no text. The worker replaces every place where a reported value stands with `[REDACTED]`. That step is ours, and a user would have to write it.
   - It runs `scan_file`, as for a file, with its default plugins and filters. Four filters are off, because they only look at a file's name: `common.is_invalid_file`, `heuristic.is_non_text_file`, `heuristic.is_lock_file` and `heuristic.is_swagger_file`. No key is checked with its provider, which is also the default.
@@ -132,7 +139,6 @@ A tool that is not written in Go runs in a worker: a process that is started onc
 
 ## Tools that are not here
 
-- [gitleaks](https://github.com/gitleaks/gitleaks): its author calls it feature complete and has moved on to Betterleaks, which is in the table.
 - [TruffleHog](https://github.com/trufflesecurity/trufflehog): it is built to check the keys it finds with their providers, and its README promises no stable library API.
 - [Presidio](https://github.com/data-privacy-stack/presidio): it finds personal data and has no recognizer for API keys or passwords.
 - The processors of log pipelines, such as [OpenTelemetry's redaction processor](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/redactionprocessor), [Vector](https://github.com/vectordotdev/vector) and [Fluent Bit](https://github.com/fluent/fluent-bit): they hide the fields and patterns you configure and bring no list of token formats, so there is nothing to compare without writing the rules ourselves.

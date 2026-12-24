@@ -12,6 +12,7 @@ ACCURACY = [
     ("redact", 91, 5, 2.1),
     ("PII-Shield", 89, 12833, 45),
     ("flare-redact", 59, 57, 10),
+    ("Gitleaks", 41, 0, 1.0),
     ("portcullis", 31, 238, 2.6),
     ("detect-secrets", 28, 1, 6.2),
     ("betterleaks", 27, 0, 0.7),
@@ -20,14 +21,15 @@ ACCURACY = [
 ]
 LINES = 32000
 
-# MB of logs per second, in pieces of 64 KB.
+# MiB of logs per second, in pieces of 64 KiB.
 SPEED = [
-    ("redact", 982),
-    ("goredact", 340),
-    ("mask-go", 92),
+    ("redact", 931),
+    ("goredact", 339),
+    ("mask-go", 93),
     ("PII-Shield", 20),
     ("portcullis", 9.2),
     ("betterleaks", 3.7),
+    ("Gitleaks", 1.46),
     ("detect-secrets", 0.4),
     ("flare-redact", 0.2),
 ]
@@ -94,7 +96,7 @@ def main():
         ], theme), encoding="utf-8")
         fastest = SPEED[0][1]
         (here / f"speed-{theme}.svg").write_text(chart("Logs per second, by tool", [s[0] for s in SPEED], [
-            ("Logs per second on one core", "more is better", [s[1] / fastest for s in SPEED], [f"{s[1]} MB" for s in SPEED], False),
+            ("Logs per second on one core", "more is better", [s[1] / fastest for s in SPEED], [f"{s[1]} MiB" for s in SPEED], False),
         ], theme), encoding="utf-8")
 
 
