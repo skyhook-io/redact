@@ -294,6 +294,7 @@ func TestInputFile(t *testing.T) {
 		{[]string{path, "--check"}, 2, ""},
 		{[]string{"--json", path}, 0, "{\"password\":\"[REDACTED]\"}\n"},
 		{[]string{"--json", "--explain", path}, 0, "password named-value\n"},
+		{[]string{"--jsonl", "--explain", path}, 0, "1:password named-value\n"},
 		{[]string{"-"}, 0, "stdin"},
 		{[]string{path + ".missing"}, 1, ""},
 		{[]string{dir}, 1, ""},

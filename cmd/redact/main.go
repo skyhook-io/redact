@@ -25,7 +25,7 @@ import (
 	"github.com/skyhook-io/redact/internal/engine"
 )
 
-const usageText = `Usage: redact [--json] [--explain | --check] [file]
+const usageText = `Usage: redact [--json | --jsonl] [--explain | --check] [file]
        redact -c 'command'
        redact install claude-code|codex
 
@@ -38,10 +38,11 @@ Flags:
              on Windows only where there is bash or sh
   --json     read one JSON document: finds more than plain text mode, knows
              Kubernetes objects, and always writes valid JSON
+  --jsonl    read one JSON value per line, stopping at the first invalid line
   --check    print no output and exit 0 if clean, 1 if redaction would change
              the input, or 2 on error
-  --explain  instead of the text, print line:column (or the path in JSON) and
-             the rule for each secret
+  --explain  print the location and rule for each secret (line:column in text,
+             path in JSON, line:path in JSON Lines)
   --version  print the version
   -h         show this help
 
@@ -135,6 +136,7 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 	check := fs.Bool("check", false, "")
 	explain := fs.Bool("explain", false, "")
 	asJSON := fs.Bool("json", false, "")
+	asJSONL := fs.Bool("jsonl", false, "")
 	showVersion := fs.Bool("version", false, "")
 	var command *string
 	fs.Func("c", "", func(s string) error { command = &s; return nil })
@@ -158,6 +160,10 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "redact: expected at most one input file after the flags, or none with -c or --version")
 		return 2
 	}
+	if *asJSON && *asJSONL {
+		fmt.Fprintln(errOut, "redact: choose either --json or --jsonl")
+		return 2
+	}
 	if *check && (*explain || command != nil || *showVersion) {
 		fmt.Fprintln(errOut, "redact: --check cannot be combined with --explain, -c or --version")
 		return 2
@@ -167,8 +173,8 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		return report(err, errOut)
 	}
 	if command != nil {
-		if *asJSON || *explain {
-			fmt.Fprintln(errOut, "redact: -c can't be used with --json or --explain; use a pipe: command | redact --json")
+		if *asJSON || *asJSONL || *explain {
+			fmt.Fprintln(errOut, "redact: -c can't be used with --json, --jsonl or --explain; use a pipe: command | redact --json")
 			return 2
 		}
 		i, o, e, ok := asFiles(in, out, errOut)
@@ -183,7 +189,13 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 	} else if *explain {
 		mode = modeExplain
 	}
-	err := runInput(fs.Args(), in, out, *asJSON, mode)
+	process := runText
+	if *asJSON {
+		process = runJSON
+	} else if *asJSONL {
+		process = runJSONLines
+	}
+	err := runInput(fs.Args(), in, out, process, mode)
 	if err == errWouldChange {
 		return 1
 	}
@@ -204,7 +216,7 @@ const (
 
 var errWouldChange = errors.New("redaction would change the input")
 
-func runInput(args []string, in io.Reader, out io.Writer, asJSON bool, mode outputMode) error {
+func runInput(args []string, in io.Reader, out io.Writer, process func(io.Reader, io.Writer, outputMode) error, mode outputMode) error {
 	if len(args) == 1 && args[0] != "-" {
 		file, err := os.Open(args[0])
 		if err != nil {
@@ -223,10 +235,7 @@ func runInput(args []string, in io.Reader, out io.Writer, asJSON bool, mode outp
 		}
 		in = file
 	}
-	if asJSON {
-		return runJSON(in, out, mode)
-	}
-	return runText(in, out, mode)
+	return process(in, out, mode)
 }
 
 // runText redacts line by line and writes each line as soon as it can, so that

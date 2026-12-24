@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"io"
 	"reflect"
+	"strings"
 
 	"github.com/skyhook-io/redact/internal/engine"
 )
@@ -17,8 +19,39 @@ func runJSON(in io.Reader, out io.Writer, mode outputMode) error {
 	if err != nil {
 		return err
 	}
+	return jsonRecord(raw, out, mode, 0)
+}
+
+// Each complete record can be written immediately. In check mode, keep
+// validating after a match so an invalid record or a read error wins.
+func runJSONLines(in io.Reader, out io.Writer, mode outputMode) error {
+	r := bufio.NewReader(in)
+	var result error
+	for line := 1; ; line++ {
+		raw, err := r.ReadBytes('\n')
+		if err != nil && err != io.EOF {
+			return fmt.Errorf("line %d: %w", line, err)
+		}
+		if len(raw) != 0 {
+			if e := jsonRecord(raw, out, mode, line); e == errWouldChange {
+				result = e
+			} else if e != nil {
+				return fmt.Errorf("line %d: %s", line, strings.TrimPrefix(e.Error(), "redact: "))
+			}
+		}
+		if err == io.EOF {
+			return result
+		}
+	}
+}
+
+// A zero line number means a single document (--json).
+func jsonRecord(raw []byte, out io.Writer, mode outputMode, line int) error {
 	doc, err := engine.Decode(raw)
 	if err != nil {
+		if line > 0 {
+			return err
+		}
 		return fmt.Errorf("%w; --json reads one JSON document, leave it out for any other text", err)
 	}
 	if mode == modeExplain {
@@ -28,6 +61,9 @@ func runJSON(in io.Reader, out io.Writer, mode outputMode) error {
 		}
 		var buf bytes.Buffer
 		for _, f := range findings {
+			if line > 0 {
+				fmt.Fprintf(&buf, "%d:", line)
+			}
 			fmt.Fprintf(&buf, "%s %s\n", f.Path, f.Rule)
 		}
 		_, err = out.Write(buf.Bytes())
@@ -46,7 +82,7 @@ func runJSON(in io.Reader, out io.Writer, mode outputMode) error {
 		return nil
 	}
 	indent := ""
-	if bytes.ContainsAny(bytes.TrimSpace(raw), "\n\r") {
+	if line == 0 && bytes.ContainsAny(bytes.TrimSpace(raw), "\n\r") {
 		indent = "  "
 	}
 	encoded, err := engine.Encode(redacted, indent)

@@ -124,8 +124,11 @@ Running it twice is safe: what is hidden already stays as it is.
 redact app.log > clean.log                               # write to a separate file
 kubectl logs -f my-pod | redact                          # line by line, as they come
 kubectl get deploy my-app -o json | redact --json        # valid JSON in, valid JSON out
+redact --jsonl events.jsonl                              # one JSON value per line
 redact -c 'terraform plan'                               # runs a command, and keeps its exit code
 ```
+
+`--jsonl` applies the same rules as `--json` to each line and writes each result immediately. A blank or invalid line stops the command with its line number. Earlier results stay written. Use `--jsonl --explain` for line numbers, paths and rules, or `--jsonl --check` for a silent check.
 
 **In your own AI agent or MCP server**, at the one place all tool results pass through:
 
