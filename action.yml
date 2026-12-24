@@ -20,6 +20,10 @@ runs:
         INPUT_FILE: ${{ inputs.file }}
         FORMAT: ${{ inputs.format }}
         GOWORK: "off"
+        # Build for the runner even if the job targets a different platform.
+        GOOS: ""
+        GOARCH: ""
+        GOFLAGS: ""
       run: |
         set -euo pipefail
         case "$FORMAT" in
