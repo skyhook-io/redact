@@ -109,10 +109,20 @@ func TestServices(t *testing.T) {
 	if i := len(total) - 3; i > 0 {
 		total = total[:i] + "," + total[i:]
 	}
-	if !strings.Contains(text, total+" services") || !strings.Contains(string(readme), total+" services tested") {
-		t.Errorf("SERVICES.md and README.md should say %s services", total)
+	comparison, err := os.ReadFile("../../docs/comparison.md")
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, want := range []string{
+		fmt.Sprintf("%d services by token format", len(byFormat)),
+		fmt.Sprintf("named settings for %d more", len(byName)-connectors),
+	} {
+		if !strings.Contains(string(comparison), want) {
+			t.Errorf("docs/comparison.md should say %s", want)
+		}
+	}
+	for _, want := range []string{
+		total + " services",
 		fmt.Sprintf("**%d services**", len(byFormat)),
 		fmt.Sprintf("**%d more**", len(byName)-connectors),
 		fmt.Sprintf("%d integrations", connectors),

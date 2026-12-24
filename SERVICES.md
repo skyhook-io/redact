@@ -1,10 +1,10 @@
 # API keys and tokens that redact recognizes, by service
 
-We test **1,089 services**. To check what gets hidden, look for your service under [token formats](#known-by-format), [setting names](#known-by-name) or [connector fields](#connector-fields).
+We test token formats and credential fields across **1,083 services**. To check what gets hidden, look for your service under [token formats](#known-by-format), [setting names](#known-by-name) or [connector fields](#connector-fields).
 
 - For **316 services**, tests cover at least one token format without a field name.
 - For **249 more**, tests use named settings such as `DEEPGRAM_API_KEY`.
-- Another [524 integrations](#connector-fields) use 137 distinct field paths. The same rule can cover many products.
+- Another [518 integrations](#connector-fields) use 137 distinct field paths. The same rule can cover many products.
 
 A bare value may stay visible when the field name is missing. Even for a service with a known format, other token types can look different. For example, we tested current Apertis standard, subscription and organization keys, and current ModelSite and Sandbase keys. Older versions and Apertis admin keys may need a field name.
 
@@ -647,6 +647,8 @@ These settings are tested as environment variables and in YAML and JSON. The [co
 
 Each row links to the connector code or schema that uses the field. The name belongs to that integration and may differ from the service's own SDK. Dots indicate nesting. Docker MCP rows use the environment variable supplied by the server configuration.
 
+**Only the listed field is tested.** For example, the Airbyte connectors for Appcues, SendOwl and ShipStation use `password` for the API secret. A paired API key in `username` may stay visible.
+
 We test each field with synthetic values in JSON text and parsed objects. The service name and request ID must stay readable. We also test environment variables in shell assignments and Kubernetes manifests. These tests exercise shared rules without adding a detector for every service.
 
 | Service | Field | Source |
@@ -708,7 +710,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | Buzzsprout | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-buzzsprout/manifest.yaml#L139-L143) |
 | Bybit | `$auth.secret_key` | [Pipedream](https://github.com/PipedreamHQ/pipedream/blob/0241cc942c3ae807a6383fe31b340bf2d46268e6/components/bybit/bybit.app.mjs#L340) |
 | CallRail | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-callrail/manifest.yaml#L267-L270) |
-| Campaign Monitor | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-campaign-monitor/manifest.yaml#L436-L441) |
 | Campayn | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-campayn/manifest.yaml#L177-L184) |
 | Canny | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-canny/manifest.yaml#L410-L418) |
 | Capsule CRM | `bearer_token` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-capsule-crm/manifest.yaml#L625-L634) |
@@ -719,7 +720,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | Castor EDC | `client_secret` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-castor-edc/manifest.yaml#L1015-L1020) |
 | CData Connect Cloud | `CDATA_PAT` | [Docker MCP](https://github.com/docker/mcp-registry/blob/7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c/servers/cdata-connectcloud/server.yaml#L19) |
 | Chameleon | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-chameleon/manifest.yaml#L551-L556) |
-| ChargeDesk | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-chargedesk/manifest.yaml#L233-L238) |
 | Chargify | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-chargify/manifest.yaml#L216-L221) |
 | CharmHealth | `CHARMHEALTH_API_KEY` | [Docker MCP](https://github.com/docker/mcp-registry/blob/7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c/servers/charmhealth-mcp-server/server.yaml#L22) |
 | ChartMogul | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-chartmogul/manifest.yaml#L931-L938) |
@@ -850,7 +850,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | Granola | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-granola/manifest.yaml#L320-L329) |
 | Gravity Forms | `$auth.consumer_secret` | [Pipedream](https://github.com/PipedreamHQ/pipedream/blob/0241cc942c3ae807a6383fe31b340bf2d46268e6/components/gravity_forms/gravity_forms.app.mjs#L33) |
 | Greenhouse | `credentials.access_token` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-greenhouse/manifest.yaml#L2587-L2590) |
-| greytHR | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-greythr/manifest.yaml#L485-L490) |
 | Gridly | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-gridly/source_gridly/spec.yaml#L10-L13) |
 | Grist | `apiKey` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/GristApi.credentials.ts#L13) |
 | Gumroad | `accessToken` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/GumroadApi.credentials.ts#L13) |
@@ -859,7 +858,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | HaloPSA | `client_secret` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/HaloPSAApi.credentials.ts#L52) |
 | Harvest | `accessToken` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/HarvestApi.credentials.ts#L13) |
 | Help Scout | `client_secret` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-help-scout/manifest.yaml#L482-L486) |
-| HiBob | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-hibob/manifest.yaml#L216-L221) |
 | HighLevel | `apiKey` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/HighLevelApi.credentials.ts#L18) |
 | Home Assistant | `accessToken` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/HomeAssistantApi.credentials.ts#L31) |
 | Hub Planner | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-hubplanner/manifest.yaml#L2181-L2186) |
@@ -978,7 +976,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | Outseta | `$auth.api_secret` | [Pipedream](https://github.com/PipedreamHQ/pipedream/blob/0241cc942c3ae807a6383fe31b340bf2d46268e6/components/outseta/outseta.app.mjs#L82) |
 | Oveit | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-oveit/manifest.yaml#L155-L160) |
 | Oxylabs | `OXYLABS_PASSWORD` | [Docker MCP](https://github.com/docker/mcp-registry/blob/7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c/servers/oxylabs/server.yaml#L20) |
-| Pabbly Subscriptions Billing | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-pabbly-subscriptions-billing/manifest.yaml#L649-L654) |
 | PandaDoc | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-pandadoc/manifest.yaml#L573-L581) |
 | Paperform | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-paperform/manifest.yaml#L255-L263) |
 | Papersign | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-papersign/manifest.yaml#L152-L160) |
@@ -993,7 +990,6 @@ We test each field with synthetic values in JSON text and parsed objects. The se
 | PhantomBuster | `apiKey` | [n8n](https://github.com/n8n-io/n8n/blob/62e63f5cf7206c79f08f8b34a0fbfaa84bf0d660/packages/nodes-base/credentials/PhantombusterApi.credentials.ts#L18) |
 | Phyllo | `client_secret` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-phyllo/manifest.yaml#L409-L417) |
 | Pica | `PICA_SECRET` | [Docker MCP](https://github.com/docker/mcp-registry/blob/7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c/servers/pica/server.yaml#L23) |
-| Picqer | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-picqer/manifest.yaml#L801-L805) |
 | Pipeliner | `password` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-pipeliner/manifest.yaml#L934-L939) |
 | Planhat | `api_token` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-planhat/manifest.yaml#L644-L651) |
 | Plausible | `api_key` | [Airbyte](https://github.com/airbytehq/airbyte/blob/ab668d2438f7cbf1a170860bb70e6c143c0c05ff/airbyte-integrations/connectors/source-plausible/manifest.yaml#L154-L157) |

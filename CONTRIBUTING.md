@@ -2,7 +2,7 @@
 
 ## Adding a connector field
 
-If a service uses an existing rule like `api_key`, add its actual field to [Connector fields](SERVICES.md#connector-fields). Check for an existing entry under another name first. Link to the field in the connector's public source at a specific commit and line. Use dots for nested fields. Run `go test ./internal/engine -run TestService` to exercise the field with synthetic data and check the counts.
+If a service uses an existing rule like `api_key`, add its actual field to [Connector fields](SERVICES.md#connector-fields). Check for an existing entry under another name first. Confirm in the setup instructions or authentication code that the field carries a credential. Some connectors mark a dummy password as sensitive. Link to the field in the connector's public source at a specific commit and line. Use dots for nested fields. Run `go test ./internal/engine -run TestService` to exercise the field with synthetic data and check the counts.
 
 ## Adding a token format
 

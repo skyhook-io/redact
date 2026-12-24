@@ -40,7 +40,7 @@ On one Apple M-series core, `redact` processed **931 MiB of logs per second** in
 
 For Gitleaks and detect-secrets, the benchmark masks the values they report. We measured [TruffleHog findings separately](docs/comparison.md#which-inputs-trigger-a-finding). We tuned `redact` on the test cases and excluded one file of random strings that PII-Shield handles better. [Full results and methodology](docs/comparison.md) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
 
-- **[1,089 services tested](SERVICES.md).** We recognize token formats for **316 services**. For **249 more**, we test settings like `DEEPGRAM_API_KEY`. Another [524 integrations](SERVICES.md#connector-fields) share 137 distinct field paths like `api_key`. These last two groups need the field name.
+- **[Tests across 1,083 services](SERVICES.md).** We test standalone token formats for **316 services** and named settings like `DEEPGRAM_API_KEY` for **249 more**. The other [518 integrations](SERVICES.md#connector-fields) cover 137 distinct field paths such as `api_key`. Only the listed fields are tested.
 - **Kubernetes.** It hides every value in a Secret and passwords in container environment variables, even in plain YAML.
 - **Small.** The library adds [about 0.5 MB](docs/comparison.md#dependencies-and-size) to a Go server.
 
@@ -182,7 +182,7 @@ None of the tools we tried does all three. goredact, mask-go and portcullis miss
 
 It finds a secret in one of three ways:
 
-1. **A known format:** tokens, keys and secret addresses of 316 services, JWTs, private keys, password hashes, signed URLs.
+1. **A known format:** tokens, keys and secret addresses from [the service catalog](SERVICES.md#known-by-format), JWTs, private keys, password hashes, signed URLs.
 2. **A telling name:** `password=`, `"clientSecret":`, `--token`, `Authorization:`, cookies, connection strings, and commands such as `curl -u` and `mysql -p`.
 3. **Structure:** Kubernetes Secrets, environment lists, and blocks that span several lines.
 

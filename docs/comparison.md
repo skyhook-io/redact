@@ -123,7 +123,7 @@ PII-Shield also hides personal data such as card and phone numbers, and whatever
 | detect-secrets | 26 plugins |
 | PII-Shield | 7 formats. It mostly goes by how random a value looks |
 
-Service counts and rule counts measure different things. We grouped betterleaks rules by service. The other tools can have several rules for one service or a single rule for a field like `api_key` used by many services. We separately tested these shared rules on [524 more integrations](../SERVICES.md#connector-fields) using 137 distinct field paths. These checks count toward our 1,089 tested services and stay out of the external benchmark.
+Service counts and rule counts measure different things. We grouped betterleaks rules by service. The other tools can have several rules for one service or a single rule for a field like `api_key` used by many services. The [connector field tests](../SERVICES.md#connector-fields) count toward the service total in the README. We exclude them from this table and the external benchmark.
 
 ## Speed
 
