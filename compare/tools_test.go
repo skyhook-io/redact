@@ -3,7 +3,40 @@ package compare
 import (
 	"slices"
 	"testing"
+
+	"github.com/skyhook-io/redact/internal/cases"
+	"github.com/zricethezav/gitleaks/v8/report"
 )
+
+func TestGitleaksText(t *testing.T) {
+	tool, err := SetupOne("gitleaks", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := cases.Expand("ghp_{{github 36}}", t.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := tool.Text("first\nπ " + token + " here\r\n" + token)
+	if err != nil || got != "first\nπ [REDACTED] here\r\n[REDACTED]" {
+		t.Fatalf("unexpected multiline output %q, err %v", got, err)
+	}
+}
+
+func TestMaskGitleaks(t *testing.T) {
+	// Repeated values inside one match, a second overlapping finding,
+	// and an identical string outside either finding.
+	got, err := maskGitleaks("abc key=abc/abc!", []report.Finding{
+		{StartColumn: 13, Match: "abc!", Secret: "abc!"},
+		{StartColumn: 5, Match: "key=abc/abc", Secret: "abc"},
+	})
+	if err != nil || got != "abc key=[REDACTED]/[REDACTED]" {
+		t.Fatalf("got %q, err %v", got, err)
+	}
+	if _, err := maskGitleaks("abc foo", []report.Finding{{StartColumn: 5, Match: "abc", Secret: "abc"}}); err == nil {
+		t.Fatal("mismatched location should be a grading error")
+	}
+}
 
 func TestToolsSetupAndBasicCalls(t *testing.T) {
 	tools, setupTime, err := Setup(Options{})

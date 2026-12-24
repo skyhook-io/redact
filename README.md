@@ -20,17 +20,17 @@ It replaces each secret with `[REDACTED]` and keeps the names, hosts, IDs and st
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/accuracy-dark.svg">
-  <img src="docs/img/accuracy-light.svg" alt="redact hid 91% of secrets and changed under 0.1% of public log lines and 2.1% of harmless test cases. PII-Shield hid 89% and changed 40% of log lines and 45% of harmless cases. The other six tools hid 59% or less.">
+  <img src="docs/img/accuracy-light.svg" alt="redact hid 91% of secrets and changed under 0.1% of public log lines and 2.1% of harmless test cases. PII-Shield hid 89% and changed 40% of log lines and 45% of harmless cases. Masking Gitleaks findings hid 41% and changed 1% of harmless cases.">
 </picture>
 
-On one Apple M-series core, `redact` processed **982 MB of logs per second** in 64 KB chunks.
+On one Apple M-series core, `redact` processed **931 MiB of logs per second** in 64 KiB chunks.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/speed-dark.svg">
-  <img src="docs/img/speed-light.svg" alt="Log throughput in MB/s on one core. redact 982, goredact 340, mask-go 92, PII-Shield 20, portcullis 9.2, betterleaks 3.7, detect-secrets 0.4, flare-redact 0.2.">
+  <img src="docs/img/speed-light.svg" alt="Log throughput in MiB/s on one core. redact 931, goredact 339, mask-go 93, PII-Shield 20, portcullis 9.2, betterleaks 3.7, Gitleaks 1.46, detect-secrets 0.4, flare-redact 0.2.">
 </picture>
 
-We tuned `redact` on the test cases and excluded one file of random strings that PII-Shield handles better. [Full results and methodology](docs/comparison.md) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
+For Gitleaks and detect-secrets, the benchmark masks the values they report. We tuned `redact` on the test cases and excluded one file of random strings that PII-Shield handles better. [Full results and methodology](docs/comparison.md) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
 
 - **[554 services](SERVICES.md).** It recognizes keys for **305 services** by format and **249 more** by setting name, such as `DEEPGRAM_API_KEY`.
 - **Kubernetes.** It hides every value in a Secret and passwords in container environment variables, even in plain YAML.
@@ -153,7 +153,7 @@ Most rules for finding secrets come from scanners, which search code for keys of
 - **Keep what the agent needs** to find the problem: ids, names, references.
 - **Be fast and small** enough to run on every response of a server.
 
-None of the tools we tried does all three. goredact, mask-go and portcullis miss ordinary passwords. betterleaks, PII-Shield and flare-redact find them, but not in the environment list of a Kubernetes YAML file, and they take about 45 to over 4,000 times as long as `redact`. PII-Shield also hides ids and object names.
+None of the tools we tried does all three. goredact, mask-go and portcullis miss ordinary passwords. betterleaks, PII-Shield and flare-redact find them, but not in the environment list of a Kubernetes YAML file, and they take about 40 to 3,800 times as long per line as `redact`. PII-Shield also hides ids and object names.
 
 | | **redact** | [betterleaks] | [PII-Shield] | [flare-redact] | [goredact] | [mask-go] | [portcullis] |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -190,7 +190,7 @@ No redactor catches everything. **Limit what an agent can read as well.**
 
 ## Questions
 
-**Is it a secret scanner?** No. Scanners such as betterleaks search code and git history, so that you can revoke what leaked. `redact` cleans text on its way out, and also hides ordinary passwords, which have no known format.
+**Is it a secret scanner?** No. Scanners such as [Gitleaks](https://github.com/gitleaks/gitleaks) and betterleaks search code and Git history so you can revoke what leaked. The `--redact` flag in Gitleaks masks findings in its reports. `redact` cleans text on its way out, and also hides ordinary passwords, which have no known format.
 
 **How do I stop Claude Code or Codex from reading my secrets?** `redact install claude-code` or `redact install codex` hides them in shell output and MCP results. For files such as `.env`, use the agent's own settings to deny reading them. [Both, step by step](docs/agents.md)
 
