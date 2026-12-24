@@ -320,7 +320,8 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		if isMap(val) {
 			in.pluralStrong = false // an object that describes one of the secrets
 		}
-		child := mapFieldCtx(in, k, isSecret, isSecretList, pairNameAny(m, k))
+		s, _ := val.(string)
+		child := mapFieldCtx(in, k, isSecret, isSecretList, pairNameAny(m, k), s)
 		if k == "args" {
 			if cmd, ok := m["command"]; ok {
 				child.command = knownCommandList(cmd) // as in a container
@@ -427,7 +428,7 @@ func (w *walker) walkStringMap(m map[string]string, ctx walkCtx) (map[string]str
 	}
 	changed := false
 	for k, val := range m {
-		child := mapFieldCtx(ctx, k, isSecret, false, pairNameString(m, k))
+		child := mapFieldCtx(ctx, k, isSecret, false, pairNameString(m, k), val)
 		for _, f := range pairNames(k) {
 			if child.header == "" {
 				child.header = headerLine(m[f])
@@ -468,7 +469,7 @@ func headerLine(name string) string {
 
 // mapFieldCtx returns how to walk the value of the field k. pair is the name
 // beside it, if the field is the value of a pair.
-func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pair string) walkCtx {
+func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pair, value string) walkCtx {
 	child := walkCtx{depth: ctx.depth + 1, header: headerLine(k)}
 	if ctx.secretData || (isSecret && (k == "data" || k == "stringData")) {
 		child.secretData = true
@@ -487,6 +488,9 @@ func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pair string
 	name := k
 	if pair != "" {
 		name = pair
+	}
+	if !ctx.pluralStrong && isPublicKey(name, value) {
+		return child
 	}
 	switch c, plural := classifyAny(name); {
 	case c == classReference:
