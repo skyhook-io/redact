@@ -31,7 +31,8 @@ func loadServices(t *testing.T) (byFormat, byName []service, text string) {
 	text = string(b)
 	code := regexp.MustCompile("`([^`]+)`")
 	source := regexp.MustCompile(`^\[[^]]+\]\(https://github\.com/[^/]+/[^/]+/blob/[0-9a-f]{40}/[^ )]+#L[0-9]+(-L[0-9]+)?\)$`)
-	provider := regexp.MustCompile(`^\[(Same name|Credential)\]\(https://[^ )]+\)$`)
+	provider := regexp.MustCompile(`^\[(Same name|Credential)\]\((https://[^ )]+)\)$`)
+	revision := regexp.MustCompile(`^https://github\.com/[^/]+/[^/]+/(blob|tree)/[0-9a-f]{40}[/#]`)
 	into := &byFormat
 	connector := false
 	for line := range strings.Lines(text) {
@@ -45,12 +46,20 @@ func loadServices(t *testing.T) (byFormat, byName []service, text string) {
 			continue
 		}
 		cells := strings.Split(line, "|")
-		if connector && (len(cells) != 6 || !source.MatchString(strings.TrimSpace(cells[3])) ||
-			!provider.MatchString(strings.TrimSpace(cells[4]))) {
-			t.Errorf("connector field needs a pinned connector link and a labeled provider link: %s", line)
-			continue
-		}
-		if !connector && len(cells) != 4 {
+		if connector {
+			if len(cells) != 6 || !source.MatchString(strings.TrimSpace(cells[4])) {
+				t.Errorf("expected four columns and a pinned connector link: %s", line)
+				continue
+			}
+			match := provider.FindStringSubmatch(strings.TrimSpace(cells[3]))
+			if match == nil || strings.Contains(cells[4], "("+match[2]+")") {
+				t.Errorf("expected a separate provider link labeled Same name or Credential: %s", line)
+				continue
+			}
+			if strings.HasPrefix(match[2], "https://github.com/") && !revision.MatchString(match[2]) {
+				t.Errorf("pin the provider link to a commit: %s", line)
+			}
+		} else if len(cells) != 4 {
 			t.Errorf("invalid service row: %s", line)
 			continue
 		}
@@ -143,6 +152,12 @@ func TestServices(t *testing.T) {
 // variables in assignments, exports and Kubernetes manifests.
 func TestServiceSettings(t *testing.T) {
 	_, byName, _ := loadServices(t)
+	// Keep exercising paths from retired or unverified integrations without
+	// counting them as evidence of coverage for a named service.
+	byName = append(byName, service{name: "example", connector: true, codes: []string{
+		"credentials.user_secret", "$auth.web_scraping_api_password", "$auth.org_api_key",
+		"$auth.logs_token", "HUSQVARNA_CLIENT_SECRET", "PICA_SECRET", "POMODASH_API_KEY", "privateApiKey",
+	}})
 	for _, s := range byName {
 		for _, name := range s.codes {
 			seed := name

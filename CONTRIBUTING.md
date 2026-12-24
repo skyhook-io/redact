@@ -7,7 +7,7 @@ If a service uses an existing rule like `api_key`, check for an existing entry u
 1. Link to the field in the connector at a specific commit and line. Use dots for nesting. Check how the connector uses the field. Some connectors mark a dummy password as sensitive.
 2. Link to the provider's own documentation, code or example. Use **Same name** if it uses the listed spelling for the credential, including any nesting. Use **Credential** if it confirms the credential but you couldn't confirm the same name. Leave out entries with missing or conflicting evidence.
 
-Run `go test ./internal/engine -run TestService` to exercise the field with synthetic data and check the counts. Review the sources manually. Tests check the links' structure offline.
+Pin GitHub references to a commit. Run `go test ./internal/engine -run TestService` to exercise the field with synthetic data and check the counts. Review the sources manually. Tests check the links' structure offline.
 
 ## Adding a token format
 
