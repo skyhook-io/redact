@@ -6,9 +6,38 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/skyhook-io/redact/internal/engine"
 )
+
+const promptEvent = "UserPromptSubmit"
+
+// A submit hook can reject the prompt. Any text added as context would
+// accompany the original, so never print the prompt or a rewritten copy.
+func runPromptHook(codex bool, in io.Reader, out io.Writer) error {
+	const maxEvent = 8 << 20
+	reason := "Redact could not check this prompt. Check the hook and try again."
+	data, err := io.ReadAll(io.LimitReader(in, maxEvent+1))
+	if err == nil && len(data) <= maxEvent && utf8.Valid(data) {
+		doc, err := engine.Decode(data)
+		call, _ := doc.(map[string]any)
+		prompt, ok := call["prompt"].(string)
+		if err == nil && ok && call["hook_event_name"] == promptEvent {
+			if engine.Text(prompt) == prompt {
+				return nil
+			}
+			reason = "Redact blocked this prompt because it may contain a secret. Remove it or run the text through redact and resubmit. Local history may retain the original."
+		}
+	}
+	reply := map[string]any{"decision": "block", "reason": reason}
+	if !codex {
+		reply["hookSpecificOutput"] = map[string]any{
+			"hookEventName": promptEvent, "suppressOriginalPrompt": true,
+		}
+	}
+	return json.NewEncoder(out).Encode(reply)
+}
 
 // codexNote goes before a result that Codex gets from the hook, as Codex shows
 // it like the message of an error, and without the exit code.

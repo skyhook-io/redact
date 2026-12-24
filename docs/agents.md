@@ -23,7 +23,7 @@ Run `redact doctor` to check both local installations, or choose one with `redac
 
 Run the Claude Code check in a regular shell. If `CLAUDE_PROJECT_DIR` is set there, the shell wrapper passes commands through and the check fails.
 
-Project settings, Codex hook trust and running sessions are outside this check. To verify a live setup, start a new session and ask the agent to run `echo DB_PASSWORD=hunter2; false`, which also fails. It should see `DB_PASSWORD=[REDACTED]`.
+Project settings, Codex hook trust and running sessions are outside this check. To verify a live setup, start a new session and ask the agent to run `printf '%s=%s\n' DB_PASSWORD hunter2; false`, which also fails. It should see `DB_PASSWORD=[REDACTED]`.
 
 **None of them covers:**
 
@@ -38,6 +38,40 @@ Project settings, Codex hook trust and running sessions are outside this check. 
 
 It hides what is printed by accident. It doesn't stop an agent that sets out to read a secret: that takes permissions, a sandbox, and credentials that can do little.
 
+## Prompt protection
+
+The setup above leaves prompts alone. Choose how to handle a log you paste into a prompt. Try it with an invented value like `DB_PASSWORD=sample_test_123`.
+
+### Mask and continue
+
+Both plugins pass plain text to a trusted `redact` on your PATH over standard input. A match becomes `DB_PASSWORD=[REDACTED]`.
+
+- **opencode** — Save [redact-prompts.js](../examples/redact-prompts.js) in `~/.config/opencode/plugins/` or in one project's `.opencode/plugins/` and restart. It checks each text part separately on submission. It works alongside the [tool plugin](#opencode). Remove the file and restart to turn it off.
+- **Claude Code** — From a checkout of this repository, load the [mod](../examples/claude-prompts) for one session.
+
+```sh
+claude --plugin-dir "$PWD/examples/claude-prompts"
+```
+
+The mod previews changes to larger pastes in the draft and rechecks the full text on submission. Short edits, typed text and collapsed pastes can stay visible until then. If the check fails, the mod stops submission. The opencode plugin replaces an unchecked text part with a notice.
+
+### Block and resubmit
+
+Add `--prompts` to install a submission hook alongside the usual tool hooks. Choose the command for your client. With the Claude mod, the hook checks the rewritten text.
+
+```sh
+redact install claude-code --prompts
+redact install codex --prompts
+```
+
+Restart the client. In Codex, review both hooks under `/hooks`. With just the blocking hook, a match stops the submission. Run the original text through `redact` locally and paste the result. The hook checks every submission the client sends it, including scheduled prompts and background agent reports in Claude Code. Reinstalling preserves the opt-in. To turn it off, uninstall and reinstall without `--prompts`.
+
+### Limits
+
+**Local history and other hooks can see the original.** Codex can also print it in the terminal. These checks cover plain text. Attachments, commands, direct file reads and secrets split across separate text parts can escape detection. A disabled, untrusted or skipped hook provides no protection. A client timeout can also let a prompt through.
+
+We tested terminal prompts with Claude Code 2.1.358, Codex CLI 0.171.0 and opencode 1.18.5. See [Claude's submission hook](https://code.claude.com/docs/en/hooks#userpromptsubmit) and [Codex hooks](https://developers.openai.com/codex/hooks/#userpromptsubmit).
+
 ## Instructions for agents
 
 If you are a coding agent and the user asked you to set up `redact`:
@@ -45,7 +79,7 @@ If you are a coding agent and the user asked you to set up `redact`:
 1. Run `redact install`. If it doesn't answer with the names of the agents that it knows, `redact` is missing or too old: install it with `brew install skyhook-io/tap/redact` (`brew upgrade skyhook-io/tap/redact` if it is there) or `go install github.com/skyhook-io/redact/cmd/redact@latest`, or take a file from the [latest release](https://github.com/skyhook-io/redact/releases/latest).
 2. Find the section for the agent that you are, and tell the user which files it changes. Ask before you change them, unless the user has agreed already.
 3. Do what the section says. Don't go around a permission prompt or a trust check; ask the user to confirm it. If there is no section for you, see [other agents](#other-agents).
-4. Tell the user to start a new session and to ask there for `echo DB_PASSWORD=hunter2; false`. In this session it shows nothing, as the settings are read at the start.
+4. Tell the user to start a new session and to ask there for `printf '%s=%s\n' DB_PASSWORD hunter2; false`. In this session it shows nothing, as the settings are read at the start.
 5. Tell the user what is not covered: the list above, and what your own section says.
 
 If the user wants it in a project's code instead, see [your own agent, MCP server or app](#your-own-agent-mcp-server-or-app).

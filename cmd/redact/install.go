@@ -90,7 +90,7 @@ var agents = map[string]agent{
 		installed: `Done. From its next session on, Claude Code gets shell output and the results of MCP tools without the secrets in them.
 
 To try it, start claude and ask it to run this, which also fails:
-  echo DB_PASSWORD=hunter2; false
+  printf '%s=%s\n' DB_PASSWORD hunter2; false
 
 Not covered: files that Claude opens with its Read tool, and MCP calls that fail.
 `,
@@ -101,7 +101,7 @@ Not covered: files that Claude opens with its Read tool, and MCP calls that fail
   start codex, enter /hooks, and trust the one that runs "redact hook codex"
 
 After that, Codex gets shell output and the results of MCP tools without the secrets in them. To try it, ask it to run this, which also fails:
-  echo DB_PASSWORD=hunter2; false
+  printf '%s=%s\n' DB_PASSWORD hunter2; false
 
 Not covered: MCP calls that fail, and what a command prints while it is still running.
 `,
@@ -136,7 +136,7 @@ func (a agent) paths(create bool) (settings, wrapper string, err error) {
 	return filepath.Join(dir, a.file), wrapper, nil
 }
 
-func install(name string, out io.Writer) error {
+func install(name string, prompts bool, out io.Writer) error {
 	if runtime.GOOS == "windows" {
 		return errors.New("this doesn't work on Windows yet, only in WSL")
 	}
@@ -156,6 +156,10 @@ func install(name string, out io.Writer) error {
 	if err := settings.add(script, a.hookCommand(self)); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
+	prompts, err = settings.promptHook(promptCommand(a.hookCommand(self), name == "codex"), prompts, true)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
 	if script != "" {
 		if ours, err := isOurScript(script); err != nil {
 			return err
@@ -170,6 +174,12 @@ func install(name string, out io.Writer) error {
 		return err
 	}
 	changed := "\nChanged  " + path + "\n"
+	if prompts {
+		changed += "Prompt blocking configured. Local history may still contain the original.\n"
+		if name == "codex" {
+			changed += "In /hooks, also review and trust the UserPromptSubmit command containing hook codex --prompts.\n"
+		}
+	}
 	if script != "" {
 		changed += "Created  " + script + "\n"
 	}
@@ -209,6 +219,11 @@ func uninstall(name string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
+	hadPrompts, err := settings.promptHook(promptCommand(a.hookCommand(self), name == "codex"), false, false)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	removed = removed || hadPrompts
 	if removed {
 		if err := settings.write(path, before); err != nil {
 			return err
@@ -450,15 +465,52 @@ func (o *object) add(script, hook string) error {
 	return errors.Join(hooks.set("PostToolUse", append(post, encoded)), o.set("hooks", hooks))
 }
 
-// remove takes out what add put in, and says whether there was anything.
-func (o *object) remove(script, hook string) (bool, error) {
-	env, hooks, post, err := o.parts()
-	if err != nil {
+func promptCommand(hook string, codex bool) string {
+	command := hook + " --prompts"
+	if codex {
+		// Codex 0.171 ignores onFailure. The shell can still reject
+		// a missing executable or a crash with exit 2 and a reason.
+		// The outer shell may not support POSIX brace groups.
+		command += ` || /bin/sh -c "echo Redact could not check this prompt. >&2; exit 2"`
+	}
+	return command
+}
+
+// promptHook keeps prompt protection enabled across ordinary reinstalls.
+func (o *object) promptHook(command string, enable, installing bool) (bool, error) {
+	var hooks object
+	if err := o.read("hooks", &hooks); err != nil {
+		return false, err
+	}
+	removed, err := hooks.removeHook(promptEvent, "", command)
+	if err != nil || !removed && !enable {
+		return false, err
+	}
+	if installing {
+		var entries []json.RawMessage
+		if err := hooks.read(promptEvent, &entries); err != nil {
+			return false, err
+		}
+		h := map[string]string{"type": "command", "command": command, "onFailure": "block"}
+		raw, err := engine.Encode(map[string]any{"hooks": []any{h}}, "")
+		if err != nil {
+			return false, err
+		}
+		if err := hooks.set(promptEvent, append(entries, raw)); err != nil {
+			return false, err
+		}
+	}
+	return true, o.setOrRemove("hooks", hooks, len(hooks) == 0)
+}
+
+func (hooks *object) removeHook(event, match, hook string) (bool, error) {
+	var entries []json.RawMessage
+	if err := hooks.read(event, &entries); err != nil {
 		return false, err
 	}
 	removed := false
 	var kept []json.RawMessage
-	for _, raw := range post {
+	for _, raw := range entries {
 		var entry object
 		var matcher string
 		var commands, others []json.RawMessage
@@ -467,14 +519,14 @@ func (o *object) remove(script, hook string) (bool, error) {
 			err = errors.Join(entry.read("matcher", &matcher), entry.read("hooks", &commands))
 		}
 		if err != nil {
-			return false, fmt.Errorf("PostToolUse: %w", err)
+			return false, fmt.Errorf("%s: %w", event, err)
 		}
 		for _, c := range commands {
 			var h struct{ Command string }
 			if err := json.Unmarshal(c, &h); err != nil {
-				return false, fmt.Errorf("PostToolUse: %w", err)
+				return false, fmt.Errorf("%s: %w", event, err)
 			}
-			if matcher != hookMatcher || !isOurHook(h.Command, hook) {
+			if matcher != match || !isOurHook(h.Command, hook) {
 				others = append(others, c)
 			}
 		}
@@ -492,10 +544,23 @@ func (o *object) remove(script, hook string) (bool, error) {
 		}
 		kept = append(kept, raw)
 	}
+	if !removed {
+		return false, nil
+	}
+	return true, hooks.setOrRemove(event, kept, len(kept) == 0)
+}
+
+// remove takes out what add put in, and says whether there was anything.
+func (o *object) remove(script, hook string) (bool, error) {
+	env, hooks, _, err := o.parts()
+	if err != nil {
+		return false, err
+	}
+	removed, err := hooks.removeHook("PostToolUse", hookMatcher, hook)
+	if err != nil {
+		return false, err
+	}
 	if removed {
-		if err := hooks.setOrRemove("PostToolUse", kept, len(kept) == 0); err != nil {
-			return false, err
-		}
 		if err := o.setOrRemove("hooks", hooks, len(hooks) == 0); err != nil {
 			return false, err
 		}

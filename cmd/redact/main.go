@@ -27,7 +27,7 @@ import (
 
 const usageText = `Usage: redact [--config file] [--json | --jsonl] [--explain | --check] [file]
        redact [--config file] -c 'command'
-       redact install claude-code|codex
+       redact install claude-code|codex [--prompts]
 
 Reads one file or standard input (-) and writes redacted text to standard output.
 
@@ -52,9 +52,10 @@ Flags:
 Coding agents:
   redact install claude-code    hide secrets in shell output and MCP results
   redact install codex          before the agent reads them
+    --prompts                   also block prompts containing likely secrets
   redact uninstall ...          undo that
   redact doctor [agent]         check local setup for claude-code or codex
-  redact hook [codex]           the hook itself, for settings of your own
+  redact hook [codex]           check tool results (--prompts for submissions)
 Others, and your own code: https://github.com/skyhook-io/redact/blob/main/docs/agents.md
 
 Examples:
@@ -90,6 +91,10 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 2
 	}
 	if len(args) > 0 && (args[0] == "hook" || args[0] == "install" || args[0] == "uninstall" || args[0] == "doctor") {
+		prompts := (args[0] == "hook" || args[0] == "install") && args[len(args)-1] == "--prompts"
+		if prompts {
+			args = args[:len(args)-1]
+		}
 		known := len(args) == 2
 		if known {
 			_, known = agents[args[1]]
@@ -98,9 +103,12 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		case args[0] == "doctor" && (len(args) == 1 || known):
 			return report(doctor(args[1:], out), errOut)
 		case args[0] == "hook" && (len(args) == 1 || known):
+			if prompts {
+				return report(runPromptHook(known && args[1] == "codex", in, out), errOut)
+			}
 			return report(runHook(known && args[1] == "codex", in, out), errOut)
 		case args[0] == "install" && known:
-			return report(install(args[1], out), errOut)
+			return report(install(args[1], prompts, out), errOut)
 		case args[0] == "uninstall" && known:
 			return report(uninstall(args[1], out), errOut)
 		}

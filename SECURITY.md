@@ -20,6 +20,8 @@ Redaction does not erase the original data from memory, files or logs.
 
 `redact install` changes [agent settings](docs/agents.md). Claude Code uses a shell wrapper and a hook. The Codex hook filters completed results for the model. Local Codex session files can still contain the original output.
 
+[Prompt protection](docs/agents.md#prompt-protection) is opt-in. It checks plain text before submission to the model. The client, local history and other hooks can still see the original. Attachments and direct file reads are outside its scope.
+
 ## Releases
 
 Release builds check for the latest patch in the selected Go series. When a Go security fix affects the CLI, we publish a new patch release. Applications that import the library use their own Go toolchain.
