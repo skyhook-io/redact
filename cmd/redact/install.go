@@ -180,20 +180,37 @@ func install(name, choice string, in io.Reader, out io.Writer) error {
 	if err := settings.write(path, before); err != nil {
 		return err
 	}
-	_, err = io.WriteString(out, installSummary(name, path, script, prompts))
+	_, err = io.WriteString(out, installSummary(name, path, script, prompts, styleFor(out)))
 	return err
 }
 
-func askPrompts(name string, in io.Reader, out io.Writer) (bool, error) {
-	message := "Redact masks likely secrets in shell output and successful MCP results.\n" +
-		"It can also block typed or pasted prompts before they reach the model.\n" +
-		"If a prompt contains a likely secret, you can edit and resubmit it.\n"
-	if name == "claude-code" {
-		message += "This also checks scheduled prompts and background agent reports.\n"
+// Keep the same layout in plain text. Only the installer writes these
+// codes, never redacted content or the JSON returned to hook clients.
+type installStyle struct {
+	bold, accent, green, yellow, reset string
+}
+
+func styleFor(out io.Writer) installStyle {
+	if !isTerminal(out) || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+		return installStyle{}
 	}
+	return installStyle{
+		bold: "\x1b[1m", accent: "\x1b[1;36m", green: "\x1b[32m", yellow: "\x1b[33m", reset: "\x1b[0m",
+	}
+}
+
+func askPrompts(name string, in io.Reader, out io.Writer) (bool, error) {
+	s := styleFor(out)
+	message := "\n" + s.accent + "Redact" + s.reset + "  /  " + s.bold + agents[name].label + s.reset + "\n\n" +
+		"  " + s.green + "Included" + s.reset + "   Mask likely secrets in shell output and successful MCP results.\n" +
+		"  " + s.accent + "Optional" + s.reset + "   Block typed or pasted prompts containing likely secrets.\n"
+	if name == "claude-code" {
+		message += "             Also checks scheduled prompts and background agent reports.\n"
+	}
+	question := "\n" + s.accent + "› " + s.reset + s.bold + "Enable prompt blocking?" + s.reset + " " + s.accent + "[Y/n]" + s.reset + " "
 	reader := bufio.NewReader(in)
 	for {
-		if _, err := io.WriteString(out, message+"Enable prompt blocking? [Y/n] "); err != nil {
+		if _, err := io.WriteString(out, message+question); err != nil {
 			return false, err
 		}
 		answer, err := reader.ReadSlice('\n')
@@ -206,45 +223,46 @@ func askPrompts(name string, in io.Reader, out io.Writer) (bool, error) {
 			_, err := io.WriteString(out, "\n")
 			return reply != "n" && reply != "no", err
 		}
-		message = "Please answer yes or no. "
+		message = s.yellow + "Please answer yes or no." + s.reset + "\n"
 	}
 }
 
-func installSummary(name, path, script string, prompts bool) string {
+func installSummary(name, path, script string, prompts bool, s installStyle) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Redact configured for %s\n\n", agents[name].label)
-	if name == "codex" {
-		b.WriteString("  Shell output     Masked when a command ends, including failures\n")
-	} else {
-		b.WriteString("  Shell output     Masked, including failed commands\n")
+	fmt.Fprintf(&b, "%sRedact configured for %s%s\n\n", s.bold, agents[name].label, s.reset)
+	row := func(label, color, status, detail string) {
+		fmt.Fprintf(&b, "  %-15s%s%-11s%s%s\n", label, color, status, s.reset, detail)
 	}
-	b.WriteString("  MCP results      Masked on success. Errors pass through.\n")
+	if name == "codex" {
+		row("Shell output", s.green, "Masked", "When the command ends, even on failure")
+		row("Live output", s.yellow, "Unchecked", "While the command is running")
+	} else {
+		row("Shell output", s.green, "Masked", "Including failed commands")
+	}
+	row("MCP results", s.green, "Masked", "On success. Errors pass through.")
 	if prompts {
-		b.WriteString("  Prompts          Blocked on a likely secret. Edit and resubmit.\n")
+		row("Prompts", s.accent, "Blocked", "On a likely secret. Edit and resubmit.")
 	} else {
-		b.WriteString("  Prompts          Unchecked\n")
+		row("Prompts", s.yellow, "Unchecked", "Prompt blocking is off")
 	}
-	b.WriteString("  Unchecked        Direct file reads, attachments and tool arguments\n")
-	if name == "codex" {
-		b.WriteString("  Live output      Unchecked while a command is running\n")
-	}
+	row("Other inputs", s.yellow, "Unchecked", "Direct file reads, attachments and tool arguments")
 	if prompts || name == "codex" {
-		b.WriteString("  Local history    May retain the original text\n")
+		b.WriteString("\nLocal history may retain the original text.\n")
 	}
 	if script != "" && os.Getenv(projectName) != "" {
-		fmt.Fprintf(&b, "\nWarning: %s is set here. If set in your shell, failed commands pass through unchecked.\n", projectName)
+		fmt.Fprintf(&b, "\n%sWarning%s  %s is set here. If set in your shell, failed commands pass through unchecked.\n", s.yellow, s.reset, projectName)
 	}
 	fmt.Fprintf(&b, "\nSettings  %s\n", path)
 	if script != "" {
 		fmt.Fprintf(&b, "Wrapper   %s\n", script)
 	}
 	if name == "codex" {
-		b.WriteString("\nStart a new Codex session. In /hooks, review and trust\n  PostToolUse       redact hook codex\n")
+		b.WriteString("\n" + s.bold + "Start a new Codex session." + s.reset + " In " + s.accent + "/hooks" + s.reset + ", review and trust\n  PostToolUse       redact hook codex\n")
 		if prompts {
 			b.WriteString("  UserPromptSubmit  redact hook codex --prompts\n")
 		}
 	} else {
-		b.WriteString("\nStart a new Claude Code session to activate the hooks.\n")
+		b.WriteString("\n" + s.bold + "Start a new Claude Code session" + s.reset + " to activate the hooks.\n")
 	}
 	b.WriteString("\nAsk the agent to run  printf '%s=%s\\n' DB_PASSWORD hunter2; false\nExpect DB_PASSWORD=[REDACTED].\n\n")
 	if prompts {

@@ -244,6 +244,42 @@ func TestInstallWithoutQuestion(t *testing.T) {
 	}
 }
 
+func TestInstallFormatting(t *testing.T) {
+	was := isTerminal
+	t.Cleanup(func() { isTerminal = was })
+	for _, tc := range []struct {
+		name, term, noColor string
+		terminal, color     bool
+	}{
+		{"terminal", "xterm-256color", "", true, true},
+		{"no color", "xterm-256color", "1", true, false},
+		{"basic terminal", "dumb", "", true, false},
+		{"redirected", "xterm-256color", "", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			claudeDir(t, "{}")
+			t.Setenv("TERM", tc.term)
+			t.Setenv("NO_COLOR", tc.noColor)
+			var out, stderr bytes.Buffer
+			isTerminal = func(v any) bool { return tc.terminal || v != &out }
+			if code := run([]string{"install", "claude-code"}, strings.NewReader("\n"), &out, &stderr); code != 0 {
+				t.Fatalf("exit %d: %s", code, &stderr)
+			}
+			got := out.String()
+			if strings.Contains(got, "[Y/n]") != tc.terminal || strings.Contains(got, "\x1b[") != tc.color {
+				t.Fatalf("unexpected formatting: %q", out.String())
+			}
+			if tc.terminal && (!strings.Contains(got, "Included") || !strings.Contains(got, "Optional") ||
+				!strings.Contains(got, "Enable prompt blocking?")) {
+				t.Fatalf("missing prompt layout: %q", got)
+			}
+			if tc.color && !strings.Contains(got, "[Y/n]\x1b[0m ") {
+				t.Fatal("reset terminal style before reading the answer")
+			}
+		})
+	}
+}
+
 func TestInstallPromptCancelled(t *testing.T) {
 	was := isTerminal
 	t.Cleanup(func() { isTerminal = was })
