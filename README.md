@@ -51,7 +51,7 @@ Or take a file for Linux, macOS or Windows from the [latest release](https://git
 **Try it on a log of your own.** This prints where the secrets are and which rule found them, never the secrets:
 
 ```console
-$ redact --explain < app.log
+$ redact --explain app.log
 1:41 url-password
 2:13 named-value
 ```
@@ -109,6 +109,7 @@ Running it twice is safe: what is hidden already stays as it is.
 **On the command line:**
 
 ```sh
+redact app.log > clean.log                               # write to a separate file
 kubectl logs -f my-pod | redact                          # line by line, as they come
 kubectl get deploy my-app -o json | redact --json        # valid JSON in, valid JSON out
 redact -c 'terraform plan'                               # runs a command, and keeps its exit code
@@ -179,7 +180,7 @@ No redactor catches everything. **Limit what an agent can read as well.**
 
 **Does it send anything anywhere?** No. Redaction happens locally, and `redact` never contacts a provider to check whether a key works. A command you run with `redact -c` still has its usual network access. [How redaction works with commands and agents](SECURITY.md#commands-and-agents)
 
-**Can I use it from Python, JavaScript or a shell script?** Through the command: it reads standard input and writes standard output.
+**Can I use it from Python, JavaScript or a shell script?** Through the command: it reads a file or standard input and writes to standard output.
 
 **Does it clean `kubectl get secret -o yaml`?** Yes, every value, and also the copy of them that `kubectl apply` leaves in the `last-applied-configuration` annotation.
 

@@ -1,4 +1,4 @@
-// Redact reads logs, JSON or YAML from standard input, hides the passwords, API
+// Redact reads logs, JSON or YAML from a file or standard input, hides the passwords, API
 // keys and tokens in it, and writes the rest unchanged.
 //
 //	kubectl logs -f my-pod | redact
@@ -25,11 +25,11 @@ import (
 	"github.com/skyhook-io/redact/internal/engine"
 )
 
-const usageText = `Usage: redact [--json] [--explain] < input > output
+const usageText = `Usage: redact [--json] [--explain] [file]
        redact -c 'command'
        redact install claude-code|codex
 
-Reads text or JSON, hides the secrets in it, and writes the rest unchanged.
+Reads one file or standard input (-) and writes redacted text to standard output.
 
 Flags:
   -c 'command'
@@ -54,7 +54,7 @@ Examples:
   echo 'password=hunter2' | redact
   kubectl logs -f my-pod | redact
   kubectl get deploy my-app -o json | redact --json
-  redact --explain < app.log
+  redact --explain app.log
   redact -c 'terraform plan'
 `
 
@@ -150,8 +150,8 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "redact: %s; redact -h lists the flags\n", msg)
 		return 2
 	}
-	if fs.NArg() > 0 {
-		fmt.Fprintf(errOut, "redact: unexpected argument %q; it reads standard input: redact < file\n", fs.Arg(0))
+	if fs.NArg() > 1 || fs.NArg() == 1 && (command != nil || *showVersion) {
+		fmt.Fprintln(errOut, "redact: expected one input file, or none with -c or --version")
 		return 2
 	}
 	if *showVersion {
@@ -168,6 +168,24 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 			return report(errors.New("-c needs real files"), errOut)
 		}
 		return runCommand(*command, i, o, e)
+	}
+	if path := fs.Arg(0); fs.NArg() == 1 && path != "-" {
+		file, err := os.Open(path)
+		if err != nil {
+			return report(err, errOut)
+		}
+		defer file.Close()
+		info, err := file.Stat()
+		if err != nil {
+			return report(err, errOut)
+		}
+		if info.IsDir() {
+			return report(errors.New("expected a file, got a directory"), errOut)
+		}
+		if dst, ok := out.(*os.File); ok && info.Mode().IsRegular() && sameFile(file, dst) {
+			return report(errors.New("input and output are the same file"), errOut)
+		}
+		in = file
 	}
 	if *asJSON {
 		return report(runJSON(in, out, *explain), errOut)
