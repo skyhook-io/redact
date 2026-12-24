@@ -370,7 +370,7 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		if s, ok := val.(string); ok && !ctx.secretData && namesSecretKey(m, k, s) {
 			child = walkCtx{depth: ctx.depth + 1}
 		}
-		child.custom = w.rules.fields != nil && customValue(w.rules, m, k, ctx.custom)
+		child.custom = w.rules.idx != nil && w.rules.idx.fields != nil && customValue(w.rules, m, k, ctx.custom)
 		if w.collect {
 			w.path = append(w.path, pathStep{key: k, index: -1})
 		}
@@ -465,7 +465,7 @@ func (w *walker) walkStringMap(m map[string]string, ctx walkCtx) (map[string]str
 				child.header = headerLine(m[f])
 			}
 		}
-		child.custom = w.rules.fields != nil && customValue(w.rules, m, k, ctx.custom)
+		child.custom = w.rules.idx != nil && w.rules.idx.fields != nil && customValue(w.rules, m, k, ctx.custom)
 		if w.collect {
 			w.path = append(w.path, pathStep{key: k, index: -1})
 		}

@@ -184,7 +184,24 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 		bare = plural && startsLine(line, outer)
 	}
 	for i := at + 1; ; {
-		if i = skipHSpace(line, i); i < len(line) && line[i] == '{' {
+		i = skipHSpace(line, i)
+		if n.explicit && f == formField && i < len(line) && (line[i] == '{' || line[i] == '[' && !strings.HasPrefix(line[i:], Marker)) {
+			// Only direct scalar elements inherit a configured field name.
+			// The same name may occur inside the container. Let the index
+			// visit it and bound the work we could repeat there.
+			n.unsure = true
+			limit := min(len(line), at+maxHarmlessLen)
+			if i >= limit {
+				return out, next
+			}
+			i = skipHSpace(line, containerEnd(line[:limit], i))
+			if i >= limit || line[i] != ',' {
+				return out, next
+			}
+			i++
+			continue
+		}
+		if i < len(line) && line[i] == '{' {
 			return out, next // "passwords": [{"id": 1}]
 		}
 		v, after, ok := quoted(line, i)

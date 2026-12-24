@@ -16,10 +16,7 @@ type Config struct {
 }
 
 // Rules is immutable. The zero value uses the built-in index.
-type Rules struct {
-	idx    *index
-	fields map[string]struct{}
-}
+type Rules struct{ idx *index }
 
 func (r Rules) index() *index {
 	if r.idx == nil {
@@ -41,19 +38,20 @@ func Compile(c Config, validateOnly bool) (Rules, error) {
 		return Rules{}, fmt.Errorf("at most %d custom rules", maxRules)
 	}
 	var r Rules
+	var fields map[string]struct{}
 	var ds []detector
 	if len(c.Fields) > 0 {
-		r.fields = make(map[string]struct{}, len(c.Fields))
+		fields = make(map[string]struct{}, len(c.Fields))
 	}
 	for i, s := range c.Fields {
 		if !validName(s, minAnchor, maxNameLen) || strings.HasSuffix(s, ".") {
 			return Rules{}, fmt.Errorf("fields[%d]: use 3 to %d ASCII letters, digits, dots, underscores or hyphens, including a letter or digit and no trailing dot", i, maxNameLen)
 		}
 		key := strings.ToLower(s)
-		if _, ok := r.fields[key]; ok {
+		if _, ok := fields[key]; ok {
 			return Rules{}, fmt.Errorf("fields[%d]: duplicate field (case insensitive)", i)
 		}
-		r.fields[key] = struct{}{}
+		fields[key] = struct{}{}
 		ds = append(ds, detector{id: customField, anchors: []string{key}, fold: true, match: fieldMatcher(len(key))})
 	}
 	for _, id := range slices.Sorted(maps.Keys(c.Patterns)) {
@@ -80,6 +78,7 @@ func Compile(c Config, validateOnly bool) (Rules, error) {
 	if !validateOnly {
 		r.idx = newIndex(slices.Concat(builtins(), ds))
 		r.idx.customStart = len(builtins())
+		r.idx.fields = fields
 	}
 	return r, nil
 }
@@ -110,13 +109,13 @@ func patternMatcher(re *regexp.Regexp) func(string, int, int, []Finding) ([]Find
 }
 
 func (r Rules) hasField(s string) bool {
-	if len(r.fields) == 0 || len(s) < minAnchor || len(s) > maxNameLen {
+	if r.idx == nil || r.idx.fields == nil || len(s) < minAnchor || len(s) > maxNameLen {
 		return false
 	}
 	var buf [maxNameLen]byte
 	for i := range len(s) {
 		buf[i] = lowerASCII(s[i])
 	}
-	_, ok := r.fields[string(buf[:len(s)])]
+	_, ok := r.idx.fields[string(buf[:len(s)])]
 	return ok
 }

@@ -9,6 +9,9 @@ import (
 	"github.com/skyhook-io/redact"
 )
 
+// Existing callers can compare a Lines value with its zero value.
+var _ = redact.Lines{} == redact.Lines{}
+
 func TestCustomRedactor(t *testing.T) {
 	c := redact.Config{Fields: []string{"internal_ref"}, Patterns: map[string]string{"acme": "acme_[0-9]+"}}
 	r, err := redact.New(c)

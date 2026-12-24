@@ -26,17 +26,19 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 			if val == len(line) {
 				return append(out, Finding{Start: end, End: end, opens: opensPair}), end
 			}
-			return fieldScalar(line, val, n, false, out)
+			return configuredValue(line, val, n, false, out)
 		}
 		start, i := n.outer()
 		i = skipHSpace(line, i)
 		if op := assignOpLen(line, i); op != 0 {
 			val := skipHSpace(line, i+op)
-			if val < len(line) && (line[val] == '{' || line[val] == '[' && !strings.HasPrefix(line[val:], Marker)) {
-				stop := assignmentEnd(line, val)
-				return append(out, Finding{Start: val, End: stop}), stop
+			out, after := assignedValue(line, val, n, out, false)
+			// A Terraform plan prints both the old and the new value.
+			i = skipHSpace(line, after)
+			if strings.HasPrefix(line[i:], "->") {
+				return assignedValue(line, skipHSpace(line, i+2), n, out, true)
 			}
-			return fieldScalar(line, val, n, false, out)
+			return out, after
 		}
 		if i == len(line) || line[i] != ':' || isColonExcluded(line, i) {
 			return out, end
@@ -49,53 +51,58 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 			}
 			return out, end
 		}
-		if line[val] == '[' && !strings.HasPrefix(line[val:], Marker) {
-			if isBlank(line[val+1:]) {
-				return append(out, Finding{Start: end, End: end, opens: opensHeaders}), end
-			}
-			f := formAssign
-			if n.quote != 0 {
-				f = formField
-			}
-			n.explicit = true
-			return hideList(line, val, f, n, out, end)
-		}
-		if line[val] == '{' && n.quote != 0 {
-			// A JSON wrapper such as {"pin":{"type":"string","value":"..."}}.
-			fields := line[:min(len(line), val+maxHarmlessLen)]
-			for j := skipHSpace(fields, val+1); j < len(fields) && fields[j] != '}'; j++ {
-				if fields[j] == '"' && strings.HasPrefix(fields[j:], `"value"`) {
-					if v, ok := valueField(line, j); ok {
-						return fieldScalar(line, v, n, false, out)
-					}
-				}
-			}
-			if whole && isBlank(line[val+1:]) {
-				return append(out, Finding{Start: end, End: end, opens: opensValue}), end
-			}
-			return out, end
-		}
 		// Unquoted headers may follow a log prefix or appear inside a
 		// quoted command or message. Keep the enclosing string intact.
-		if !whole && n.quote == 0 {
+		if !whole && n.quote == 0 && line[val] != '[' {
 			q := val + countBackslashesForward(line, val)
 			if q < len(line) && line[q] != '"' && line[q] != '\'' {
-				from := max(0, start-4096)
-				if j := strings.LastIndexAny(line[from:start], "\"'"); j >= 0 {
-					open := from + j
+				if open := enclosingQuote(line, start); open >= 0 {
 					stop, _ := scanQuoted(line, val, line[open], backslashes(line, open))
 					line = line[:stop]
 				}
 				whole = true
 			}
 		}
-		return fieldScalar(line, val, n, whole, out)
+		return configuredValue(line, val, n, whole, out)
 	}
 }
 
-// assignmentEnd consumes a bracketed assignment including spaces, quoted
-// delimiters and an attached suffix such as the one in {SSHA}abc.
-func assignmentEnd(line string, at int) int {
+// Only a quote still open at the header delimits its value. An earlier
+// msg="denied" must not cut a header off at the first quoted parameter.
+func enclosingQuote(line string, at int) int {
+	for i := max(0, at-4096); i < at; {
+		q := line[i]
+		if q != '"' && q != '\'' || q == '\'' && i > 0 && isWord(line[i-1]) && isWord(line[i+1]) {
+			i++
+			continue
+		}
+		end, after := scanQuoted(line[:at], i+1, q, backslashes(line, i))
+		if end == at {
+			return i
+		}
+		i = after
+	}
+	return -1
+}
+
+func assignedValue(line string, at int, n name, out []Finding, afterArrow bool) ([]Finding, int) {
+	if at >= len(line) {
+		return out, at
+	}
+	if line[at] == '{' || line[at] == '[' && !strings.HasPrefix(line[at:], Marker) {
+		// Include an attached suffix, as in {SSHA}abc.
+		stop := scanUnquoted(line, containerEnd(line, at))
+		return append(out, Finding{Start: at, End: stop}), stop
+	}
+	if strings.HasPrefix(line[at:], "null") && (at+4 == len(line) || isSpace(line[at+4])) &&
+		(afterArrow || strings.HasPrefix(line[skipHSpace(line, at+4):], "->")) {
+		return out, at + 4
+	}
+	return fieldScalar(line, at, n, false, out)
+}
+
+// containerEnd skips a bracketed value, including nested and quoted delimiters.
+func containerEnd(line string, at int) int {
 	depth := 0
 	for i := at; i < len(line); i++ {
 		switch line[i] {
@@ -107,11 +114,70 @@ func assignmentEnd(line string, at int) int {
 		case '}', ']':
 			depth--
 			if depth == 0 {
-				return scanUnquoted(line, i+1)
+				return i + 1
 			}
 		}
 	}
 	return len(line)
+}
+
+// Direct fields, name/value pairs and their continuation lines use the
+// same rules for scalar arrays and objects with a nested value field.
+func configuredValue(line string, at int, n name, whole bool, out []Finding) ([]Finding, int) {
+	if at >= len(line) {
+		return out, at
+	}
+	// Stay at the wrapper's own level. A value inside a metadata
+	// object is unrelated, and a quoted label can itself contain braces.
+	limit := min(len(line), at+maxHarmlessLen)
+	for line[at] == '{' && n.quote != 0 {
+		if isBlank(line[at+1:]) {
+			return append(out, Finding{Start: at, End: at, opens: opensValue}), at + 1
+		}
+		v, ok := wrappedValue(line, at, limit)
+		if !ok {
+			return out, at + 1
+		}
+		at = v
+	}
+	if line[at] == '[' && !strings.HasPrefix(line[at:], Marker) {
+		if isBlank(line[at+1:]) {
+			return append(out, Finding{Start: at, End: at, opens: opensHeaders}), at + 1
+		}
+		f := formAssign
+		if n.quote != 0 {
+			f = formField
+		}
+		n.explicit = true
+		return hideList(line, at, f, n, out, at+1)
+	}
+	return fieldScalar(line, at, n, whole, out)
+}
+
+func wrappedValue(line string, at, limit int) (int, bool) {
+	for i := at + 1; i < limit; {
+		switch line[i] {
+		case '}':
+			return 0, false
+		case '{', '[':
+			i = containerEnd(line[:limit], i)
+		case '"', '\\':
+			key, after, ok := quoted(line[:limit], i)
+			if !ok {
+				i++
+				continue
+			}
+			if eqFold(line[key.start:key.end], "value") {
+				if v, ok := valueField(line, i); ok {
+					return v, true
+				}
+			}
+			i = after
+		default:
+			i++
+		}
+	}
+	return 0, false
 }
 
 // fieldScalar sees a single value, never an arbitrary subtree. A standalone
@@ -133,6 +199,9 @@ func fieldScalar(line string, at int, n name, whole bool, out []Finding) ([]Find
 		f.Start = q + 1
 		f.End, after = scanQuoted(line, f.Start, line[q], k)
 		if whole && after == f.End && after == len(line) && k == 0 {
+			if line[f.Start:f.End] == Marker {
+				f.End = f.Start
+			}
 			f.opens = opensQuoted
 			return append(out, f), after
 		}
@@ -281,22 +350,19 @@ func (p *pendingField) next(raw string, offset int, out []Finding) []Finding {
 		return out
 	}
 	count := len(out)
-	out, _ = fieldScalar(line, at, n, true, out)
-	if len(out) == count {
-		return out
-	}
-	f := &out[count]
-	if f.opens != opensNothing {
-		p.kind = f.opens
-		if f.opens == opensQuoted {
-			p.quote = line[f.Start-1]
+	out, _ = configuredValue(line, at, n, true, out)
+	for i := count; i < len(out); i++ {
+		f := &out[i]
+		if f.opens != opensNothing {
+			p.start(line, f.opens, f.Start)
+			if f.Start == f.End {
+				return out[:i]
+			}
+			f.opens = opensNothing
 		}
-		if f.Start == f.End {
-			return out[:count]
-		}
-		f.opens = opensNothing
+		f.Rule = customField
+		f.Start += offset
+		f.End += offset
 	}
-	f.Start += offset
-	f.End += offset
 	return out
 }

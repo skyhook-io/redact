@@ -10,7 +10,8 @@ import "slices"
 // there are hardly matters.
 type index struct {
 	detectors   []detector
-	customStart int // first user rule, or zero for the default index
+	customStart int                 // first user rule, or zero for the default index
+	fields      map[string]struct{} // explicit field names, folded to lowercase
 	// present has a 1 at each hash that an anchor has. table, which is smaller,
 	// maps the low bits of the hash to a group of entries, or to 0.
 	present [hashMask + 1]byte

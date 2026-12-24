@@ -25,29 +25,44 @@ type configuration struct {
 // No directory search: starting a command in someone else's checkout must
 // never load their rules. Only an absent implicit file is optional.
 func loadConfig(explicit *string, validateOnly bool) (configuration, error) {
-	var path string
+	var path, home string
 	if explicit != nil {
 		path = *explicit
 		if path == "" {
 			return configuration{}, errors.New("--config needs a file path")
 		}
 	} else {
-		home, err := os.UserHomeDir()
+		var err error
+		home, err = os.UserHomeDir()
 		if err != nil || !filepath.IsAbs(home) {
 			return configuration{}, nil
 		}
 		if home == os.DevNull {
 			return configuration{}, nil
 		}
+		home = filepath.Clean(home)
 		path = filepath.Join(home, ".config", "redact", "rules.json")
 	}
 	info, err := os.Stat(path)
-	// A non-directory parent also rules out a default file. Lstat the
-	// final component so a broken rules.json symlink is still an error.
+	// The optional file can be absent, but a broken link to it or either
+	// config directory must not silently turn off the user's rules.
 	if explicit == nil && (errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)) {
-		if _, linkErr := os.Lstat(path); errors.Is(linkErr, os.ErrNotExist) || errors.Is(linkErr, syscall.ENOTDIR) {
-			return configuration{}, nil
+		for p := path; p != home; p = filepath.Dir(p) {
+			entry, e := os.Lstat(p)
+			if errors.Is(e, os.ErrNotExist) || errors.Is(e, syscall.ENOTDIR) {
+				continue
+			}
+			if e != nil {
+				return configuration{}, e
+			}
+			if entry.Mode()&os.ModeSymlink != 0 {
+				if _, e = os.Stat(p); e != nil {
+					return configuration{}, e
+				}
+			}
+			break
 		}
+		return configuration{}, nil
 	}
 	if err != nil {
 		return configuration{}, err

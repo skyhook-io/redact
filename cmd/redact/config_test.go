@@ -41,6 +41,8 @@ func TestCustomModes(t *testing.T) {
 		{[]string{"--config", other}, "internal_ref=ok other=yes", "internal_ref=ok other=[REDACTED]", 0},
 		{[]string{"--check"}, "acme_ok", "", 1},
 		{[]string{"--check"}, "ok", "", 0},
+		{[]string{"--explain"}, "internal_ref: \"[REDACTED]\n  [REDACTED]\"", "", 0},
+		{[]string{"--explain"}, "internal_ref: \"[REDACTED]\n  still-secret\"", "2:3 custom-field\n", 0},
 		{[]string{"--config", path, "--explain"}, "internal_ref=one\nacme_test", "1:14 custom-field\n2:1 custom.acme\n", 0},
 		{[]string{"--json"}, `{"internal_ref":"ok"}`, "{\"internal_ref\":\"[REDACTED]\"}\n", 0},
 		{[]string{"--jsonl", "--check"}, `{"x":"acme_ok"}`, "", 1},
@@ -69,6 +71,27 @@ func TestCustomHooks(t *testing.T) {
 				t.Errorf("%s: %s", agent, s)
 			}
 		}
+	}
+}
+
+func TestCustomBrokenConfigLink(t *testing.T) {
+	for _, component := range []string{".config", ".config/redact", ".config/redact/rules.json"} {
+		t.Run(component, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			link := filepath.Join(home, component)
+			if err := os.MkdirAll(filepath.Dir(link), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join(home, "missing"), link); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			var out, stderr bytes.Buffer
+			if code := run(nil, strings.NewReader("internal_ref=abc"), &out, &stderr); code != 2 || out.Len() != 0 || !strings.Contains(stderr.String(), link) {
+				t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), stderr.String())
+			}
+		})
 	}
 }
 

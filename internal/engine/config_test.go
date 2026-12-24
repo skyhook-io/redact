@@ -20,6 +20,24 @@ func TestCustomRules(t *testing.T) {
 	r := customRules(t, Config{Fields: []string{"X-Acme-Auth", "internal_ref", "token", "pin", "billingCredential", "Acme-Auth"}, Patterns: map[string]string{"acme": `acme_(live|test)_[a-z0-9]{3,}`, "int": `INT-[a-f0-9]+\b`}})
 	for _, tc := range []struct{ in, want string }{
 		{"-internal_ref=old --internal_ref=abc foo-internal_ref=yes", "-internal_ref=[REDACTED] --internal_ref=[REDACTED] foo-internal_ref=yes"},
+		{`~ internal_ref = "old" -> "new"`, `~ internal_ref = "[REDACTED]" -> "[REDACTED]"`},
+		{`+ internal_ref = null -> "new"`, `+ internal_ref = null -> "[REDACTED]"`},
+		{`internal_ref=null`, `internal_ref=[REDACTED]`},
+		{`internal_ref = ""  ->   "new" next=ok`, `internal_ref = ""  ->   "[REDACTED]" next=ok`},
+		{`internal_ref = "old" -> null`, `internal_ref = "[REDACTED]" -> null`},
+		{`internal_ref = ["old"] -> ["new"]`, `internal_ref = [REDACTED] -> [REDACTED]`},
+		{`msg="denied" X-Acme-Auth: HMAC key="id", sig="SECRET"`, `msg="denied" X-Acme-Auth: [REDACTED]`},
+		{`msg='denied' X-Acme-Auth: HMAC key='id', sig='SECRET'`, `msg='denied' X-Acme-Auth: [REDACTED]`},
+		{`{"msg":"can't X-Acme-Auth: abc","status":401}`, `{"msg":"can't X-Acme-Auth: [REDACTED]","status":401}`},
+		{`{"msg":"\"hi\" X-Acme-Auth: abc","status":401}`, `{"msg":"\"hi\" X-Acme-Auth: [REDACTED]","status":401}`},
+		{`{"name":"internal_ref","value":["a","b",123,false]}`, `{"name":"internal_ref","value":["[REDACTED]","[REDACTED]","[REDACTED]",false]}`},
+		{`{"name":"internal_ref","value":{"meta":{"value":"public"},"label":"}","value":"word"}}`, `{"name":"internal_ref","value":{"meta":{"value":"public"},"label":"}","value":"[REDACTED]"}}`},
+		{`{"pin":[{"pin":"nested"},"outer"]}`, `{"pin":[{"pin":"[REDACTED]"},"[REDACTED]"]}`},
+		{`{"name":"internal_ref","value":[{"label":"public"},"word",["public"],2]}`, `{"name":"internal_ref","value":[{"label":"public"},"[REDACTED]",["public"],"[REDACTED]"]}`},
+		{`{"key":"internal_ref","value":{"type":"public","value":"word"}}`, `{"key":"internal_ref","value":{"type":"public","value":"[REDACTED]"}}`},
+		{`{"name":"internal_ref","value":{"label":"public"}}`, `{"name":"internal_ref","value":{"label":"public"}}`},
+		{`{"internal_ref":{"value":["one","two"]}}`, `{"internal_ref":{"value":["[REDACTED]","[REDACTED]"]}}`},
+		{"- name: internal_ref\n  value: [one, two]", "- name: internal_ref\n  value: [[REDACTED], [REDACTED]]"},
 		{"> X-Acme-Auth: Custom abc", "> X-Acme-Auth: [REDACTED]"},
 		{"curl -H 'X-Acme-Auth: Custom abc' example.com", "curl -H 'X-Acme-Auth: [REDACTED]' example.com"},
 		{`{"msg":"denied X-Acme-Auth:","status":401}`, `{"msg":"denied X-Acme-Auth:","status":401}`},
@@ -146,6 +164,40 @@ func TestCustomForms(t *testing.T) {
 	}
 }
 
+func TestCustomPairContainers(t *testing.T) {
+	r := customRules(t, Config{Fields: []string{"internal_ref"}})
+	for _, value := range []any{[]any{"one", "two", 3, nil}, map[string]any{"label": "public", "value": "hidden"}, map[string]any{"value": []any{"a", "b"}}} {
+		in := map[string]any{"name": "internal_ref", "value": value}
+		obj, err := r.Object(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, indent := range []string{"", "  "} {
+			src, err := Encode(in, indent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dst, err := Encode(obj, indent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, want := string(src), string(dst)
+			if got := r.Text(raw); got != want {
+				t.Errorf("%s: got %s, want %s", raw, got, want)
+			}
+			stream := Stream{Rules: r}
+			var b strings.Builder
+			for line := range strings.Lines(raw) {
+				b.WriteString(stream.Text(stream.Next(line)))
+			}
+			b.WriteString(stream.Text(stream.Rest()))
+			if b.String() != want {
+				t.Errorf("stream %s: got %s, want %s", raw, b.String(), want)
+			}
+		}
+	}
+}
+
 func TestCustomTemplate(t *testing.T) {
 	r := customRules(t, Config{Patterns: map[string]string{"acme": "acme_[a-z]+"}})
 	obj := map[string]any{"kind": "Secret", "apiVersion": "v1", "stringData": map[string]string{"private": "${acme_example}", "other": "${OTHER}"}}
@@ -225,6 +277,7 @@ func TestCustomHostile(t *testing.T) {
 	r := customRules(t, Config{Fields: []string{"pin"}, Patterns: map[string]string{"acme": "acme_[a-z]{8,}"}})
 	checkHostile(t, 2<<10, []hostileUnit{
 		{"", `\"pin: \"x\" `}, {"", "pin: [abc] "}, {"", "pin=[{"}, {"", "pin="},
+		{"", `{"pin":[`}, {"", `"pin":{"value":`}, {"", `msg="ok" pin: abc `},
 		{"", "acme_a "}, {"", "acme_abcdefgh "}, {"pin: ", "acme_!"}, {"", "name: pin\nvalue: abc\n"},
 	}, r.Text)
 }
