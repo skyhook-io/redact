@@ -27,7 +27,7 @@ import (
 
 const usageText = `Usage: redact [--config file] [--json | --jsonl] [--explain | --check] [file]
        redact [--config file] -c 'command'
-       redact install claude-code|codex [--prompts]
+       redact install claude-code|codex [--prompts | --no-prompts]
 
 Reads one file or standard input (-) and writes redacted text to standard output.
 
@@ -52,7 +52,9 @@ Flags:
 Coding agents:
   redact install claude-code    hide secrets in shell output and MCP results
   redact install codex          before the agent reads them
-    --prompts                   also block prompts containing likely secrets
+    --prompts                   block prompts containing likely secrets
+    --no-prompts                leave prompts unchecked
+                                first terminal install asks, reinstalls keep your choice
   redact uninstall ...          undo that (--prompts removes only prompt blocking)
   redact doctor [agent]         check local setup for claude-code or codex
   redact hook [codex]           check tool results (--prompts for submissions)
@@ -91,10 +93,18 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 2
 	}
 	if len(args) > 0 && (args[0] == "hook" || args[0] == "install" || args[0] == "uninstall" || args[0] == "doctor") {
-		prompts := false
-		if i := slices.Index(args, "--prompts"); i > 0 && args[0] != "doctor" {
-			prompts = true
-			args = slices.Delete(args, i, i+1)
+		var choice string
+		i := slices.Index(args, "--prompts")
+		if args[0] == "install" && i < 0 {
+			i = slices.Index(args, "--no-prompts")
+		}
+		if i > 0 && args[0] != "doctor" {
+			choice = args[i]
+			args = slices.Concat(args[:i], args[i+1:])
+			if slices.Contains(args, "--prompts") || slices.Contains(args, "--no-prompts") {
+				fmt.Fprintln(errOut, "redact: choose only one prompt option")
+				return 2
+			}
 		}
 		known := len(args) == 2
 		if known {
@@ -104,14 +114,14 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		case args[0] == "doctor" && (len(args) == 1 || known):
 			return report(doctor(args[1:], out), errOut)
 		case args[0] == "hook" && (len(args) == 1 || known):
-			if prompts {
+			if choice == "--prompts" {
 				return report(runPromptHook(known && args[1] == "codex", in, out), errOut)
 			}
 			return report(runHook(known && args[1] == "codex", in, out), errOut)
 		case args[0] == "install" && known:
-			return report(install(args[1], prompts, out), errOut)
+			return report(install(args[1], choice, in, out), errOut)
 		case args[0] == "uninstall" && known:
-			return report(uninstall(args[1], prompts, out), errOut)
+			return report(uninstall(args[1], choice == "--prompts", out), errOut)
 		}
 		names := strings.Join(slices.Sorted(maps.Keys(agents)), " or ")
 		fmt.Fprintf(errOut, "redact: hook, install, doctor and uninstall go with %s\n", names)
@@ -120,10 +130,10 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 	return runFlags(args, in, out, errOut)
 }
 
-// isTerminal tells whether in is a terminal, where nobody has piped anything.
+// isTerminal checks either end of an interactive exchange.
 // /dev/null is a device too, but redact < /dev/null must print nothing.
-var isTerminal = func(in io.Reader) bool {
-	f, ok := in.(*os.File)
+var isTerminal = func(stream any) bool {
+	f, ok := stream.(*os.File)
 	if !ok {
 		return false
 	}

@@ -100,13 +100,13 @@ Or do it yourself:
 
 ```sh
 redact install claude-code
-redact install codex          # then trust the hook: /hooks in Codex
+redact install codex          # then review and trust the hooks in /hooks
 redact doctor                 # check local settings and a sample redaction
 ```
 
 This works on macOS, Linux and WSL. From then on, the agent gets the output of shell commands and the results of MCP tools without the secrets in them, also when a command fails. `redact uninstall ...` undoes it. For opencode there is [a short plugin](docs/agents.md#opencode), and for others [an instruction](docs/agents.md#other-agents).
 
-**Pasting logs into a prompt?** [Opt in to prompt protection](docs/agents.md#prompt-protection). Claude Code and Codex can block a prompt that contains a likely secret. For automatic masking, try the opencode plugin or the single-session Claude Code mod in this repository.
+**Pasting logs into a prompt?** On first install in a terminal, press Enter to [block prompts containing likely secrets](docs/agents.md#prompt-protection) or answer `n` to skip. The installer shows what it masks, blocks and leaves unchecked. For scripts, use `--prompts` or `--no-prompts`. For automatic masking, try the opencode plugin or the single-session Claude Code mod.
 
 It does not cover files that the agent opens, MCP calls that fail, or in Codex the output of a command that is still running. **[How it works with each agent, and what it doesn't cover](docs/agents.md)**
 

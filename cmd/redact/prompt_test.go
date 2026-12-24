@@ -165,3 +165,101 @@ func TestPromptSettingsSurviveUpgrade(t *testing.T) {
 		})
 	}
 }
+
+func TestInstallPromptChoice(t *testing.T) {
+	was := isTerminal
+	t.Cleanup(func() { isTerminal = was })
+	isTerminal = func(any) bool { return true }
+
+	for name, a := range agents {
+		for _, tc := range []struct {
+			answer string
+			on     bool
+		}{
+			{"\n", true}, {"YES\n", true}, {"n\n", false}, {"maybe\n No \n", false},
+		} {
+			t.Run(name+"/"+strings.TrimSpace(tc.answer), func(t *testing.T) {
+				dir := claudeDir(t, "{}")
+				path := filepath.Join(dir, a.file)
+				const other = `{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"other"}]}]}}`
+				if err := os.WriteFile(path, []byte(other), 0600); err != nil {
+					t.Fatal(err)
+				}
+				var out, stderr bytes.Buffer
+				if code := run([]string{"install", name}, strings.NewReader(tc.answer), &out, &stderr); code != 0 {
+					t.Fatalf("install failed: %s", &stderr)
+				}
+				summary := out.String()
+				for _, item := range []string{"[Y/n]", "Shell output", "MCP results", "Prompts", "Direct file reads", "attachments", "tool arguments"} {
+					if !strings.Contains(summary, item) {
+						t.Errorf("missing %q in %s", item, summary)
+					}
+				}
+				if name == "codex" && (!strings.Contains(summary, "/hooks") || !strings.Contains(summary, "Live output") ||
+					strings.Contains(summary, "UserPromptSubmit") != tc.on) {
+					t.Errorf("incorrect Codex setup guidance: %s", summary)
+				}
+				if strings.Contains(summary, "Blocked") != tc.on || strings.Contains(summary, "Turn on prompt blocking") == tc.on {
+					t.Errorf("wrong prompt state: %s", summary)
+				}
+				before := read(t, path)
+				if strings.Contains(before, promptEvent) != tc.on || !strings.Contains(before, "other") {
+					t.Fatalf("incorrect settings: %s", before)
+				}
+				if got := mustRun(t, "install", name); strings.Contains(got, "[Y/n]") || read(t, path) != before {
+					t.Errorf("reinstall should keep the choice: %s", got)
+				}
+			})
+		}
+	}
+}
+
+func TestInstallWithoutQuestion(t *testing.T) {
+	was := isTerminal
+	t.Cleanup(func() { isTerminal = was })
+	for _, redirect := range []string{"stdin", "stdout"} {
+		dir := claudeDir(t, "{}")
+		in := strings.NewReader("yes\n")
+		var out, stderr bytes.Buffer
+		isTerminal = func(v any) bool {
+			if redirect == "stdin" {
+				return v != in
+			}
+			return v != &out
+		}
+		if code := run([]string{"install", "codex"}, in, &out, &stderr); code != 0 || in.Len() != 4 ||
+			strings.Contains(out.String(), "[Y/n]") || strings.Contains(read(t, filepath.Join(dir, "hooks.json")), promptEvent) {
+			t.Errorf("redirected %s: exit %d, %s %s", redirect, code, &out, &stderr)
+		}
+	}
+	isTerminal = func(any) bool { return true }
+	for _, first := range []string{"--prompts", "--no-prompts"} {
+		dir := claudeDir(t, "{}")
+		for _, option := range []string{first, "--prompts", "--no-prompts"} {
+			got := mustRun(t, "install", option, "claude-code")
+			if strings.Contains(got, "[Y/n]") || strings.Contains(read(t, filepath.Join(dir, "settings.json")), promptEvent) != (option == "--prompts") {
+				t.Fatalf("install %s: %s", option, got)
+			}
+		}
+	}
+}
+
+func TestInstallPromptCancelled(t *testing.T) {
+	was := isTerminal
+	t.Cleanup(func() { isTerminal = was })
+	isTerminal = func(any) bool { return true }
+	dir := claudeDir(t, "{}")
+	for _, args := range [][]string{
+		{"install", "claude-code"},
+		{"install", "claude-code", "--prompts", "--no-prompts"},
+		{"uninstall", "claude-code", "--no-prompts"},
+	} {
+		var out, stderr bytes.Buffer
+		if run(args, strings.NewReader(""), &out, &stderr) == 0 || read(t, filepath.Join(dir, "settings.json")) != "{}" {
+			t.Fatalf("unexpected install for %v: %s %s", args, &out, &stderr)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "redact-shell")); !os.IsNotExist(err) {
+			t.Fatalf("unexpected wrapper: %v", err)
+		}
+	}
+}

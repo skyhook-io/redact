@@ -13,9 +13,11 @@ Or do it yourself:
 | Agent | Setup | Shell output | Failed commands | MCP results |
 |---|---|:-:|:-:|:-:|
 | [Claude Code](#claude-code) | `redact install claude-code` | ✓ | ✓ | ✓ |
-| [Codex](#codex) | `redact install codex`, then trust it in `/hooks` | ✓ once it ends | ✓ | ✓ |
+| [Codex](#codex) | `redact install codex`, then review and trust the hooks in `/hooks` | ✓ once it ends | ✓ | ✓ |
 | [opencode](#opencode) | a plugin of a few lines | ✓ | ✓ | ✓ |
 | [others](#other-agents) | an instruction | if the agent follows it | if the agent follows it | – |
+
+On first install in a terminal, Claude Code and Codex users can also choose [prompt protection](#prompt-protection). Press Enter to enable blocking or answer `n` to skip. Check the coverage summary and activation steps at the end.
 
 This is for macOS, Linux and WSL. We tried it with Claude Code 2.1.353, Codex 0.179.0 and opencode 1.18.5.
 
@@ -40,7 +42,7 @@ It hides what is printed by accident. It doesn't stop an agent that sets out to 
 
 ## Prompt protection
 
-The setup above leaves prompts alone. Choose how to handle a log you paste into a prompt. Try it with an invented value like `DB_PASSWORD=sample_test_123`.
+The installer offers to block a prompt so you can edit it. Separate plugins can mask the text and continue. Test with an invented value like `DB_PASSWORD=sample_test_123`.
 
 ### Mask and continue
 
@@ -57,7 +59,7 @@ The mod previews changes to larger pastes in the draft and rechecks the full tex
 
 ### Block and resubmit
 
-Add `--prompts` to install a submission hook alongside the usual tool hooks. Choose the command for your client. With the Claude mod, the hook checks the rewritten text.
+Use `--prompts` to enable blocking or `--no-prompts` to disable it without a question. Both install the tool hooks. With the Claude mod, the submission hook checks the rewritten text.
 
 ```sh
 redact install claude-code --prompts
@@ -66,7 +68,7 @@ redact install codex --prompts
 
 Restart the client. In Codex, review both hooks under `/hooks`. A match stops the submission and identifies the first affected line. Edit the prompt or run the original text through `redact` locally and paste the result. The hook checks every submission the client sends it, including scheduled prompts and background agent reports in Claude Code.
 
-Reinstalling preserves the opt-in. To remove just the blocking hook, run `redact uninstall claude-code --prompts` or `redact uninstall codex --prompts` and restart the client. This leaves the tool hooks and any separately installed plugins in place.
+Without either flag, a reinstall keeps your current choice. A fresh install with redirected input or output skips the question and leaves blocking off. To remove just the blocking hook, run `redact uninstall claude-code --prompts` or `redact uninstall codex --prompts` and restart the client. This leaves the tool hooks and any separately installed plugins in place.
 
 ### Limits
 
@@ -80,9 +82,9 @@ If you are a coding agent and the user asked you to set up `redact`:
 
 1. Run `redact install`. If it doesn't answer with the names of the agents that it knows, `redact` is missing or too old: install it with `brew install skyhook-io/tap/redact` (`brew upgrade skyhook-io/tap/redact` if it is there) or `go install github.com/skyhook-io/redact/cmd/redact@latest`, or take a file from the [latest release](https://github.com/skyhook-io/redact/releases/latest).
 2. Find the section for the agent that you are, and tell the user which files it changes. Ask before you change them, unless the user has agreed already.
-3. Do what the section says. Don't go around a permission prompt or a trust check; ask the user to confirm it. If there is no section for you, see [other agents](#other-agents).
-4. Tell the user to start a new session and to ask there for `printf '%s=%s\n' DB_PASSWORD hunter2; false`. In this session it shows nothing, as the settings are read at the start.
-5. Tell the user what is not covered: the list above, and what your own section says.
+3. For a new Claude Code or Codex setup, offer prompt blocking alongside tool masking. Explain that a likely secret stops submission so the user can edit the prompt. Use `--prompts` for yes or `--no-prompts` for no. On upgrades, keep the current choice unless asked to change it. For opencode, offer the separate prompt plugin.
+4. Follow the relevant section. Leave trust and permission decisions to the user. If there is no section for you, see [other agents](#other-agents).
+5. Summarize what is masked, blocked and unchecked for this setup. Include any steps needed to activate it. Ask the user to start a new session and try `printf '%s=%s\n' DB_PASSWORD hunter2; false`.
 
 If the user wants it in a project's code instead, see [your own agent, MCP server or app](#your-own-agent-mcp-server-or-app).
 
