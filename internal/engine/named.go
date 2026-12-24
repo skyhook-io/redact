@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/base64"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -762,12 +763,13 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		if n.opensQuoted(line, f, end, after, k) && line[start:end] == "" {
 			return append(out, Finding{Start: start, End: end, opens: opensQuoted}), after
 		}
+		public := end < after && n.publicKeyValue(line, f, line[start:end], after)
 		if end < after { // the quote ends on this line
 			start, end = inDefault(line, start, end)
 		}
 		v := line[start:end]
 		// Terraform shows a change as "old" -> "new".
-		if i := skipHSpace(line, after); f == formAssign && (v == Marker || len(v) <= maxHarmlessLen && isMask(v)) && strings.HasPrefix(line[i:], `-> "`) {
+		if i := skipHSpace(line, after); f == formAssign && (public || v == Marker || len(v) <= maxHarmlessLen && isMask(v)) && strings.HasPrefix(line[i:], `-> "`) {
 			return hideValue(line, i+3, f, n, out, after)
 		}
 		if k == 0 && len(v) <= maxHarmlessLen && (v == "" || isTemplate(v)) && !n.weak && (f == formAssign || f == formFlag) {
@@ -775,7 +777,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 				return append(out, Finding{Start: after, End: tail}), tail // "$USER"hunter2
 			}
 		}
-		if v == "" || v == Marker || isEncrypted(v) {
+		if public || v == "" || v == Marker || isEncrypted(v) {
 			return out, after
 		}
 		if f == formFlag && isOption(v) || n.keeps(v, f) && !(isTemplate(v) && n.opensQuoted(line, f, end, after, k)) {
@@ -837,6 +839,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if v := line[at:end]; v == Marker || isEncrypted(v) {
 		return out, end
 	}
+	rawStart := at
 	at, end = inDefault(line, at, end)
 	v := line[at:end]
 	if f == formSpace && n.weak && strings.HasPrefix(v, "0x") { // unexpected token 0x7FFF…
@@ -879,6 +882,10 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	}
 	if f == formAssign && end < len(line) && isQuotedArgument(line, n.start, line[end]) {
 		end, _ = scanQuoted(line, end, line[n.start-1], 0)
+	}
+	// Check the whole scalar, including any words after the first in YAML.
+	if at == rawStart && n.publicKeyValue(line, f, line[at:end], end) {
+		return out, end // a paired newValue can follow a public oldValue
 	}
 	if (f == formField || f == formPair && n.quote != 0) && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
 		return append(out, Finding{Start: at, End: end, with: quotedMarker(n.quote, n.escape), hasWith: true}), end
@@ -1231,10 +1238,63 @@ func saysPassword(name string) bool {
 	return false
 }
 
+var peerKeyLabel = regexp.MustCompile(`^[A-Z]+([-_][a-zA-Z0-9]+){2,}[-_]PUB(LIC)?$`)
+var flutterwavePublicKey = regexp.MustCompile(`^FLWPUBK(_TEST)?-[0-9a-fA-F]{32}-X$`)
+
+func (n name) publicKeyValue(line string, f form, v string, after int) bool {
+	if f != formAssign && f != formColon && f != formField && f != formPair {
+		return false
+	}
+	if strings.HasSuffix(line[:n.start], "${") {
+		return false // the name in a standalone shell default
+	}
+	return isPublicKey(line[n.start:n.end], v) &&
+		(after == len(line) || isSpace(line[after]) || strings.IndexByte(",;}]", line[after]) >= 0)
+}
+
+// Only keep public keys in the corresponding assignment. The same string
+// used as a password or as the default in a shell expansion is still hidden.
+func isPublicKey(name, v string) bool {
+	if len(v) > maxHarmlessLen {
+		return false
+	}
+	if eqFold(name, "peerkey") {
+		return peerKeyLabel.MatchString(v)
+	}
+	return strings.HasPrefix(v, "FLWPUBK") && (eqFold(name, "api_key") || eqFold(name, "apikey") || eqFold(name, "api-key")) && flutterwavePublicKey.MatchString(v)
+}
+
+// Match only complete expressions. A dotted credential or a plain identifier
+// alone is too hard to tell apart from a literal value.
+var configKey = regexp.MustCompile(`^[a-z]+\.(cfg|config)\.[A-Z][a-zA-Z]+Key$`)
+var receiverField = regexp.MustCompile(`^(this|self)\.[a-z]{2,}[0-9]*([A-Z][a-z]+){2,}$`)
+var shellLookup = regexp.MustCompile("^`(cat|etcdctl get) /[a-zA-Z0-9_./-]+`([ \t]|$)")
+var wrappedHeader = regexp.MustCompile(`^[a-zA-Z_]\w*\(([a-zA-Z_]\w*\.)*[Hh]eaders?\.[gG]et\(("[a-zA-Z-]+"|'[a-zA-Z-]+')\)\)$`)
+
 // isVariable reports whether the value line[at:end] is a variable in source code
 // or in a template: api_key=api_key, token={token}.
 func isVariable(line string, at, end int, n name) bool {
 	v, name := line[at:end], line[n.start:n.end]
+	if len(line)-at <= maxHarmlessLen {
+		expr := strings.TrimRight(line[at:], " \t\r")
+		if len(expr) > 0 && (expr[len(expr)-1] == ';' || expr[len(expr)-1] == ',') {
+			expr = strings.TrimRight(expr[:len(expr)-1], " \t")
+		}
+		if strings.HasSuffix(line[:at], " = ") && (strings.HasPrefix(v, "this.") || strings.HasPrefix(v, "self.")) && receiverField.MatchString(expr) {
+			return true
+		}
+		if v[0] == '`' && shellLookup.MatchString(expr) {
+			return true
+		}
+		// api_key = client.cfg.BillingKey
+		if line[at-1] == ' ' && strings.HasSuffix(v, "Key") && configKey.MatchString(expr) {
+			return true
+		}
+		// A quote ends v in token=extract(req.headers.get("Authorization")).
+		if strings.HasSuffix(expr, "))") && wrappedHeader.MatchString(expr) {
+			return true
+		}
+	}
 	if v[0] == '{' && len(v) <= maxNameLen/4 && end < len(line) && line[end] == '}' && (end+1 == len(line) || !isWord(line[end+1])) {
 		c, _ := classify(v[1:])
 		return c != classNone && strings.Trim(v[1:], "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == ""

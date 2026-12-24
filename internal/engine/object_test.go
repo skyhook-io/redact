@@ -29,6 +29,29 @@ func loadObjectCases(t *testing.T) []cases.Object {
 	return all
 }
 
+func TestObjectPublicKeys(t *testing.T) {
+	key := "FLWPUBK_TEST-" + strings.Repeat("a", 32) + "-X"
+	const peer = "ALICE_zero_secp112r2_PUB"
+	in := map[string]any{
+		"apiKey": key, "PeerKey": peer, "password": key,
+		"config":   map[string]string{"API_KEY": key, "PeerKey": peer, "PrivateKey": peer},
+		"default":  map[string]string{"apiKey": "${KEY:-" + key + "}"},
+		"manifest": map[string]any{"kind": "Secret", "stringData": map[string]string{"apiKey": key, "PeerKey": peer}},
+	}
+	want := map[string]any{
+		"apiKey": key, "PeerKey": peer, "password": Marker,
+		"config":   map[string]string{"API_KEY": key, "PeerKey": peer, "PrivateKey": Marker},
+		"default":  map[string]string{"apiKey": "${KEY:-" + Marker + "}"},
+		"manifest": map[string]any{"kind": "Secret", "stringData": map[string]string{"apiKey": Marker, "PeerKey": Marker}},
+	}
+	if got, err := Object(in); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v, %v, want %#v", got, err, want)
+	}
+	if findings, err := FindObject(in); err != nil || len(findings) != 5 {
+		t.Fatalf("got %v, %v, want five findings", findings, err)
+	}
+}
+
 func TestObjectCases(t *testing.T) {
 	for _, tc := range loadObjectCases(t) {
 		t.Run(tc.Name, func(t *testing.T) {
