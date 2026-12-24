@@ -575,6 +575,22 @@ passwd: «files under my bed»
 passwd: «LDAP»
 client = Client(api_key=api_key, timeout=3)
 self.token = token
+PeerKey=ALICE_zero_secp112r2_PUB
+PeerKey=KAS-ECC-CDH_P-192_C0-Peer-PUBLIC
+PeerKey=«ALICE_zero_secp112r2_PRIVATE»
+PrivateKey=«ALICE_zero_secp112r2_PUB»
+api_key = "FLWPUBK_TEST-{{hex 32}}-X"
+apiKey=FLWPUBK-{{hex 32}}-X
+api_key = "«FLWSECK_TEST-{{hex 32}}-X»"
+password=«FLWPUBK-{{hex 32}}-X»
+-e SUMO_ACCESS_KEY=`etcdctl get /sumologic_secret`
+API_KEY=`cat /run/secrets/key`
+API_KEY=«`cat» /run/secrets/key
+token = this.erc20ReturnFalseMock
+token = self.activeBillingClient
+token=«this.activeBillingClient»
+token = "«this.activeBillingClient»"
+password = «this.activeBillingClient»
 api_key = client.cfg.BillingKey
 api_key = s.config.StorageKey
 token=extract(req.headers.get("Authorization"))

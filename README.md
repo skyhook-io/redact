@@ -20,7 +20,7 @@ It replaces each secret with `[REDACTED]` and keeps the names, hosts, IDs and st
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/accuracy-dark.svg">
-  <img src="docs/img/accuracy-light.svg" alt="redact hid 91% of secrets and changed under 0.1% of public log lines and 2.6% of harmless test cases. PII-Shield hid 89% and changed 40% of log lines and 45% of harmless cases. The other six tools hid 59% or less.">
+  <img src="docs/img/accuracy-light.svg" alt="redact hid 91% of secrets and changed under 0.1% of public log lines and 2.1% of harmless test cases. PII-Shield hid 89% and changed 40% of log lines and 45% of harmless cases. The other six tools hid 59% or less.">
 </picture>
 
 On one Apple M-series core, `redact` processed **982 MB of logs per second** in 64 KB chunks.
