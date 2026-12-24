@@ -12,7 +12,7 @@ go install github.com/skyhook-io/redact/cmd/redact@latest
 
 ```sh
 redact install claude-code
-redact install codex          # then trust the hook: /hooks in Codex
+redact install codex          # then review and trust the hooks in /hooks
 ```
 
 [What it does, what it doesn't cover, and other agents](agents.md).

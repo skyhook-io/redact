@@ -196,8 +196,8 @@ func TestRunHelpAndArgErrors(t *testing.T) {
 	})
 
 	t.Run("alone in a terminal", func(t *testing.T) {
-		defer func(was func(io.Reader) bool) { isTerminal = was }(isTerminal)
-		isTerminal = func(io.Reader) bool { return true }
+		defer func(was func(any) bool) { isTerminal = was }(isTerminal)
+		isTerminal = func(any) bool { return true }
 		var out, errOut bytes.Buffer
 		if code := run(nil, strings.NewReader("password=hunter2\n"), &out, &errOut); code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), "echo 'password=hunter2' | redact") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())

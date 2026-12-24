@@ -1,0 +1,5 @@
+{
+  "name": "redact-prompts",
+  "description": "Mask likely secrets in pasted text and plain prompts using the local redact CLI.",
+  "version": "0.1.0"
+}

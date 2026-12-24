@@ -13,9 +13,11 @@ Or do it yourself:
 | Agent | Setup | Shell output | Failed commands | MCP results |
 |---|---|:-:|:-:|:-:|
 | [Claude Code](#claude-code) | `redact install claude-code` | ✓ | ✓ | ✓ |
-| [Codex](#codex) | `redact install codex`, then trust it in `/hooks` | ✓ once it ends | ✓ | ✓ |
+| [Codex](#codex) | `redact install codex`, then review and trust the hooks in `/hooks` | ✓ once it ends | ✓ | ✓ |
 | [opencode](#opencode) | a plugin of a few lines | ✓ | ✓ | ✓ |
 | [others](#other-agents) | an instruction | if the agent follows it | if the agent follows it | – |
+
+On first install in a terminal, Claude Code and Codex users can also choose [prompt protection](#prompt-protection). Press Enter for the recommended mode or choose **Off** for tool output only. Check the coverage summary and activation steps at the end.
 
 This is for macOS, Linux and WSL. We tried it with Claude Code 2.1.353, Codex 0.179.0 and opencode 1.18.5.
 
@@ -23,7 +25,7 @@ Run `redact doctor` to check both local installations, or choose one with `redac
 
 Run the Claude Code check in a regular shell. If `CLAUDE_PROJECT_DIR` is set there, the shell wrapper passes commands through and the check fails.
 
-Project settings, Codex hook trust and running sessions are outside this check. To verify a live setup, start a new session and ask the agent to run `echo DB_PASSWORD=hunter2; false`, which also fails. It should see `DB_PASSWORD=[REDACTED]`.
+Project settings, Codex hook trust and running sessions are outside this check. To verify a live setup, start a new session and ask the agent to run `printf '%s=%s\n' DB_PASSWORD hunter2; false`, which also fails. It should see `DB_PASSWORD=[REDACTED]`.
 
 **None of them covers:**
 
@@ -38,15 +40,50 @@ Project settings, Codex hook trust and running sessions are outside this check. 
 
 It hides what is printed by accident. It doesn't stop an agent that sets out to read a secret: that takes permissions, a sandbox, and credentials that can do little.
 
+## Prompt protection
+
+The first interactive install asks how to handle likely secrets in typed or pasted text. All three choices keep tool output masking on.
+
+Redact and Block use the same [custom rules](../README.md#custom-rules) as the tool hooks. If the submission hook cannot load the rules, it stops the prompt and suggests running `redact doctor`.
+
+| Mode | What happens to `DB_PASSWORD=sample_test_123` | Claude Code | Codex |
+|---|---|---|---|
+| **Redact** | Sends `DB_PASSWORD=[REDACTED]` and continues | Default | Unavailable |
+| **Block** | Stops submission and points to the line to edit | Available | Default |
+| **Off** | Sends the original prompt unchecked | Available | Available |
+
+To change the mode or choose it in a script, run one of these and start a new session.
+
+```sh
+redact install claude-code --prompts=redact
+redact install claude-code --prompts=block
+redact install codex --prompts=block
+redact install codex --prompts=off
+```
+
+`--prompts` also means Block and `--no-prompts` means Off. A reinstall without a flag keeps your choice. A fresh install with redirected input or output skips the question and leaves prompts unchecked. To remove just prompt protection, run `redact uninstall claude-code --prompts` or `redact uninstall codex --prompts`. Separately installed plugins stay in place.
+
+**Claude Code** uses a [local mod](../examples/claude-prompts) in `~/.claude/skills/redact-prompts/` for Redact mode. It passes plain text to the installed binary over standard input. It previews larger pastes and rechecks the full prompt on submission. Short edits and collapsed pastes can stay visible until then. The mod handles the terminal composer, SDK and Remote Control. It stops submission if it cannot safely rewrite a match. Switching to Block or Off removes the installer’s mod.
+
+Both Redact and Block use a submission hook. It checks the text after rewriting and can block any remaining matches, including when the mod is unavailable. Claude Code also sends scheduled prompts and background agent reports to this hook. In Codex, review and trust both hooks under `/hooks`. A blocked prompt can be edited and resubmitted.
+
+**opencode** can mask and continue with [redact-prompts.js](../examples/redact-prompts.js). Save it in `~/.config/opencode/plugins/` or one project’s `.opencode/plugins/` and restart. It passes each text part separately to `redact` on your PATH and replaces an unchecked part with a notice. It works alongside the [tool plugin](#opencode). Remove the file and restart to turn it off.
+
+### Limits
+
+**Local history and other hooks can see the original.** Codex can also print it in the terminal. These checks cover plain text. Attachments, commands, direct file reads and secrets split across separate text parts can escape detection. A disabled, untrusted or skipped hook provides no protection. A client timeout can also let a prompt through.
+
+We tested terminal prompts with Claude Code 2.1.358, Codex CLI 0.171.0 and opencode 1.18.5. See [Claude's submission hook](https://code.claude.com/docs/en/hooks#userpromptsubmit) and [Codex hooks](https://developers.openai.com/codex/hooks/#userpromptsubmit).
+
 ## Instructions for agents
 
 If you are a coding agent and the user asked you to set up `redact`:
 
 1. Run `redact install`. If it doesn't answer with the names of the agents that it knows, `redact` is missing or too old: install it with `brew install skyhook-io/tap/redact` (`brew upgrade skyhook-io/tap/redact` if it is there) or `go install github.com/skyhook-io/redact/cmd/redact@latest`, or take a file from the [latest release](https://github.com/skyhook-io/redact/releases/latest).
 2. Find the section for the agent that you are, and tell the user which files it changes. Ask before you change them, unless the user has agreed already.
-3. Do what the section says. Don't go around a permission prompt or a trust check; ask the user to confirm it. If there is no section for you, see [other agents](#other-agents).
-4. Tell the user to start a new session and to ask there for `echo DB_PASSWORD=hunter2; false`. In this session it shows nothing, as the settings are read at the start.
-5. Tell the user what is not covered: the list above, and what your own section says.
+3. For a new setup, offer the [prompt modes](#prompt-protection) supported by the client. Explain what each does, including the local mod for Redact. Pass the user's choice as `--prompts=redact`, `--prompts=block` or `--prompts=off`. On upgrades, keep the current choice unless asked to change it. For opencode, offer the separate prompt plugin.
+4. Follow the relevant section. Leave trust and permission decisions to the user. If there is no section for you, see [other agents](#other-agents).
+5. Summarize what is masked, blocked and unchecked for this setup. Include any steps needed to activate it. Ask the user to start a new session and try `printf '%s=%s\n' DB_PASSWORD hunter2; false`.
 
 If the user wants it in a project's code instead, see [your own agent, MCP server or app](#your-own-agent-mcp-server-or-app).
 
@@ -68,7 +105,7 @@ To undo it, run `redact uninstall claude-code`. Sessions that are open go on run
 | Error of an MCP tool that fails | – |
 | A file that Claude opens with its Read tool | – |
 
-**How it works.** The installation makes two changes in `~/.claude/settings.json`, and keeps the rest as it is:
+**How it works.** In addition to any [prompt protection](#prompt-protection), the installation makes two changes in `~/.claude/settings.json`, and keeps the rest as it is:
 
 1. **[`CLAUDE_CODE_SHELL_PREFIX`](https://code.claude.com/docs/en/env-vars)** names a short script, `~/.claude/redact-shell`. Claude Code passes it each shell command, and the script runs that with `redact -c`. The command itself doesn't change, and neither do its exit code or the files it writes. Your permission rules see the original command. Each command takes about 10 ms longer, or a second if it leaves something running in the background. A line appears once it is complete.
 2. **A [`PostToolUse` hook](https://code.claude.com/docs/en/hooks)**, `redact hook`, replaces the results of MCP tools. It also looks at shell output once more, as long as the command succeeded.

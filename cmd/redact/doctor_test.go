@@ -85,7 +85,7 @@ func TestDoctorMovedExecutable(t *testing.T) {
 	path := filepath.Join(dir, "hooks.json")
 	for _, old := range []string{"redact", "custom-name"} {
 		var settings object
-		if err := settings.add("", agents["codex"].hookCommand(filepath.Join(dir, old))); err != nil {
+		if err := settings.add("", agents["codex"].hookCommand(filepath.Join(dir, old)), nil); err != nil {
 			t.Fatal(err)
 		}
 		raw, err := settings.MarshalJSON()

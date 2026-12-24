@@ -34,6 +34,11 @@ jobs:
           GOTOOLCHAIN: auto
       - name: The library has no dependencies
         run: test "$(go list -m all | wc -l)" -eq 1
+      - name: Prompt plugins
+        if: matrix.go == '1.27.x'
+        run: |
+          go build -o "$RUNNER_TEMP/redact" ./cmd/redact
+          PATH="$RUNNER_TEMP:$PATH" node --test examples/prompts.test.mjs
 
   # The command starts shells and other processes, which differ between systems.
   macos:
