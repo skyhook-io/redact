@@ -52,7 +52,7 @@ func Compile(c Config, validateOnly bool) (Rules, error) {
 			return Rules{}, fmt.Errorf("fields[%d]: duplicate field (case insensitive)", i)
 		}
 		fields[key] = struct{}{}
-		ds = append(ds, detector{id: customField, anchors: []string{key}, fold: true, match: fieldMatcher(len(key))})
+		ds = append(ds, detector{id: customField, anchors: []string{key}, fold: true})
 	}
 	for _, id := range slices.Sorted(maps.Keys(c.Patterns)) {
 		if !validName(id, 1, 64) {

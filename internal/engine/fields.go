@@ -7,88 +7,100 @@ const customField = "custom-field"
 // The index already compared the whole anchor. Check both ends so "pin"
 // doesn't match "pin_count". Explicit names don't need the guesses about
 // value strength used by matchNamedValue.
-func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
-	return func(line string, from, at int, out []Finding) ([]Finding, int) {
-		end := at + size
-		before := at
-		for before > 0 && at-before < 2 && line[before-1] == '-' {
-			before--
-		}
-		if end < len(line) && isNameByte(line[end]) {
-			return out, at + 1
-		}
-		if before > 0 && (line[before-1] == '.' || line[before-1] == '-' || !startsAt(line, before)) {
-			return out, at + 1
-		}
-		n := name{start: at, end: end}
-		n.readQuote(line)
-		if val, ok := n.pairValue(line); ok {
-			if val == len(line) {
-				return append(out, Finding{Start: end, End: end, opens: opensPair}), end
-			}
-			return configuredValue(line, val, n, false, out)
-		}
-		start, i := n.outer()
-		i = skipHSpace(line, i)
-		if op := assignOpLen(line, i); op != 0 {
-			val := skipHSpace(line, i+op)
-			out, after := assignedValue(line, val, n, out, false)
-			// A Terraform plan prints both the old and the new value.
-			i = skipHSpace(line, after)
-			if strings.HasPrefix(line[i:], "->") {
-				return assignedValue(line, skipHSpace(line, i+2), n, out, true)
-			}
-			return out, after
-		}
-		if i == len(line) || line[i] != ':' || isColonExcluded(line, i) {
-			return out, end
-		}
-		val := skipHSpace(line, i+1)
-		whole := startsLine(line, start)
-		if val == len(line) || whole && isComment(line, val) {
-			if whole {
-				out = append(out, Finding{Start: end, End: end, opens: opensValue})
-			}
-			return out, end
-		}
-		// Unquoted headers may follow a log prefix or appear inside a
-		// quoted command or message. Keep the enclosing string intact.
-		if !whole && n.quote == 0 && line[val] != '[' {
-			q := val + countBackslashesForward(line, val)
-			if q < len(line) && line[q] != '"' && line[q] != '\'' {
-				if open := enclosingQuote(line, from, start); open >= 0 {
-					stop, _ := scanQuoted(line, val, line[open], backslashes(line, open))
-					line = line[:stop]
-				}
-				whole = true
-			}
-		}
-		return configuredValue(line, val, n, whole, out)
+func matchField(line string, at, size int, out []Finding, quotes *quoteCursor) ([]Finding, int) {
+	end := at + size
+	before := at
+	for before > 0 && at-before < 2 && line[before-1] == '-' {
+		before--
 	}
+	if end < len(line) && isNameByte(line[end]) {
+		return out, at + 1
+	}
+	if before > 0 && (line[before-1] == '.' || line[before-1] == '-' || !startsAt(line, before)) {
+		return out, at + 1
+	}
+	n := name{start: at, end: end}
+	n.readQuote(line)
+	if val, ok := n.pairValue(line); ok {
+		if val == len(line) {
+			return append(out, Finding{Start: end, End: end, opens: opensPair}), end
+		}
+		return pairValues(line, val, n, false, out)
+	}
+	start, i := n.outer()
+	i = skipHSpace(line, i)
+	if op := assignOpLen(line, i); op != 0 {
+		val := skipHSpace(line, i+op)
+		out, after := assignedValue(line, val, n, out, false)
+		// A Terraform plan prints both the old and the new value.
+		i = skipHSpace(line, after)
+		if strings.HasPrefix(line[i:], "->") {
+			return assignedValue(line, skipHSpace(line, i+2), n, out, true)
+		}
+		return out, after
+	}
+	if i == len(line) || line[i] != ':' || isColonExcluded(line, i) {
+		return out, end
+	}
+	val := skipHSpace(line, i+1)
+	whole := startsLine(line, start)
+	if val == len(line) || whole && isComment(line, val) {
+		if whole {
+			out = append(out, Finding{Start: end, End: end, opens: opensValue})
+		}
+		return out, end
+	}
+	// Unquoted headers may follow a log prefix or appear inside a
+	// quoted command or message. Keep the enclosing string intact.
+	if !whole && n.quote == 0 && line[val] != '[' {
+		q := val + countBackslashesForward(line, val)
+		if q < len(line) && line[q] != '"' && line[q] != '\'' {
+			line = line[:quotes.headerEnd(line, start)]
+			whole = true
+		}
+	}
+	return configuredValue(line, val, n, whole, out)
 }
 
-// Only a quote still open at the header delimits its value. An earlier
-// msg="denied" must not cut a header off at the first quoted parameter.
-// Start at the detector's last resume point so long prefixes are read
-// once and repeated headers don't rescan the line from the beginning.
-func enclosingQuote(line string, from, at int) int {
-	// The last hit may itself be the end of a quoted field name.
-	if from > 0 && from < at && isNameByte(line[from-1]) && (line[from] == '"' || line[from] == '\'') {
-		from++
-	}
-	for i := from; i < at; {
+// Header names contain no quotes. The index encounters their anchors in
+// order, so all configured fields on one line can share a single walk
+// through the quoted spans, independent of the detector resume offsets.
+type quoteCursor struct{ next, end int }
+
+func (c *quoteCursor) headerEnd(line string, at int) int {
+	for c.next < at {
+		i := c.next
 		q := line[i]
 		if q != '"' && q != '\'' || q == '\'' && i > 0 && isWord(line[i-1]) && isWord(line[i+1]) {
-			i++
+			c.next++
 			continue
 		}
-		end, after := scanQuoted(line[:at], i+1, q, backslashes(line, i))
-		if end == at {
-			return i
-		}
-		i = after
+		c.end, c.next = scanQuoted(line, i+1, q, backslashes(line, i))
 	}
-	return -1
+	if at < c.end {
+		return c.end
+	}
+	return len(line)
+}
+
+// A change record can carry adjacent oldValue and newValue fields.
+func pairValues(line string, at int, n name, whole bool, out []Finding) ([]Finding, int) {
+	out, after := configuredValue(line, at, n, whole, out)
+	// Look past a small container for its sibling, but let the index
+	// revisit the contents for independently configured field names.
+	end := after
+	if at < len(line) && (line[at] == '[' || line[at] == '{') {
+		limit := min(len(line), at+maxHarmlessLen)
+		if stop := containerEnd(line[:limit], at); stop < limit {
+			end = stop
+		}
+	}
+	if i := skipHSpace(line, end); i < len(line) && line[i] == ',' {
+		if val, ok := valueField(line, skipHSpace(line, i+1)); ok {
+			out, _ = configuredValue(line, val, n, whole, out)
+		}
+	}
+	return out, after
 }
 
 func assignedValue(line string, at int, n name, out []Finding, afterArrow bool) ([]Finding, int) {
@@ -103,7 +115,12 @@ func assignedValue(line string, at int, n name, out []Finding, afterArrow bool) 
 	// Terraform uses these literal annotations instead of a value.
 	for _, placeholder := range []string{"(known after apply)", "(sensitive value)"} {
 		if strings.HasPrefix(line[at:], placeholder) {
-			return out, at + len(placeholder)
+			end := at + len(placeholder)
+			if end == len(line) || isSpace(line[end]) {
+				return out, end
+			}
+			end = scanUnquoted(line, end)
+			return append(out, Finding{Start: at, End: end}), end
 		}
 	}
 	if strings.HasPrefix(line[at:], "null") && (at+4 == len(line) || isSpace(line[at+4])) &&
@@ -262,6 +279,7 @@ type pendingField struct {
 	quote   byte
 	itemCol int
 	wrapper bool
+	pairCol int // original pair indentation + 1 while inside a container
 }
 
 func (p *pendingField) start(line string, kind opens, at int) {
@@ -279,6 +297,15 @@ func (p *pendingField) next(raw string, offset int, out []Finding) []Finding {
 	line := raw[:trimEOL(raw)]
 	at := lineStart(line)
 	if at == len(line) {
+		return out
+	}
+	if p.pairCol > 0 && at < p.pairCol {
+		// Return to the change record after its list or wrapper ends.
+		if at+1 == p.pairCol && (line[at] == ']' || line[at] == '}') && strings.TrimSpace(line[at+1:]) == "," {
+			*p = pendingField{kind: opensPair, col: at, left: 1}
+		} else {
+			*p = pendingField{}
+		}
 		return out
 	}
 	if p.kind == opensQuoted {
@@ -362,11 +389,25 @@ func (p *pendingField) next(raw string, offset int, out []Finding) []Finding {
 		return out
 	}
 	count := len(out)
-	out, _ = configuredValue(line, at, n, true, out)
+	if kind == opensPair {
+		var after int
+		out, after = pairValues(line, at, n, true, out)
+		if i := skipHSpace(line, after); i < len(line) && line[i] == ',' && isBlank(line[i+1:]) {
+			p.kind = opensPair
+			p.left = 1
+		}
+	} else {
+		out, _ = configuredValue(line, at, n, true, out)
+	}
 	for i := count; i < len(out); i++ {
 		f := &out[i]
 		if f.opens != opensNothing {
+			pairCol := p.pairCol
+			if pairCol == 0 && kind == opensPair && !p.wrapper && (f.opens == opensHeaders || f.opens == opensValue) {
+				pairCol = p.col + 1
+			}
 			p.start(line, f.opens, f.Start)
+			p.pairCol = pairCol
 			if f.Start == f.End {
 				return out[:i]
 			}

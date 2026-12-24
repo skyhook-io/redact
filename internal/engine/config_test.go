@@ -31,6 +31,13 @@ func TestCustomRules(t *testing.T) {
 		{`internal_ref = "old" -> null`, `internal_ref = "[REDACTED]" -> null`},
 		{`internal_ref = ["old"] -> ["new"]`, `internal_ref = [REDACTED] -> [REDACTED]`},
 		{`msg="X-Acme-Auth" X-Acme-Auth: HMAC key="id", sig="SECRET"`, `msg="X-Acme-Auth" X-Acme-Auth: [REDACTED]`},
+		{`msg="X-Acme-Auth denied" X-Acme-Auth: HMAC key="id", sig="SECRET"`, `msg="X-Acme-Auth denied" X-Acme-Auth: [REDACTED]`},
+		{`{"msg":"X-Acme-Auth missing; X-Acme-Auth: tok","status":401}`, `{"msg":"X-Acme-Auth missing; X-Acme-Auth: [REDACTED]","status":401}`},
+		{`{"msg":"X-Acme-Auth bad","other":"X-Acme-Auth: tok","status":401}`, `{"msg":"X-Acme-Auth bad","other":"X-Acme-Auth: [REDACTED]","status":401}`},
+		{`{"a":"Acme-Auth: a","b":"X-Acme-Auth: b","status":401}`, `{"a":"Acme-Auth: [REDACTED]","b":"X-Acme-Auth: [REDACTED]","status":401}`},
+		{`"internal_ref": [alpha, beta]`, `"internal_ref": [[REDACTED], [REDACTED]]`},
+		{`internal_ref = (sensitive value)extra`, `internal_ref = [REDACTED]`},
+		{`{"name":"internal_ref","oldValue":"a","newValue":"b"}`, `{"name":"internal_ref","oldValue":"[REDACTED]","newValue":"[REDACTED]"}`},
 		{`msg="denied" X-Acme-Auth: HMAC key="id", sig="SECRET"`, `msg="denied" X-Acme-Auth: [REDACTED]`},
 		{`msg='denied' X-Acme-Auth: HMAC key='id', sig='SECRET'`, `msg='denied' X-Acme-Auth: [REDACTED]`},
 		{`{"msg":"can't X-Acme-Auth: abc","status":401}`, `{"msg":"can't X-Acme-Auth: [REDACTED]","status":401}`},
@@ -178,33 +185,37 @@ func TestCustomForms(t *testing.T) {
 
 func TestCustomPairContainers(t *testing.T) {
 	r := customRules(t, Config{Fields: []string{"internal_ref"}})
-	for _, value := range []any{[]any{"one", "two", 3, nil}, map[string]any{"label": "public", "value": "hidden"}, map[string]any{"value": []any{"a", "b"}}} {
-		in := map[string]any{"name": "internal_ref", "value": value}
-		obj, err := r.Object(in)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, indent := range []string{"", "  "} {
-			src, err := Encode(in, indent)
+	for _, value := range []any{"after", []any{"one", "two", 3, nil}, map[string]any{"label": "public", "value": "hidden"}, map[string]any{"value": []any{"a", "b"}}} {
+		for _, in := range []map[string]any{
+			{"name": "internal_ref", "value": value},
+			{"name": "internal_ref", "oldValue": "before", "newValue": value},
+		} {
+			obj, err := r.Object(in)
 			if err != nil {
 				t.Fatal(err)
 			}
-			dst, err := Encode(obj, indent)
-			if err != nil {
-				t.Fatal(err)
-			}
-			raw, want := string(src), string(dst)
-			if got := r.Text(raw); got != want {
-				t.Errorf("%s: got %s, want %s", raw, got, want)
-			}
-			stream := Stream{Rules: r}
-			var b strings.Builder
-			for line := range strings.Lines(raw) {
-				b.WriteString(stream.Text(stream.Next(line)))
-			}
-			b.WriteString(stream.Text(stream.Rest()))
-			if b.String() != want {
-				t.Errorf("stream %s: got %s, want %s", raw, b.String(), want)
+			for _, indent := range []string{"", "  "} {
+				src, err := Encode(in, indent)
+				if err != nil {
+					t.Fatal(err)
+				}
+				dst, err := Encode(obj, indent)
+				if err != nil {
+					t.Fatal(err)
+				}
+				raw, want := string(src), string(dst)
+				if got := r.Text(raw); got != want {
+					t.Errorf("%s: got %s, want %s", raw, got, want)
+				}
+				stream := Stream{Rules: r}
+				var b strings.Builder
+				for line := range strings.Lines(raw) {
+					b.WriteString(stream.Text(stream.Next(line)))
+				}
+				b.WriteString(stream.Text(stream.Rest()))
+				if b.String() != want {
+					t.Errorf("stream %s: got %s, want %s", raw, b.String(), want)
+				}
 			}
 		}
 	}

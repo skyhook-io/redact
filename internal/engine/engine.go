@@ -53,6 +53,8 @@ type detector struct {
 	// ASCII letters of any case.
 	anchors []string
 	fold    bool
+	// Custom fields use matchField with the scanner's per-line quote
+	// cursor and leave match nil. For all other detectors,
 	// match looks at the anchor at line[at:] and appends what it finds to out.
 	// It must not look for the start of a name or token before from. It
 	// returns the first position still to be considered: anchors before it are
@@ -211,7 +213,7 @@ func (x *index) findPlain(text string, b *block, out []Finding) []Finding {
 	b.budget = 8*len(text) + 1<<20
 	for i := 0; i < len(text); {
 		limit := len(text)
-		if b.pending.kind != opensNothing {
+		if b.pending.kind != opensNothing || b.pending.pairCol != 0 {
 			limit = lineEnd(text, i)
 			out = b.pending.next(text[i:limit], i, out)
 		}
@@ -260,6 +262,7 @@ func (x *index) scan(text string, start, limit int, b *block, out []Finding) (in
 // run is scan from the first anchor on, which is at i.
 func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (int, []Finding) {
 	var resume [maxDetectors]int
+	var quotes quoteCursor
 	opened := false // a block, on this line
 	// The current line is text[bol:eol], found when its first anchor is.
 	bol, eol := start, -1
@@ -270,6 +273,7 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 				continue
 			}
 			if at >= eol {
+				quotes = quoteCursor{}
 				if j := strings.LastIndexByte(text[max(bol, eol, 0):at], '\n'); j >= 0 {
 					bol = max(bol, eol, 0) + j + 1
 				} else if eol >= 0 {
@@ -287,7 +291,11 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 			}
 			n := len(out)
 			var r int
-			out, r = x.detectors[e.detector].match(line, max(resume[e.detector]-bol, 0), at-bol, out)
+			if match := x.detectors[e.detector].match; match != nil {
+				out, r = match(line, max(resume[e.detector]-bol, 0), at-bol, out)
+			} else {
+				out, r = matchField(line, at-bol, len(e.anchor), out, &quotes)
+			}
 			resume[e.detector] = bol + r
 			for j := n; j < len(out); j++ {
 				out[j].Rule = x.detectors[e.detector].id

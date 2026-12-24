@@ -21,7 +21,13 @@ func slowScan(ds []detector, text string, start, limit int, b *block, out []Find
 			}
 			bol := start + strings.LastIndexByte(text[start:at], '\n') + 1
 			eol := strings.TrimSuffix(strings.TrimSuffix(text[:min(lineEnd(text, at), limit)], "\n"), "\r")
-			fs, r := d.match(eol[bol:], max(resume[i]-bol, 0), at-bol, nil)
+			var fs []Finding
+			var r int
+			if d.match == nil {
+				fs, r = matchField(eol[bol:], at-bol, len(d.anchors[0]), nil, &quoteCursor{})
+			} else {
+				fs, r = d.match(eol[bol:], max(resume[i]-bol, 0), at-bol, nil)
+			}
 			resume[i] = bol + r
 			for _, f := range fs {
 				f.Rule, f.Start, f.End = d.id, f.Start+bol, f.End+bol
