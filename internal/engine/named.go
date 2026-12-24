@@ -213,7 +213,7 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 		if !ok && strings.HasPrefix(line[i:], Marker) {
 			v = span{i, i}
 			after = i + len(Marker)
-		} else if !ok && n.explicit && f != formField {
+		} else if !ok && n.explicit {
 			// Explicit YAML values and bracketed headers can contain spaces.
 			for after = i; after < len(line) && line[after] != ',' && line[after] != ']'; after++ {
 			}
@@ -223,10 +223,10 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 				after++
 			}
 			v = span{i, after}
-			if i == after || !n.explicit && !glued && after < len(line) && isSpace(line[after]) {
+			if i == after || !glued && after < len(line) && isSpace(line[after]) {
 				return out, next // [press enter]
 			}
-			if s := line[i:after]; !n.explicit && f == formField && !glued && !isJSONNumber(s) && s != "null" {
+			if s := line[i:after]; f == formField && !glued && !isJSONNumber(s) && s != "null" {
 				return out, next
 			}
 		}
@@ -247,7 +247,7 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 		}
 		if i = skipHSpace(line, after); i < len(line) && line[i] == ',' {
 			i++
-		} else if i == after || !glued {
+		} else if i == after || !glued || n.explicit && n.unsure {
 			return out, next
 		}
 	}

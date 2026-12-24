@@ -25,7 +25,8 @@ func matchField(line string, at, size int, out []Finding, quotes *quoteCursor) (
 		if val == len(line) {
 			return append(out, Finding{Start: end, End: end, opens: opensPair}), end
 		}
-		return pairValues(line, val, n, false, out)
+		out, resume, _ := pairValues(line, val, n, false, out)
+		return out, resume
 	}
 	start, i := n.outer()
 	i = skipHSpace(line, i)
@@ -84,10 +85,12 @@ func (c *quoteCursor) headerEnd(line string, at int) int {
 }
 
 // A change record can carry adjacent oldValue and newValue fields.
-func pairValues(line string, at int, n name, whole bool, out []Finding) ([]Finding, int) {
+// Return the scanner's resume offset and whether a trailing comma can
+// introduce the other value on the next line.
+func pairValues(line string, at int, n name, whole bool, out []Finding) ([]Finding, int, bool) {
 	out, after := configuredValue(line, at, n, whole, out)
-	// Look past a small container for its sibling, but let the index
-	// revisit the contents for independently configured field names.
+	// The scanner can resume inside a container. A sibling, however,
+	// must follow the closing bracket.
 	end := after
 	if at < len(line) && (line[at] == '[' || line[at] == '{') {
 		limit := min(len(line), at+maxHarmlessLen)
@@ -96,11 +99,17 @@ func pairValues(line string, at int, n name, whole bool, out []Finding) ([]Findi
 		}
 	}
 	if i := skipHSpace(line, end); i < len(line) && line[i] == ',' {
-		if val, ok := valueField(line, skipHSpace(line, i+1)); ok {
-			out, _ = configuredValue(line, val, n, whole, out)
+		i = skipHSpace(line, i+1)
+		if i == len(line) {
+			return out, after, true
+		}
+		if val, ok := valueField(line, i); ok {
+			// Resume after the second value as well. Otherwise repeated
+			// pair names in a long list cause the same tail to be rescanned.
+			out, after = configuredValue(line, val, n, whole, out)
 		}
 	}
-	return out, after
+	return out, after, false
 }
 
 func assignedValue(line string, at int, n name, out []Finding, afterArrow bool) ([]Finding, int) {
@@ -116,11 +125,11 @@ func assignedValue(line string, at int, n name, out []Finding, afterArrow bool) 
 	for _, placeholder := range []string{"(known after apply)", "(sensitive value)"} {
 		if strings.HasPrefix(line[at:], placeholder) {
 			end := at + len(placeholder)
-			if end == len(line) || isSpace(line[end]) {
+			stop := scanUnquoted(line, end)
+			if stop == end {
 				return out, end
 			}
-			end = scanUnquoted(line, end)
-			return append(out, Finding{Start: at, End: end}), end
+			return append(out, Finding{Start: at, End: stop}), stop
 		}
 	}
 	if strings.HasPrefix(line[at:], "null") && (at+4 == len(line) || isSpace(line[at+4])) &&
@@ -390,9 +399,9 @@ func (p *pendingField) next(raw string, offset int, out []Finding) []Finding {
 	}
 	count := len(out)
 	if kind == opensPair {
-		var after int
-		out, after = pairValues(line, at, n, true, out)
-		if i := skipHSpace(line, after); i < len(line) && line[i] == ',' && isBlank(line[i+1:]) {
+		var more bool
+		out, _, more = pairValues(line, at, n, true, out)
+		if more {
 			p.kind = opensPair
 			p.left = 1
 		}

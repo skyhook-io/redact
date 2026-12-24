@@ -35,6 +35,26 @@ func TestCustomRules(t *testing.T) {
 		{`{"msg":"X-Acme-Auth missing; X-Acme-Auth: tok","status":401}`, `{"msg":"X-Acme-Auth missing; X-Acme-Auth: [REDACTED]","status":401}`},
 		{`{"msg":"X-Acme-Auth bad","other":"X-Acme-Auth: tok","status":401}`, `{"msg":"X-Acme-Auth bad","other":"X-Acme-Auth: [REDACTED]","status":401}`},
 		{`{"a":"Acme-Auth: a","b":"X-Acme-Auth: b","status":401}`, `{"a":"Acme-Auth: [REDACTED]","b":"X-Acme-Auth: [REDACTED]","status":401}`},
+		{`"internal_ref": [Custom abc, beta]`, `"internal_ref": [[REDACTED], [REDACTED]]`},
+		{`{"msg":"internal_ref = (known after apply)"}`, `{"msg":"internal_ref = (known after apply)"}`},
+		{`{
+  "name": "internal_ref",
+  "oldValue": ["a","b"],
+  "newValue": "secret"
+}`, `{
+  "name": "internal_ref",
+  "oldValue": ["[REDACTED]","[REDACTED]"],
+  "newValue": "[REDACTED]"
+}`},
+		{`{
+  "name": "internal_ref",
+  "oldValue": {"value":"a"},
+  "newValue": "secret"
+}`, `{
+  "name": "internal_ref",
+  "oldValue": {"value":"[REDACTED]"},
+  "newValue": "[REDACTED]"
+}`},
 		{`"internal_ref": [alpha, beta]`, `"internal_ref": [[REDACTED], [REDACTED]]`},
 		{`internal_ref = (sensitive value)extra`, `internal_ref = [REDACTED]`},
 		{`{"name":"internal_ref","oldValue":"a","newValue":"b"}`, `{"name":"internal_ref","oldValue":"[REDACTED]","newValue":"[REDACTED]"}`},
@@ -296,6 +316,17 @@ func benchConfig(n int) Config {
 	return c
 }
 
+func TestCustomPairResume(t *testing.T) {
+	r := customRules(t, Config{Fields: []string{"pin"}})
+	// A malformed list must not report the same tail for every name.
+	const count = 128
+	for _, unit := range []string{`name:pin,value:"x",value:[`, `"pin" :[{}, `} {
+		if got := len(r.Find(strings.Repeat(unit, count))); got > 2*count {
+			t.Errorf("%q repeated %d times produced %d findings", unit, count, got)
+		}
+	}
+}
+
 func TestCustomHostile(t *testing.T) {
 	if testing.Short() {
 		t.Skip("measures time")
@@ -303,6 +334,7 @@ func TestCustomHostile(t *testing.T) {
 	r := customRules(t, Config{Fields: []string{"pin"}, Patterns: map[string]string{"acme": "acme_[a-z]{8,}"}})
 	checkHostile(t, 2<<10, []hostileUnit{
 		{"", `\"pin: \"x\" `}, {"", "pin: [abc] "}, {"", "pin=[{"}, {"", "pin="},
+		{"", `name:pin,value:"x",value:[`},
 		{"", `"pin" :[{}, `}, {"", `"pin" :[{}, "x", `},
 		{"", `{"pin":[`}, {"", `"pin":{"value":`}, {"", `msg="ok" pin: abc `},
 		{"", "acme_a "}, {"", "acme_abcdefgh "}, {"pin: ", "acme_!"}, {"", "name: pin\nvalue: abc\n"},
