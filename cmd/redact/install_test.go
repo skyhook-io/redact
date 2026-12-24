@@ -87,6 +87,7 @@ func claudeDir(t *testing.T, settings string) string {
 	dir := filepath.Join(t.TempDir(), "it's here")
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
 	t.Setenv("CODEX_HOME", dir)
+	t.Setenv(projectName, "")
 	if settings != "" {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)

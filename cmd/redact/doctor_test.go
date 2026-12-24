@@ -10,7 +10,6 @@ import (
 )
 
 func TestDoctor(t *testing.T) {
-	t.Setenv(projectName, "")
 	dir := claudeDir(t, "")
 	var out bytes.Buffer
 	if code := run([]string{"doctor"}, nil, &out, &out); code != 1 || !strings.Contains(out.String(), "redact install codex") {
@@ -81,7 +80,6 @@ func TestDoctorProblems(t *testing.T) {
 }
 
 func TestDoctorMovedExecutable(t *testing.T) {
-	t.Setenv(projectName, "")
 	dir := claudeDir(t, "")
 	mustRun(t, "install", "claude-code")
 	path := filepath.Join(dir, "hooks.json")

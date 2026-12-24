@@ -112,6 +112,9 @@ func (a agent) checkSetup(self string, codex bool) (bool, error) {
 			found = true
 		}
 	}
+	if found && disabled {
+		return false, fmt.Errorf("disableAllHooks is set in %s", path)
+	}
 	if script != "" {
 		var prefix, project string
 		if env.read(prefixName, &prefix) != nil || env.read(projectName, &project) != nil {
@@ -144,9 +147,6 @@ func (a agent) checkSetup(self string, codex bool) (bool, error) {
 	}
 	if !found {
 		return false, nil
-	}
-	if disabled {
-		return false, fmt.Errorf("disableAllHooks is set in %s", path)
 	}
 	const sample = `{"hook_event_name":"PostToolUse","tool_response":"DB_PASSWORD=hunter2"}`
 	var reply bytes.Buffer
