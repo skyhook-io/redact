@@ -137,7 +137,7 @@ if err != nil {
 return redact.Text(out), nil
 ```
 
-**[Recipes](docs/recipes.md)** for `slog` and other Go loggers, an MCP server, `kubectl`, CI output, and text you paste into a chat.
+**[Recipes](docs/recipes.md)** for `slog` and other Go loggers, an MCP server, `kubectl`, [GitHub Actions](docs/recipes.md#how-do-i-redact-a-file-in-github-actions), CI output, and text you paste into a chat.
 
 ## Why we built it
 

@@ -102,3 +102,18 @@ It writes line by line as the output comes, keeps standard error apart, and exit
 ## Which secrets does it find?
 
 Tokens and keys of [305 services by their format](../SERVICES.md), values with a telling name such as `password`, and Kubernetes Secrets. It does not hide personal data or random strings without a name. [What it misses](limits.md) and [how it compares with other tools](comparison.md) have the details.
+
+## How do I redact a file in GitHub Actions?
+
+The [action](../action.yml) builds the CLI from the same revision as the action. It needs Bash and Go 1.26 or later on the runner. This step creates a separate file in the runner's temporary directory.
+
+```yaml
+- uses: skyhook-io/redact@main
+  id: clean
+  with:
+    file: build.log
+```
+
+For a JSON document, add `format: json`. A later step in the same job can read the copy from `${{ steps.clean.outputs.file }}`. The action leaves the original in place and never prints or uploads the file. It cannot change output already in the job log.
+
+For reproducible builds, replace `main` with the commit SHA you reviewed.
