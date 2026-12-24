@@ -53,7 +53,7 @@ Coding agents:
   redact install claude-code    hide secrets in shell output and MCP results
   redact install codex          before the agent reads them
     --prompts                   also block prompts containing likely secrets
-  redact uninstall ...          undo that
+  redact uninstall ...          undo that (--prompts removes only prompt blocking)
   redact doctor [agent]         check local setup for claude-code or codex
   redact hook [codex]           check tool results (--prompts for submissions)
 Others, and your own code: https://github.com/skyhook-io/redact/blob/main/docs/agents.md
@@ -91,9 +91,10 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 2
 	}
 	if len(args) > 0 && (args[0] == "hook" || args[0] == "install" || args[0] == "uninstall" || args[0] == "doctor") {
-		prompts := (args[0] == "hook" || args[0] == "install") && args[len(args)-1] == "--prompts"
-		if prompts {
-			args = args[:len(args)-1]
+		prompts := false
+		if i := slices.Index(args, "--prompts"); i > 0 && args[0] != "doctor" {
+			prompts = true
+			args = slices.Delete(args, i, i+1)
 		}
 		known := len(args) == 2
 		if known {
@@ -110,7 +111,7 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		case args[0] == "install" && known:
 			return report(install(args[1], prompts, out), errOut)
 		case args[0] == "uninstall" && known:
-			return report(uninstall(args[1], out), errOut)
+			return report(uninstall(args[1], prompts, out), errOut)
 		}
 		names := strings.Join(slices.Sorted(maps.Keys(agents)), " or ")
 		fmt.Fprintf(errOut, "redact: hook, install, doctor and uninstall go with %s\n", names)

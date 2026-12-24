@@ -44,7 +44,7 @@ The setup above leaves prompts alone. Choose how to handle a log you paste into 
 
 ### Mask and continue
 
-Both plugins pass plain text to a trusted `redact` on your PATH over standard input. A match becomes `DB_PASSWORD=[REDACTED]`.
+Both plugins pass plain text to a trusted `redact` on your PATH over standard input. A match becomes `DB_PASSWORD=[REDACTED]`. If the client can't find `redact`, replace the executable name in the plugin with the full path printed by `command -v redact`.
 
 - **opencode** — Save [redact-prompts.js](../examples/redact-prompts.js) in `~/.config/opencode/plugins/` or in one project's `.opencode/plugins/` and restart. It checks each text part separately on submission. It works alongside the [tool plugin](#opencode). Remove the file and restart to turn it off.
 - **Claude Code** — From a checkout of this repository, load the [mod](../examples/claude-prompts) for one session.
@@ -53,7 +53,7 @@ Both plugins pass plain text to a trusted `redact` on your PATH over standard in
 claude --plugin-dir "$PWD/examples/claude-prompts"
 ```
 
-The mod previews changes to larger pastes in the draft and rechecks the full text on submission. Short edits, typed text and collapsed pastes can stay visible until then. If the check fails, the mod stops submission. The opencode plugin replaces an unchecked text part with a notice.
+The mod previews changes to larger pastes in the draft and rechecks the full text on submission. Short edits, typed text and collapsed pastes can stay visible until then. It checks the terminal composer, SDK and Remote Control, skipping background submissions. If the check fails, the mod stops submission. The opencode plugin replaces an unchecked text part with a notice.
 
 ### Block and resubmit
 
@@ -64,7 +64,9 @@ redact install claude-code --prompts
 redact install codex --prompts
 ```
 
-Restart the client. In Codex, review both hooks under `/hooks`. With just the blocking hook, a match stops the submission. Run the original text through `redact` locally and paste the result. The hook checks every submission the client sends it, including scheduled prompts and background agent reports in Claude Code. Reinstalling preserves the opt-in. To turn it off, uninstall and reinstall without `--prompts`.
+Restart the client. In Codex, review both hooks under `/hooks`. A match stops the submission and identifies the first affected line. Edit the prompt or run the original text through `redact` locally and paste the result. The hook checks every submission the client sends it, including scheduled prompts and background agent reports in Claude Code.
+
+Reinstalling preserves the opt-in. To remove just the blocking hook, run `redact uninstall claude-code --prompts` or `redact uninstall codex --prompts` and restart the client. This leaves the tool hooks and any separately installed plugins in place.
 
 ### Limits
 

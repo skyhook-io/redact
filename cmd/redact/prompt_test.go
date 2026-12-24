@@ -12,12 +12,12 @@ import (
 	"testing"
 )
 
-func TestCodexMissingPromptBinary(t *testing.T) {
+func TestMissingPromptBinary(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("installation requires a POSIX shell")
 	}
 	hook := agents["codex"].hookCommand(filepath.Join(t.TempDir(), "missing redact"))
-	cmd := exec.Command("sh", "-c", promptCommand(hook, true))
+	cmd := exec.Command("sh", "-c", promptCommand(hook))
 	cmd.Stdin = strings.NewReader(`{"hook_event_name":"UserPromptSubmit","prompt":"DB_PASSWORD=hunter2"}`)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -69,6 +69,9 @@ func TestPromptHook(t *testing.T) {
 				}
 				if json.Unmarshal(out.Bytes(), &response) != nil || response.Decision != "block" || response.Reason == "" {
 					t.Fatalf("missing block response %q", out.String())
+				}
+				if tc.label == "log" && !strings.Contains(response.Reason, "line 2") {
+					t.Fatalf("wrong location: %q", response.Reason)
 				}
 				h := response.HookSpecificOutput
 				if name == "codex" && h != nil || name == "claude-code" && (h == nil || !h.SuppressOriginalPrompt || h.HookEventName != promptEvent) {
@@ -127,6 +130,37 @@ func TestPromptInstall(t *testing.T) {
 			var compact bytes.Buffer
 			if err := json.Compact(&compact, []byte(read(t, path))); err != nil || compact.String() != other {
 				t.Fatalf("uninstall failed to restore other hooks: %s", compact.String())
+			}
+		})
+	}
+}
+
+func TestPromptSettingsSurviveUpgrade(t *testing.T) {
+	for name, a := range agents {
+		t.Run(name, func(t *testing.T) {
+			dir := claudeDir(t, "{}")
+			path := filepath.Join(dir, a.file)
+			mustRun(t, "install", "--prompts", name)
+			custom := strings.ReplaceAll(read(t, path), `"type": "command"`, `"type": "command", "timeout": 17, "async": true`)
+			custom = strings.Replace(custom, `"onFailure": "block"`, `"onFailure": "continue"`, 1)
+			if err := os.WriteFile(path, []byte(custom), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"install", name}, {"install", name, "--prompts"}} {
+				mustRun(t, args...)
+				got := read(t, path)
+				if strings.Count(got, `"timeout": 17`) != 2 || strings.Contains(got, `"async"`) ||
+					!strings.Contains(got, `"onFailure": "block"`) {
+					t.Fatalf("reinstall lost custom options or kept unsafe policy: %s", got)
+				}
+				mustRun(t, "doctor", name)
+			}
+			mustRun(t, "uninstall", name, "--prompts")
+			if got := read(t, path); strings.Contains(got, promptEvent) || !strings.Contains(got, `"timeout": 17`) {
+				t.Fatalf("prompt-only uninstall: %s", got)
+			}
+			if got := mustRun(t, "doctor", name); !strings.Contains(got, "Prompt blocking off") {
+				t.Fatalf("tool hooks should still work: %s", got)
 			}
 		})
 	}

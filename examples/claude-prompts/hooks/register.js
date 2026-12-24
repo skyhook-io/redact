@@ -8,6 +8,8 @@ async function sanitize($, text) {
 }
 
 export function register(on) {
+  // In a catch handler, once next.called is true, Claude replays the
+  // previous result. It ignores the argument and never dispatches again.
   // Claude can combine a burst of keystrokes into one edit. Leave small
   // edits alone and check the entire prompt at submission, including pastes
   // that Claude expanded from a placeholder.

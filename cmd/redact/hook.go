@@ -24,10 +24,18 @@ func runPromptHook(codex bool, in io.Reader, out io.Writer) error {
 		call, _ := doc.(map[string]any)
 		prompt, ok := call["prompt"].(string)
 		if err == nil && ok && call["hook_event_name"] == promptEvent {
-			if engine.Text(prompt) == prompt {
+			clean := engine.Text(prompt)
+			if clean == prompt {
 				return nil
 			}
-			reason = "Redact blocked this prompt because it may contain a secret. Remove it or run the text through redact and resubmit. Local history may retain the original."
+			// Locate the first changed line without exposing the text or
+			// treating an already masked value as a new match.
+			i := 0
+			for i < len(prompt) && i < len(clean) && prompt[i] == clean[i] {
+				i++
+			}
+			line := 1 + strings.Count(prompt[:i], "\n")
+			reason = fmt.Sprintf("Redact blocked a possible secret on line %d. Edit the prompt or run it through redact and resubmit. Local history may retain the original.", line)
 		}
 	}
 	reply := map[string]any{"decision": "block", "reason": reason}

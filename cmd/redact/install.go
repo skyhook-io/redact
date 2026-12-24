@@ -156,7 +156,7 @@ func install(name string, prompts bool, out io.Writer) error {
 	if err := settings.add(script, a.hookCommand(self)); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	prompts, err = settings.promptHook(promptCommand(a.hookCommand(self), name == "codex"), prompts, true)
+	prompts, err = settings.promptHook(promptCommand(a.hookCommand(self)), prompts, true)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -190,7 +190,7 @@ func install(name string, prompts bool, out io.Writer) error {
 	return err
 }
 
-func uninstall(name string, out io.Writer) error {
+func uninstall(name string, promptsOnly bool, out io.Writer) error {
 	a := agents[name]
 	path, script, err := a.paths(false)
 	if err != nil {
@@ -204,6 +204,19 @@ func uninstall(name string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	hadPrompts, err := settings.promptHook(promptCommand(a.hookCommand(self)), false, false)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if promptsOnly {
+		if hadPrompts {
+			if err := settings.write(path, before); err != nil {
+				return err
+			}
+		}
+		_, err := io.WriteString(out, "Prompt blocking off from the next session. Tool hooks unchanged.\n")
+		return err
+	}
 	ours := false
 	if script != "" {
 		if ours, err = isOurScript(script); err != nil {
@@ -215,11 +228,7 @@ func uninstall(name string, out io.Writer) error {
 			script = ""
 		}
 	}
-	removed, err := settings.remove(script, a.hookCommand(self))
-	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	hadPrompts, err := settings.promptHook(promptCommand(a.hookCommand(self), name == "codex"), false, false)
+	removed, _, err := settings.remove(script, a.hookCommand(self))
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -415,7 +424,8 @@ func (o object) parts() (env, hooks object, post []json.RawMessage, err error) {
 
 // add puts in the hook and, if there is a script, the prefix that names it.
 func (o *object) add(script, hook string) error {
-	if _, err := o.remove(script, hook); err != nil { // an earlier installation
+	_, previous, err := o.remove(script, hook)
+	if err != nil {
 		return err
 	}
 	env, hooks, post, err := o.parts()
@@ -448,14 +458,11 @@ func (o *object) add(script, hook string) error {
 			return err
 		}
 	}
+	if err := previous.commandHook(hook); err != nil {
+		return err
+	}
 	var entry object
-	err = errors.Join(
-		entry.set("matcher", hookMatcher),
-		entry.set("hooks", []struct {
-			Type    string `json:"type"`
-			Command string `json:"command"`
-		}{{"command", hook}}))
-	if err != nil {
+	if err := errors.Join(entry.set("matcher", hookMatcher), entry.set("hooks", []object{previous})); err != nil {
 		return err
 	}
 	encoded, err := entry.MarshalJSON()
@@ -465,15 +472,17 @@ func (o *object) add(script, hook string) error {
 	return errors.Join(hooks.set("PostToolUse", append(post, encoded)), o.set("hooks", hooks))
 }
 
-func promptCommand(hook string, codex bool) string {
-	command := hook + " --prompts"
-	if codex {
-		// Codex 0.171 ignores onFailure. The shell can still reject
-		// a missing executable or a crash with exit 2 and a reason.
-		// The outer shell may not support POSIX brace groups.
-		command += ` || /bin/sh -c "echo Redact could not check this prompt. >&2; exit 2"`
-	}
-	return command
+// Retain options such as a custom timeout across upgrades. Both hooks
+// need a synchronous command for the client to use the result.
+func (h *object) commandHook(command string) error {
+	return errors.Join(h.set("type", "command"), h.set("command", command),
+		h.set("async", nil), h.set("asyncRewake", nil))
+}
+
+// Codex 0.171 ignores onFailure. Both clients recognize exit 2 as a
+// rejection when redact is unavailable. The login shell need not be POSIX.
+func promptCommand(hook string) string {
+	return hook + ` --prompts || /bin/sh -c "echo Redact could not check this prompt. >&2; exit 2"`
 }
 
 // promptHook keeps prompt protection enabled across ordinary reinstalls.
@@ -482,8 +491,8 @@ func (o *object) promptHook(command string, enable, installing bool) (bool, erro
 	if err := o.read("hooks", &hooks); err != nil {
 		return false, err
 	}
-	removed, err := hooks.removeHook(promptEvent, "", command)
-	if err != nil || !removed && !enable {
+	previous, err := hooks.removeHook(promptEvent, "", command)
+	if err != nil || previous == nil && !enable {
 		return false, err
 	}
 	if installing {
@@ -491,8 +500,10 @@ func (o *object) promptHook(command string, enable, installing bool) (bool, erro
 		if err := hooks.read(promptEvent, &entries); err != nil {
 			return false, err
 		}
-		h := map[string]string{"type": "command", "command": command, "onFailure": "block"}
-		raw, err := engine.Encode(map[string]any{"hooks": []any{h}}, "")
+		if err := errors.Join(previous.commandHook(command), previous.set("onFailure", "block")); err != nil {
+			return false, err
+		}
+		raw, err := engine.Encode(map[string][]object{"hooks": {previous}}, "")
 		if err != nil {
 			return false, err
 		}
@@ -503,12 +514,13 @@ func (o *object) promptHook(command string, enable, installing bool) (bool, erro
 	return true, o.setOrRemove("hooks", hooks, len(hooks) == 0)
 }
 
-func (hooks *object) removeHook(event, match, hook string) (bool, error) {
+// removeHook removes all matching commands and returns the first for reuse.
+func (hooks *object) removeHook(event, match, hook string) (object, error) {
 	var entries []json.RawMessage
 	if err := hooks.read(event, &entries); err != nil {
-		return false, err
+		return nil, err
 	}
-	removed := false
+	var first object
 	var kept []json.RawMessage
 	for _, raw := range entries {
 		var entry object
@@ -519,66 +531,72 @@ func (hooks *object) removeHook(event, match, hook string) (bool, error) {
 			err = errors.Join(entry.read("matcher", &matcher), entry.read("hooks", &commands))
 		}
 		if err != nil {
-			return false, fmt.Errorf("%s: %w", event, err)
+			return nil, fmt.Errorf("%s: %w", event, err)
 		}
 		for _, c := range commands {
-			var h struct{ Command string }
+			var h object
+			var command string
 			if err := json.Unmarshal(c, &h); err != nil {
-				return false, fmt.Errorf("%s: %w", event, err)
+				return nil, fmt.Errorf("%s: %w", event, err)
 			}
-			if matcher != match || !isOurHook(h.Command, hook) {
+			if err := h.read("command", &command); err != nil {
+				return nil, fmt.Errorf("%s: %w", event, err)
+			}
+			if matcher != match || !isOurHook(command, hook) {
 				others = append(others, c)
+			} else if first == nil {
+				first = h
 			}
 		}
 		if len(others) < len(commands) {
-			removed = true
 			if len(others) == 0 {
 				continue
 			}
 			if err := entry.set("hooks", others); err != nil {
-				return false, err
+				return nil, err
 			}
 			if raw, err = entry.MarshalJSON(); err != nil {
-				return false, err
+				return nil, err
 			}
 		}
 		kept = append(kept, raw)
 	}
-	if !removed {
-		return false, nil
+	if first == nil {
+		return nil, nil
 	}
-	return true, hooks.setOrRemove(event, kept, len(kept) == 0)
+	return first, hooks.setOrRemove(event, kept, len(kept) == 0)
 }
 
-// remove takes out what add put in, and says whether there was anything.
-func (o *object) remove(script, hook string) (bool, error) {
+// remove takes out what add put in, returning whether anything changed and the previous command.
+func (o *object) remove(script, hook string) (bool, object, error) {
 	env, hooks, _, err := o.parts()
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
-	removed, err := hooks.removeHook("PostToolUse", hookMatcher, hook)
+	previous, err := hooks.removeHook("PostToolUse", hookMatcher, hook)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
+	removed := previous != nil
 	if removed {
 		if err := o.setOrRemove("hooks", hooks, len(hooks) == 0); err != nil {
-			return false, err
+			return false, nil, err
 		}
 	}
 	var prefix string
 	if err := env.read(prefixName, &prefix); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	if isOurPrefix(prefix, script, removed) {
 		removed = true
 		if err := env.set(prefixName, nil); err != nil {
-			return false, err
+			return false, nil, err
 		}
 		if err := o.setOrRemove("env", env, len(env) == 0); err != nil {
-			return false, err
+			return false, nil, err
 		}
 	}
-	return removed, nil
+	return removed, previous, nil
 }
 
 func (o *object) setOrRemove(key string, v any, remove bool) error {

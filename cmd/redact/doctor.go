@@ -103,7 +103,7 @@ func (a agent) checkSetup(self string, codex bool) (installed, prompts bool, err
 	if err := hooks.read(promptEvent, &entries); err != nil {
 		return false, false, fmt.Errorf("invalid prompt hooks in %s", path)
 	}
-	prompts, err = checkHooks(entries, path, promptEvent, "", promptCommand(hook, codex))
+	prompts, err = checkHooks(entries, path, promptEvent, "", promptCommand(hook))
 	if err != nil {
 		return false, false, err
 	}
@@ -187,8 +187,8 @@ func checkHooks(entries []json.RawMessage, path, event, match, hook string) (boo
 				}
 				continue
 			}
-			var async bool
-			if h.read("async", &async) != nil || async {
+			var async, rewake bool
+			if h.read("async", &async) != nil || h.read("asyncRewake", &rewake) != nil || async || rewake {
 				return false, fmt.Errorf("redact hook in %s must run synchronously", path)
 			}
 			if matcher != match || kind != "command" || command != hook {
