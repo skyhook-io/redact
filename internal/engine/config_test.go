@@ -19,6 +19,16 @@ func customRules(t testing.TB, c Config) Rules {
 func TestCustomRules(t *testing.T) {
 	r := customRules(t, Config{Fields: []string{"X-Acme-Auth", "internal_ref", "token", "pin", "billingCredential"}, Patterns: map[string]string{"acme": `acme_(live|test)_[a-z0-9]{3,}`, "int": `INT-[a-f0-9]+\b`}})
 	for _, tc := range []struct{ in, want string }{
+		{"-internal_ref=old --internal_ref=abc foo-internal_ref=yes", "-internal_ref=[REDACTED] --internal_ref=[REDACTED] foo-internal_ref=yes"},
+		{"> X-Acme-Auth: Custom abc", "> X-Acme-Auth: [REDACTED]"},
+		{"curl -H 'X-Acme-Auth: Custom abc' example.com", "curl -H 'X-Acme-Auth: [REDACTED]' example.com"},
+		{"internal_ref={SSHA}abc", "internal_ref=[REDACTED]"},
+		{"'internal_ref' => 'abc'", "'internal_ref' => '[REDACTED]'"},
+		{"internal_ref:\n  type: string\n  value: x", "internal_ref:\n  type: string\n  value: [REDACTED]"},
+		{"internal_ref: !!binary |\n  abc\n  def", "internal_ref: !!binary |\n  [REDACTED]\n  [REDACTED]"},
+		{"internal_ref: \"first\n  second\"", "internal_ref: \"[REDACTED]\n  [REDACTED]\""},
+		{"internal_ref:\n  - one\n  - two", "internal_ref:\n  - [REDACTED]\n  - [REDACTED]"},
+		{`{"internal_ref":["a","b",2,null,false]}`, `{"internal_ref":["[REDACTED]","[REDACTED]","[REDACTED]",null,false]}`},
 		{"msg=hello InTerNal_Ref=ok other=public", "msg=hello InTerNal_Ref=[REDACTED] other=public"},
 		{"X-Acme-Auth: Custom abc def", "X-Acme-Auth: [REDACTED]"},
 		{"xinternal_ref=hello internal_ref_id=123 spin=1 pin.enabled=yes", "xinternal_ref=hello internal_ref_id=123 spin=1 pin.enabled=yes"},
@@ -28,6 +38,7 @@ func TestCustomRules(t *testing.T) {
 		{`{\"internal_ref\":\"one two\"}`, `{\"internal_ref\":\"[REDACTED]\"}`},
 		{"- name: X-Acme-Auth\n  value: abc\n- name: OTHER\n  value: ok", "- name: X-Acme-Auth\n  value: [REDACTED]\n- name: OTHER\n  value: ok"},
 		{"- name: internal_ref\n  value: |\n    a\n    b\nother: ok", "- name: internal_ref\n  value: |\n    [REDACTED]\n    [REDACTED]\nother: ok"},
+		{"internal_ref: |\n  line 1\n  internal_ref:\n  line 3\nnext: ok", "internal_ref: |\n  [REDACTED]\n  [REDACTED]\n  [REDACTED]\nnext: ok"},
 		{"token:\n  ok\nvalue: public", "token:\n  [REDACTED]\nvalue: public"},
 		{"internal_ref: >-\n  ok\nnext: no", "internal_ref: >-\n  [REDACTED]\nnext: no"},
 		{"acme_live_abc acme_test_123 INT-0123 INT-0123X acme_test_1", "[REDACTED] [REDACTED] [REDACTED] INT-0123X acme_test_1"},
@@ -42,6 +53,20 @@ func TestCustomRules(t *testing.T) {
 			t.Errorf("second pass: %q => %q", tc.want, got)
 		}
 	}
+}
+
+func FuzzCustomText(f *testing.F) {
+	r := customRules(f, Config{Fields: []string{"pin", "token", "internal_ref", "key", "data", "name"}, Patterns: map[string]string{"acme": "acme_[a-z]+"}})
+	for _, s := range []string{"pin: [1, two]", "name: internal_ref\nvalue: |\n  abc", "token: acme_test", "data: {}", "pin: \"hello\n  world\""} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		got := r.Text(s)
+		fs := r.Find(s)
+		if got != render(s, fs) {
+			t.Errorf("inconsistent findings for %q", s)
+		}
+	})
 }
 
 func TestCustomConfig(t *testing.T) {
@@ -82,6 +107,39 @@ func TestCustomKeepsBuiltins(t *testing.T) {
 				t.Fatalf("%q lost %v, have %v", c.Input, want, got)
 			}
 		}
+	}
+}
+
+func TestCustomForms(t *testing.T) {
+	r := customRules(t, Config{Fields: []string{"pin", "internal_ref", "X-Acme-Auth"}})
+	in := map[string]any{"pin": map[string]any{"type": "string", "value": "private1"}, "X-Acme-Auth": []any{"private2", "private3"}, "env": []any{map[string]any{"name": "internal_ref", "value": "private4"}}}
+	obj, err := r.Object(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hidden []string
+	compareLeaves(in, obj, &hidden)
+	if len(hidden) != 4 {
+		t.Fatalf("hidden %v", hidden)
+	}
+	for form, raw := range forms(t, in) {
+		out := r.Text(raw)
+		if strings.Contains(out, "private") || strings.Count(out, Marker) != 4 || !strings.Contains(out, "string") {
+			t.Errorf("%s: %s", form, out)
+		}
+	}
+}
+
+func TestCustomTemplate(t *testing.T) {
+	r := customRules(t, Config{Patterns: map[string]string{"acme": "acme_[a-z]+"}})
+	obj := map[string]any{"kind": "Secret", "apiVersion": "v1", "stringData": map[string]string{"private": "${acme_example}", "other": "${OTHER}"}}
+	out, err := r.Object(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := out.(map[string]any)["stringData"].(map[string]string)
+	if m["private"] != Marker || m["other"] != "${OTHER}" {
+		t.Fatalf("got %v", m)
 	}
 }
 

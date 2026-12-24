@@ -215,10 +215,21 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		w.record(customField)
 		return Marker, true
 	}
+	i, j := shellDefault(s)
+	// A template that a built-in rule preserves may itself contain an
+	// explicitly configured token. Check the original string before
+	// dropping its outer part or exempting the template.
+	if w.rules.idx != nil && (ctx.secretData || i > 0 && (ctx.directHide || ctx.pluralStrong)) {
+		for _, f := range w.rules.Find(s) {
+			if f.Rule == customField || strings.HasPrefix(f.Rule, "custom.") {
+				w.record(f.Rule)
+				return Marker, true
+			}
+		}
+	}
 	if ctx.secretData {
-		i, j := 0, len(s)
-		if a, b := shellDefault(s); a > 0 {
-			i, j = a, b
+		if i == 0 {
+			j = len(s)
 		}
 		if v := s[i:j]; v == "" || v == Marker || len(v) <= maxHarmlessLen && isTemplate(v) {
 			return s, false
@@ -226,7 +237,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		w.record("kubernetes-secret")
 		return s[:i] + Marker + s[j:], true
 	}
-	if i, j := shellDefault(s); i > 0 && (ctx.directHide || ctx.pluralStrong) {
+	if i > 0 && (ctx.directHide || ctx.pluralStrong) {
 		if out, changed := w.walkString(s[i:j], ctx); changed {
 			return s[:i] + out + s[j:], true
 		}

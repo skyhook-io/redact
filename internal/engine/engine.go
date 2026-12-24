@@ -302,7 +302,11 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 				out = out[:len(out)-1]
 			}
 			if f.Rule == customField {
-				b.pending.start(line, f.opens)
+				// A line inside a YAML block is data, even if the text
+				// itself looks like the start of a new field.
+				if b.pending.kind != opensText && b.pending.kind != opensQuoted {
+					b.pending.start(line, f.opens, f.Start-bol)
+				}
 				limit = min(limit, eol+1)
 				continue
 			}

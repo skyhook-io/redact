@@ -27,7 +27,7 @@ func doctor(names []string, out io.Writer) error {
 	}
 	if cfg.path != "" {
 		fmt.Fprintf(out, "Rules: built-ins plus %d from %s\n", cfg.count, cfg.path)
-	} else if home, e := os.UserHomeDir(); e != nil || !filepath.IsAbs(home) {
+	} else if home, e := os.UserHomeDir(); e != nil || !filepath.IsAbs(home) || home == os.DevNull {
 		fmt.Fprintln(out, "Rules: built-ins only (home directory unavailable)")
 	} else {
 		fmt.Fprintln(out, "Rules: built-ins only")

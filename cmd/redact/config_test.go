@@ -72,6 +72,14 @@ func TestCustomHooks(t *testing.T) {
 	}
 }
 
+func TestCustomDevNullHome(t *testing.T) {
+	t.Setenv("HOME", os.DevNull)
+	t.Setenv("USERPROFILE", os.DevNull)
+	if _, err := loadConfig(nil, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCustomInvalid(t *testing.T) {
 	for _, raw := range []string{"", "null", "[]", "{}", `{"fields":[]}`, `{"fields":null}`, `{"fields":[1]}`, `{"fields":["okok"],"fields":["next"]}`, `{"patterns":{"foo":"xyz","foo":"abc"}}`, `{"unknown":true}`, `{"fields":["aBc","abc"]}`, `{"patterns":{"acme":"[a-z]+"}}`, `{"patterns":{"id":"veryprivate["}}`, string([]byte{0xff}), strings.Repeat(" ", maxConfigBytes) + exampleRules} {
 		if _, err := parseConfig([]byte(raw), false); err == nil || strings.Contains(err.Error(), "veryprivate") {
@@ -89,7 +97,7 @@ func TestCustomInvalid(t *testing.T) {
 
 func TestCustomShell(t *testing.T) {
 	path := rulesFile(t, strings.Repeat(" ", 60000)+exampleRules)
-	cmd := program(t, "--config", path, "-c", `echo 'internal_ref=abc'; echo 'acme_xyz' >&2; exit 7`)
+	cmd := program(t, "--config", path, "-c", `echo '{}' > `+shellQuote(path)+`; echo 'internal_ref=abc'; echo 'acme_xyz' >&2; exit 7`)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	if err := cmd.Run(); err == nil || cmd.ProcessState.ExitCode() != 7 || out.String() != "internal_ref=[REDACTED]\n" || stderr.String() != "[REDACTED]\n" {

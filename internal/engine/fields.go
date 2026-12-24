@@ -10,7 +10,11 @@ const customField = "custom-field"
 func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 	return func(line string, _, at int, out []Finding) ([]Finding, int) {
 		end := at + size
-		if at > 0 && isNameByte(line[at-1]) || end < len(line) && isNameByte(line[end]) {
+		before := at
+		for before > 0 && at-before < 2 && line[before-1] == '-' {
+			before--
+		}
+		if before > 0 && isNameByte(line[before-1]) || end < len(line) && isNameByte(line[end]) {
 			return out, at + 1
 		}
 		n := name{start: at, end: end}
@@ -23,15 +27,53 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 		}
 		start, i := n.outer()
 		i = skipHSpace(line, i)
-		if i >= len(line) || line[i] != ':' && line[i] != '=' || strings.HasPrefix(line[i:], "==") {
+		if op := assignOpLen(line, i); op != 0 {
+			val := skipHSpace(line, i+op)
+			return fieldScalar(line, val, n, false, out)
+		}
+		if i == len(line) || line[i] != ':' || isColonExcluded(line, i) {
 			return out, end
 		}
-		colon := line[i] == ':'
 		val := skipHSpace(line, i+1)
-		whole := colon && startsLine(line, start)
+		whole := startsLine(line, start)
+		// Shell-quoted headers and the direction markers in curl -v.
+		if n.quote == 0 && start > 0 {
+			if q := line[start-1]; q == '\'' || q == '"' {
+				stop, _ := scanQuoted(line, val, q, 0)
+				return fieldScalar(line[:stop], val, n, true, out)
+			}
+			left := strings.TrimRight(line[:start], " \t")
+			whole = whole || left == ">" || left == "<" || hasPrefixFold(line[at:end], "x-")
+		}
 		if val == len(line) || whole && isComment(line, val) {
 			if whole {
 				out = append(out, Finding{Start: end, End: end, opens: opensValue})
+			}
+			return out, end
+		}
+		if line[val] == '[' && !strings.HasPrefix(line[val:], Marker) {
+			if isBlank(line[val+1:]) {
+				return append(out, Finding{Start: end, End: end, opens: opensHeaders}), end
+			}
+			f := formAssign
+			if n.quote != 0 {
+				f = formField
+			}
+			n.explicit = true
+			return hideList(line, val, f, n, out, end)
+		}
+		if line[val] == '{' && n.quote != 0 {
+			// A JSON wrapper such as {"pin":{"type":"string","value":"..."}}.
+			fields := line[:min(len(line), val+maxHarmlessLen)]
+			for j := skipHSpace(fields, val+1); j < len(fields) && fields[j] != '}'; j++ {
+				if fields[j] == '"' && strings.HasPrefix(fields[j:], `"value"`) {
+					if v, ok := valueField(line, j); ok {
+						return fieldScalar(line, v, n, false, out)
+					}
+				}
+			}
+			if whole && isBlank(line[val+1:]) {
+				return append(out, Finding{Start: end, End: end, opens: opensValue}), end
 			}
 			return out, end
 		}
@@ -42,11 +84,11 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 // fieldScalar sees a single value, never an arbitrary subtree. A standalone
 // YAML key or HTTP header can have an unquoted value containing spaces.
 func fieldScalar(line string, at int, n name, whole bool, out []Finding) ([]Finding, int) {
-	if whole && isBlockScalar(line[at:]) {
-		return append(out, Finding{Start: at, End: at, opens: opensText}), at
-	}
-	if at >= len(line) || line[at] == '{' || line[at] == '[' && !strings.HasPrefix(line[at:], Marker) {
+	if at >= len(line) {
 		return out, at
+	}
+	if whole && isBlockScalar(line[skipYAMLProperty(line, at):]) {
+		return append(out, Finding{Start: at, End: at, opens: opensText}), at
 	}
 	f := Finding{Start: at, Rule: customField}
 	after := at
@@ -54,12 +96,22 @@ func fieldScalar(line string, at int, n name, whole bool, out []Finding) ([]Find
 	if q := at + k; q < len(line) && (line[q] == '"' || line[q] == '\'') {
 		f.Start = q + 1
 		f.End, after = scanQuoted(line, f.Start, line[q], k)
+		if whole && after == f.End && after == len(line) && k == 0 {
+			f.opens = opensQuoted
+			return append(out, f), after
+		}
 	} else {
 		if whole && n.quote == 0 {
 			// A header may contain a literal '#' and additional words.
 			f.End = len(strings.TrimRight(line, " \t\r"))
 		} else {
 			f.End = scanUnquoted(line, at)
+			if n.quote == 0 && (line[at] == '{' || line[at] == '[' && !strings.HasPrefix(line[at:], Marker)) {
+				f.End = at
+				for f.End < len(line) && !isSpace(line[f.End]) {
+					f.End++
+				}
+			}
 		}
 		after = f.End
 		if n.quote != 0 {
@@ -82,20 +134,38 @@ func fieldScalar(line string, at int, n name, whole bool, out []Finding) ([]Find
 // pendingField has its own lifetime. Opening a custom YAML value must never
 // displace an ongoing built-in detector (a Secret manifest or a PEM block).
 type pendingField struct {
-	kind opens
-	col  int
-	left int
+	kind  opens
+	col   int
+	left  int
+	quote byte
 }
 
-func (p *pendingField) start(line string, kind opens) {
+func (p *pendingField) start(line string, kind opens, at int) {
 	_, col, _ := manifestField(line)
 	*p = pendingField{kind: kind, col: col, left: 4}
+	if kind == opensQuoted {
+		p.quote = line[at-1]
+	}
 }
 
 func (p *pendingField) next(raw string, offset int, out []Finding) []Finding {
 	line := raw[:trimEOL(raw)]
 	at := lineStart(line)
 	if at == len(line) {
+		return out
+	}
+	if p.kind == opensQuoted {
+		if at <= p.col {
+			p.kind = opensNothing
+			return out
+		}
+		end, after := scanQuoted(line, at, p.quote, 0)
+		if after > end {
+			p.kind = opensNothing
+		}
+		if end > at && line[at:end] != Marker {
+			out = append(out, Finding{Start: offset + at, End: offset + end, Rule: customField})
+		}
 		return out
 	}
 	if p.kind == opensText {
@@ -132,9 +202,23 @@ func (p *pendingField) next(raw string, offset int, out []Finding) []Finding {
 			n.quote = '"'
 		}
 		at = val
-	case opensValue:
-		if at <= p.col {
+	case opensHeaders:
+		if at <= p.col || line[at] == ']' {
 			return out
+		}
+		n.quote = '"'
+		p.kind = opensHeaders
+	case opensValue, opensItem:
+		if at >= p.col && strings.HasPrefix(line[at:], "- ") {
+			p.kind = opensItem
+			at = skipHSpace(line, at+1)
+		} else if at <= p.col || kind == opensItem {
+			return out
+		} else if key, _, _ := manifestField(line); key != "" {
+			// A wrapped field can carry metadata before value.
+			p.kind = opensPair
+			p.col = at
+			return p.next(raw, offset, out)
 		}
 	default:
 		return out
@@ -147,7 +231,13 @@ func (p *pendingField) next(raw string, offset int, out []Finding) []Finding {
 	f := &out[count]
 	if f.opens != opensNothing {
 		p.kind = f.opens
-		return out[:count]
+		if f.opens == opensQuoted {
+			p.quote = line[f.Start-1]
+		}
+		if f.Start == f.End {
+			return out[:count]
+		}
+		f.opens = opensNothing
 	}
 	f.Start += offset
 	f.End += offset

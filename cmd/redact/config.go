@@ -35,6 +35,9 @@ func loadConfig(explicit *string, validateOnly bool) (configuration, error) {
 		if err != nil || !filepath.IsAbs(home) {
 			return configuration{}, nil
 		}
+		if home == os.DevNull {
+			return configuration{}, nil
+		}
 		path = filepath.Join(home, ".config", "redact", "rules.json")
 	}
 	info, err := os.Stat(path)

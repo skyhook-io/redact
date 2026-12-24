@@ -199,12 +199,16 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 			if i == after || !glued && after < len(line) && isSpace(line[after]) {
 				return out, next // [press enter]
 			}
-			if s := line[i:after]; f == formField && !glued && !isJSONNumber(s) && s != "null" {
+			if s := line[i:after]; !n.explicit && f == formField && !glued && !isJSONNumber(s) && s != "null" {
 				return out, next
 			}
 		}
 		s := line[v.start:v.end]
-		if s != "" && !n.keeps(s, f) {
+		hide := s != "" && !n.explicit && !n.keeps(s, f)
+		if n.explicit {
+			hide = s != Marker && (ok || f != formField || s != "null" && s != "true" && s != "false")
+		}
+		if s != "" && hide {
 			fi := Finding{Start: v.start, End: v.end}
 			if !ok && f == formField && isJSONNumber(s) {
 				fi.with, fi.hasWith = quotedMarker(n.quote, n.escape), true
@@ -282,7 +286,8 @@ type name struct {
 	// env says that the name is that of an environment variable: HEROKU_KEY.
 	env bool
 	// long says that the start of a long value was enough to tell.
-	long bool
+	long     bool
+	explicit bool // include short and harmless-looking strings in a configured list
 }
 
 // inPair sets what value to ask for when the name is in a pair like
