@@ -45,8 +45,8 @@
 <text x="546.7" y="274.0" fill="#191919" font-size="14" font-weight="400">&lt;0.1%</text>
 <text x="634.7" y="14.0" fill="#191919" font-size="14" font-weight="600">Harmless test cases changed</text>
 <text x="634.7" y="33.0" fill="#59636e" font-size="13" font-weight="400">false positives, less is better</text>
-<rect x="634.7" y="52" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 52h2.3q2.2866666666666666 0 2.2866666666666666 2.2866666666666666v9.426666666666666q0 2.2866666666666666 -2.2866666666666666 2.2866666666666666h-2.3z" fill="#257de0"/>
-<text x="806.0" y="64.0" fill="#191919" font-size="14" font-weight="700">2.8%</text>
+<rect x="634.7" y="52" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 52h2.1q2.1233333333333335 0 2.1233333333333335 2.1233333333333335v9.753333333333334q0 2.1233333333333335 -2.1233333333333335 2.1233333333333335h-2.1z" fill="#257de0"/>
+<text x="806.0" y="64.0" fill="#191919" font-size="14" font-weight="700">2.6%</text>
 <rect x="634.7" y="82" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 82h69.5q4 0 4 4v6q0 4 -4 4h-69.5z" fill="#9aa2ab"/>
 <text x="806.0" y="94.0" fill="#191919" font-size="14" font-weight="400">45%</text>
 <rect x="634.7" y="112" width="163.3" height="14" fill="#eef0f2"/><path d="M634.7 112h12.3q4 0 4 4v6q0 4 -4 4h-12.3z" fill="#9aa2ab"/>

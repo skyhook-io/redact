@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/base64"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -1231,10 +1232,25 @@ func saysPassword(name string) bool {
 	return false
 }
 
+// Match only complete expressions. A dotted credential or a plain identifier
+// alone is too hard to tell apart from a literal value.
+var configKey = regexp.MustCompile(`^[a-z]+\.(cfg|config)\.[A-Z][a-zA-Z]+Key$`)
+var wrappedLookup = regexp.MustCompile(`^[a-zA-Z_]\w*\(([a-zA-Z_]\w*\.)+[gG]et\(("[\w-]+"|'[\w-]+')\)\)$`)
+
 // isVariable reports whether the value line[at:end] is a variable in source code
 // or in a template: api_key=api_key, token={token}.
 func isVariable(line string, at, end int, n name) bool {
 	v, name := line[at:end], line[n.start:n.end]
+	if len(line)-at <= maxHarmlessLen {
+		// api_key = client.cfg.BillingKey
+		if line[at-1] == ' ' && strings.HasSuffix(v, "Key") && configKey.MatchString(line[at:]) {
+			return true
+		}
+		// A quote ends v in token=extract(req.headers.get("Authorization")).
+		if strings.HasSuffix(line, "))") && wrappedLookup.MatchString(line[at:]) {
+			return true
+		}
+	}
 	if v[0] == '{' && len(v) <= maxNameLen/4 && end < len(line) && line[end] == '}' && (end+1 == len(line) || !isWord(line[end+1])) {
 		c, _ := classify(v[1:])
 		return c != classNone && strings.Trim(v[1:], "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == ""

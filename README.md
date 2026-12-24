@@ -20,7 +20,7 @@ It replaces each secret with `[REDACTED]` and keeps the names, hosts, IDs and st
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/accuracy-dark.svg">
-  <img src="docs/img/accuracy-light.svg" alt="redact hid 91% of secrets and changed under 0.1% of public log lines and 2.8% of harmless test cases. PII-Shield hid 89% and changed 40% of log lines and 45% of harmless cases. The other six tools hid 59% or less.">
+  <img src="docs/img/accuracy-light.svg" alt="redact hid 91% of secrets and changed under 0.1% of public log lines and 2.6% of harmless test cases. PII-Shield hid 89% and changed 40% of log lines and 45% of harmless cases. The other six tools hid 59% or less.">
 </picture>
 
 On one Apple M-series core, `redact` processed **982 MB of logs per second** in 64 KB chunks.
@@ -32,7 +32,7 @@ On one Apple M-series core, `redact` processed **982 MB of logs per second** in 
 
 We tuned `redact` on the test cases and excluded one file of random strings that PII-Shield handles better. [Full results and methodology](docs/comparison.md) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
 
-- **[554 services](SERVICES.md).** It recognizes keys for 305 services by format and 249 more by setting name, such as `DEEPGRAM_API_KEY`.
+- **[554 services](SERVICES.md).** It recognizes keys for **305 services** by format and **249 more** by setting name, such as `DEEPGRAM_API_KEY`.
 - **Kubernetes.** It hides every value in a Secret and passwords in container environment variables, even in plain YAML.
 - **Small.** The library adds [about 0.5 MB](docs/comparison.md#dependencies-and-size) to a Go server.
 

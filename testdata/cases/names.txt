@@ -575,6 +575,15 @@ passwd: «files under my bed»
 passwd: «LDAP»
 client = Client(api_key=api_key, timeout=3)
 self.token = token
+api_key = client.cfg.BillingKey
+api_key = s.config.StorageKey
+token=extract(req.headers.get("Authorization"))
+token = parse(headers.Get('X-Auth-Token'))
+api_key = «client.cfg.BillingKey42»
+api_key = "«client.cfg.BillingKey»"
+api_key=«client.cfg.BillingKey»
+password = «client.cfg.BillingKey»
+token=«extract(req.headers.get(value»))
 login(password=«password»)
 secretKey = «superSecretKey»
 token = «this.k9X2mP7qR4vL8nW3»
