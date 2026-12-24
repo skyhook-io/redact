@@ -14,7 +14,10 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 		for before > 0 && at-before < 2 && line[before-1] == '-' {
 			before--
 		}
-		if before > 0 && isNameByte(line[before-1]) || end < len(line) && isNameByte(line[end]) {
+		if end < len(line) && isNameByte(line[end]) {
+			return out, at + 1
+		}
+		if before > 0 && (line[before-1] == '.' || line[before-1] == '-' || !startsAt(line, before)) {
 			return out, at + 1
 		}
 		n := name{start: at, end: end}
@@ -36,15 +39,6 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 		}
 		val := skipHSpace(line, i+1)
 		whole := startsLine(line, start)
-		// Shell-quoted headers and the direction markers in curl -v.
-		if n.quote == 0 && start > 0 {
-			if q := line[start-1]; q == '\'' || q == '"' {
-				stop, _ := scanQuoted(line, val, q, 0)
-				return fieldScalar(line[:stop], val, n, true, out)
-			}
-			left := strings.TrimRight(line[:start], " \t")
-			whole = whole || left == ">" || left == "<" || hasPrefixFold(line[at:end], "x-")
-		}
 		if val == len(line) || whole && isComment(line, val) {
 			if whole {
 				out = append(out, Finding{Start: end, End: end, opens: opensValue})
@@ -76,6 +70,18 @@ func fieldMatcher(size int) func(string, int, int, []Finding) ([]Finding, int) {
 				return append(out, Finding{Start: end, End: end, opens: opensValue}), end
 			}
 			return out, end
+		}
+		// Unquoted headers may follow a log prefix or appear inside a
+		// quoted command or message. Keep the enclosing string intact.
+		if !whole && n.quote == 0 {
+			q := val + countBackslashesForward(line, val)
+			if q < len(line) && line[q] != '"' && line[q] != '\'' {
+				if stop := strings.IndexAny(line[val:], "\"'"); stop >= 0 {
+					stop += val
+					line = line[:stop-backslashes(line, stop)]
+				}
+				whole = true
+			}
 		}
 		return fieldScalar(line, val, n, whole, out)
 	}
@@ -134,10 +140,12 @@ func fieldScalar(line string, at int, n name, whole bool, out []Finding) ([]Find
 // pendingField has its own lifetime. Opening a custom YAML value must never
 // displace an ongoing built-in detector (a Secret manifest or a PEM block).
 type pendingField struct {
-	kind  opens
-	col   int
-	left  int
-	quote byte
+	kind    opens
+	col     int
+	left    int
+	quote   byte
+	itemCol int
+	wrapper bool
 }
 
 func (p *pendingField) start(line string, kind opens, at int) {
@@ -189,7 +197,7 @@ func (p *pendingField) next(raw string, offset int, out []Finding) []Finding {
 		val, ok := valueField(line, at)
 		if !ok && val == 0 {
 			key, _, _ := manifestField(line)
-			if p.left--; p.left > 0 && key != "" && !eqFold(key, "name") && !eqFold(key, "key") && key != "}" {
+			if p.left--; p.left > 0 && key != "" && key != "}" && (p.wrapper || !eqFold(key, "name") && !eqFold(key, "key")) {
 				p.kind = opensPair
 			}
 			return out
@@ -203,20 +211,31 @@ func (p *pendingField) next(raw string, offset int, out []Finding) []Finding {
 		}
 		at = val
 	case opensHeaders:
-		if at <= p.col || line[at] == ']' {
+		if at <= p.col {
+			return out
+		}
+		p.kind = opensHeaders
+		if p.itemCol == 0 {
+			p.itemCol = at
+		}
+		// Only scalar array elements at the first indentation level.
+		if at != p.itemCol || strings.ContainsRune("{}[]", rune(line[at])) {
 			return out
 		}
 		n.quote = '"'
-		p.kind = opensHeaders
 	case opensValue, opensItem:
 		if at >= p.col && strings.HasPrefix(line[at:], "- ") {
 			p.kind = opensItem
 			at = skipHSpace(line, at+1)
+			if key, _, _ := manifestField(line); key != "" || at < len(line) && line[at] == '{' {
+				return out
+			}
 		} else if at <= p.col || kind == opensItem {
 			return out
 		} else if key, _, _ := manifestField(line); key != "" {
 			// A wrapped field can carry metadata before value.
 			p.kind = opensPair
+			p.wrapper = true
 			p.col = at
 			return p.next(raw, offset, out)
 		}

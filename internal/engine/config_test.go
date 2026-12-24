@@ -17,11 +17,18 @@ func customRules(t testing.TB, c Config) Rules {
 }
 
 func TestCustomRules(t *testing.T) {
-	r := customRules(t, Config{Fields: []string{"X-Acme-Auth", "internal_ref", "token", "pin", "billingCredential"}, Patterns: map[string]string{"acme": `acme_(live|test)_[a-z0-9]{3,}`, "int": `INT-[a-f0-9]+\b`}})
+	r := customRules(t, Config{Fields: []string{"X-Acme-Auth", "internal_ref", "token", "pin", "billingCredential", "Acme-Auth"}, Patterns: map[string]string{"acme": `acme_(live|test)_[a-z0-9]{3,}`, "int": `INT-[a-f0-9]+\b`}})
 	for _, tc := range []struct{ in, want string }{
 		{"-internal_ref=old --internal_ref=abc foo-internal_ref=yes", "-internal_ref=[REDACTED] --internal_ref=[REDACTED] foo-internal_ref=yes"},
 		{"> X-Acme-Auth: Custom abc", "> X-Acme-Auth: [REDACTED]"},
 		{"curl -H 'X-Acme-Auth: Custom abc' example.com", "curl -H 'X-Acme-Auth: [REDACTED]' example.com"},
+		{"denied Acme-Auth: Custom abc", "denied Acme-Auth: [REDACTED]"},
+		{"X-Acme-Auth: [Custom abc]", "X-Acme-Auth: [[REDACTED]]"},
+		{"internal_ref: [one two , three]", "internal_ref: [[REDACTED] , [REDACTED]]"},
+		{`{"msg":"failed\nX-Acme-Auth: abc","status":401}`, `{"msg":"failed\nX-Acme-Auth: [REDACTED]","status":401}`},
+		{`{"msg":"denied X-Acme-Auth: abc","status":401}`, `{"msg":"denied X-Acme-Auth: [REDACTED]","status":401}`},
+		{`\tinternal_ref=abc \u0026pin=123 %26pin=456 a.pin=7 other-pin=8`, `\tinternal_ref=[REDACTED] \u0026pin=[REDACTED] %26pin=[REDACTED] a.pin=7 other-pin=8`},
+		{strings.Repeat(`\"pin: \"x\" `, 2048), strings.Repeat(`\"pin: \"[REDACTED]\" `, 2048)},
 		{"internal_ref={SSHA}abc", "internal_ref=[REDACTED]"},
 		{"'internal_ref' => 'abc'", "'internal_ref' => '[REDACTED]'"},
 		{"internal_ref:\n  type: string\n  value: x", "internal_ref:\n  type: string\n  value: [REDACTED]"},
@@ -112,7 +119,7 @@ func TestCustomKeepsBuiltins(t *testing.T) {
 
 func TestCustomForms(t *testing.T) {
 	r := customRules(t, Config{Fields: []string{"pin", "internal_ref", "X-Acme-Auth"}})
-	in := map[string]any{"pin": map[string]any{"type": "string", "value": "private1"}, "X-Acme-Auth": []any{"private2", "private3"}, "env": []any{map[string]any{"name": "internal_ref", "value": "private4"}}}
+	in := map[string]any{"pin": map[string]any{"name": "label", "type": "string", "value": "private1"}, "X-Acme-Auth": []any{"private2", "private3", map[string]any{"other": "public"}}, "env": []any{map[string]any{"name": "internal_ref", "value": "private4"}}}
 	obj, err := r.Object(in)
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +131,7 @@ func TestCustomForms(t *testing.T) {
 	}
 	for form, raw := range forms(t, in) {
 		out := r.Text(raw)
-		if strings.Contains(out, "private") || strings.Count(out, Marker) != 4 || !strings.Contains(out, "string") {
+		if strings.Contains(out, "private") || strings.Count(out, Marker) != 4 || !strings.Contains(out, "string") || !strings.Contains(out, "public") || !strings.Contains(out, "label") {
 			t.Errorf("%s: %s", form, out)
 		}
 	}

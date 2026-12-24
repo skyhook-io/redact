@@ -191,6 +191,11 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 		if !ok && strings.HasPrefix(line[i:], Marker) {
 			v = span{i, i}
 			after = i + len(Marker)
+		} else if !ok && n.explicit && f != formField {
+			// Explicit YAML values and bracketed headers can contain spaces.
+			for after = i; after < len(line) && line[after] != ',' && line[after] != ']'; after++ {
+			}
+			v = span{i, i + len(strings.TrimRight(line[i:after], " \t\r"))}
 		} else if !ok {
 			for after = i; bare && after < len(line) && line[after] != ',' && line[after] != ']' && !isSpace(line[after]); {
 				after++
