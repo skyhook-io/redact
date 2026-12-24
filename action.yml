@@ -1,0 +1,46 @@
+name: Redact a file
+description: Write a redacted copy of a log, YAML or JSON file to the runner's temporary directory.
+inputs:
+  file:
+    description: Path to one input file in the job.
+    required: true
+  format:
+    description: Use text for logs and YAML, or json for a single JSON document.
+    default: text
+outputs:
+  file:
+    description: Path to the redacted copy on this runner.
+    value: ${{ steps.redact.outputs.file }}
+runs:
+  using: composite
+  steps:
+    - id: redact
+      shell: bash
+      env:
+        INPUT_FILE: ${{ inputs.file }}
+        FORMAT: ${{ inputs.format }}
+        GOWORK: "off"
+        # Build for the runner even if the job targets a different platform.
+        GOOS: ""
+        GOARCH: ""
+        GOFLAGS: ""
+        GOAMD64: ""
+        GOARM64: ""
+        GOARM: ""
+        GO386: ""
+        GOEXPERIMENT: ""
+        CGO_ENABLED: "0"
+      run: |
+        set -euo pipefail
+        case "$FORMAT" in
+          text) set -- ;;
+          json) set -- --json ;;
+          *) echo 'Expected format text or json' >&2; exit 2 ;;
+        esac
+        if [[ ! -f "$INPUT_FILE" ]]; then
+          echo 'Expected one input file' >&2
+          exit 2
+        fi
+        output=$(mktemp "$RUNNER_TEMP/redacted.XXXXXXXX")
+        go run -C "$GITHUB_ACTION_PATH" ./cmd/redact "$@" < "$INPUT_FILE" > "$output"
+        printf 'file=%s\n' "$output" >> "$GITHUB_OUTPUT"

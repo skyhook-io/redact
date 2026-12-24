@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -232,13 +233,13 @@ func TestRunHelpAndArgErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("unexpected positional arg", func(t *testing.T) {
+	t.Run("too many files", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		code := run([]string{"file.log"}, strings.NewReader(""), &out, &errOut)
+		code := run([]string{"file.log", "more.log"}, strings.NewReader(""), &out, &errOut)
 		if code != 2 {
 			t.Fatalf("exit %d, want 2", code)
 		}
-		if !strings.Contains(errOut.String(), "file.log") {
+		if !strings.Contains(errOut.String(), "one input file") {
 			t.Fatalf("stderr missing arg name: %q", errOut.String())
 		}
 	})
@@ -274,4 +275,80 @@ func TestRunIOErrors(t *testing.T) {
 			t.Fatalf("stderr missing write error: %q", errOut.String())
 		}
 	})
+}
+
+func TestInputFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "example file.json")
+	const input = "{\"password\":\"hunter2\"}"
+	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{path}, 0, `{"password":"[REDACTED]"}`},
+		{[]string{"--check", path}, 1, ""},
+		{[]string{path, "--check"}, 2, ""},
+		{[]string{"--json", path}, 0, "{\"password\":\"[REDACTED]\"}\n"},
+		{[]string{"--json", "--explain", path}, 0, "password named-value\n"},
+		{[]string{"-"}, 0, "stdin"},
+		{[]string{path + ".missing"}, 1, ""},
+		{[]string{dir}, 1, ""},
+		{[]string{"-c", "true", path}, 2, ""},
+		{[]string{"--version", path}, 2, ""},
+	} {
+		var out, stderr bytes.Buffer
+		code := run(tt.args, strings.NewReader("stdin"), &out, &stderr)
+		if code != tt.code || out.String() != tt.want || (code == 0 || tt.args[0] == "--check") != (stderr.Len() == 0) {
+			t.Errorf("%q: exit %d, out %q, stderr %q", tt.args, code, out.String(), stderr.String())
+		}
+	}
+	dst, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	if code := run([]string{path}, strings.NewReader(""), dst, io.Discard); code == 0 {
+		t.Error("accepted same output file")
+	}
+	if code := run([]string{"--check", path}, strings.NewReader(""), dst, io.Discard); code != 1 {
+		t.Errorf("silent check with the same output file exited %d, want 1", code)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != input {
+		t.Fatalf("input changed: %q %v", b, err)
+	}
+}
+
+func TestCheck(t *testing.T) {
+	for _, tc := range []struct {
+		flags []string
+		input string
+		want  int
+	}{
+		{nil, "", 0},
+		{nil, "password=[REDACTED]", 0},
+		{nil, "some log\npassword=hunter2", 1},
+		{nil, "apiVersion: v1\ndata:\n  field: dGVzdA==\nkind: Secret", 1},
+		{[]string{"--json"}, `{"z": 2, "a": [null,{},[]]}`, 0},
+		{[]string{"--json"}, `{"password":"[REDACTED]"}`, 0},
+		{[]string{"--json"}, `{"password":"hunter2"}`, 1},
+		{[]string{"--json"}, `{"password":"hunter2"`, 2},
+		{[]string{"--explain"}, "password=hunter2", 2},
+		{[]string{"-c", "true"}, "", 2},
+		{[]string{"--version"}, "", 2},
+		{[]string{filepath.Join(t.TempDir(), "missing")}, "", 2},
+	} {
+		var out, errs bytes.Buffer
+		code := run(append([]string{"--check"}, tc.flags...), strings.NewReader(tc.input), &out, &errs)
+		if code != tc.want || out.Len() != 0 || (code == 2) != (errs.Len() > 0) || strings.Contains(errs.String(), "hunter2") {
+			t.Errorf("%v %q: got code %d, out %q, err %q", tc.flags, tc.input, code, out.String(), errs.String())
+		}
+	}
+	bad := io.MultiReader(strings.NewReader("password=hunter2\n"), errReader{io.ErrUnexpectedEOF})
+	if code := run([]string{"--check"}, bad, io.Discard, io.Discard); code != 2 {
+		t.Errorf("read error after match: exit %d", code)
+	}
 }

@@ -51,10 +51,12 @@ Or take a file for Linux, macOS or Windows from the [latest release](https://git
 **Try it on a log of your own.** This prints where the secrets are and which rule found them, never the secrets:
 
 ```console
-$ redact --explain < app.log
+$ redact --explain app.log
 1:41 url-password
 2:13 named-value
 ```
+
+For a silent check in CI, `redact --check app.log` exits **0** if nothing needs redacting, **1** if it would redact something, and **2** on error. With `--json`, changes to spacing and key order do not count.
 
 ## Hide secrets from Claude Code, Codex and other agents
 
@@ -82,6 +84,8 @@ It does not cover files that the agent opens, MCP calls that fail, or in Codex t
 ```go
 redact.Text("login failed: password=hunter2 user=app")
 // login failed: password=[REDACTED] user=app
+
+redact.Contains("password=hunter2") // true
 ```
 
 **Data**, such as parsed JSON, YAML or a Kubernetes object:
@@ -92,6 +96,14 @@ safe, err := redact.Object(map[string]any{"user": "app", "password": "hunter2"})
 ```
 
 Use `Object` when you have the structure, as it sees which value belongs to which field. It takes what `encoding/json` and YAML decoders return, such as `map[string]any` or the content of an `unstructured.Unstructured`; convert typed structs first. It returns a copy. On a type it doesn't know you get an error and no data.
+
+**Streams**, even when reads or writes split a secret across chunks:
+
+```go
+_, err := io.Copy(dst, redact.NewReader(src))
+```
+
+For a logger, wrap its destination with [`redact.NewWriter`](docs/recipes.md#how-do-i-redact-secrets-from-go-logs). Close the wrapper to flush the last line. Both wrappers can hold a Kubernetes manifest until its kind is known.
 
 **Lines** that arrive one by one, such as a log you follow:
 
@@ -109,6 +121,7 @@ Running it twice is safe: what is hidden already stays as it is.
 **On the command line:**
 
 ```sh
+redact app.log > clean.log                               # write to a separate file
 kubectl logs -f my-pod | redact                          # line by line, as they come
 kubectl get deploy my-app -o json | redact --json        # valid JSON in, valid JSON out
 redact -c 'terraform plan'                               # runs a command, and keeps its exit code
@@ -124,7 +137,7 @@ if err != nil {
 return redact.Text(out), nil
 ```
 
-**[Recipes](docs/recipes.md)** for `slog` and other Go loggers, an MCP server, `kubectl`, CI output, and text you paste into a chat.
+**[Recipes](docs/recipes.md)** for `slog` and other Go loggers, an MCP server, `kubectl`, [GitHub Actions](docs/recipes.md#how-do-i-redact-a-file-in-github-actions), CI output, and text you paste into a chat.
 
 ## Why we built it
 
@@ -179,7 +192,7 @@ No redactor catches everything. **Limit what an agent can read as well.**
 
 **Does it send anything anywhere?** No. Redaction happens locally, and `redact` never contacts a provider to check whether a key works. A command you run with `redact -c` still has its usual network access. [How redaction works with commands and agents](SECURITY.md#commands-and-agents)
 
-**Can I use it from Python, JavaScript or a shell script?** Through the command: it reads standard input and writes standard output.
+**Can I use it from Python, JavaScript or a shell script?** Through the command: it reads a file or standard input and writes to standard output.
 
 **Does it clean `kubectl get secret -o yaml`?** Yes, every value, and also the copy of them that `kubectl apply` leaves in the `last-applied-configuration` annotation.
 

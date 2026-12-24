@@ -82,3 +82,36 @@ jobs:
           cache: false
       - name: Compare benchmarks with the base commit
         run: scripts/bench-diff.sh "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+      - run: |
+          echo 'password=hunter2' > 'build log.txt'
+          echo '{"password":"hunter2"}' > report.json
+      - uses: ./
+        id: log
+        with:
+          file: build log.txt
+      - uses: ./
+        id: report
+        env:
+          GOOS: windows
+          GOARCH: arm64
+          GOAMD64: invalid
+        with:
+          file: report.json
+          format: json
+      - name: Check both copies and the original
+        env:
+          LOG: ${{ steps.log.outputs.file }}
+          REPORT: ${{ steps.report.outputs.file }}
+        run: |
+          grep -Fxq 'password=[REDACTED]' "$LOG"
+          grep -Fxq '{"password":"[REDACTED]"}' "$REPORT"
+          grep -Fxq 'password=hunter2' 'build log.txt'

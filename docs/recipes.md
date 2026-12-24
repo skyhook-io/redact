@@ -19,22 +19,21 @@ redact install codex          # then trust the hook: /hooks in Codex
 
 ## How do I redact secrets from Go logs?
 
-Wrap the writer that your logger writes to. This works for `log/slog`, `log`, and others that write each record at once:
+Wrap the destination of `log/slog`, `log` or any logger that writes text to an `io.Writer`. The writer keeps incomplete lines across writes.
 
 ```go
-type redactingWriter struct{ w io.Writer }
-
-func (r redactingWriter) Write(p []byte) (int, error) {
-	if _, err := io.WriteString(r.w, redact.Text(string(p))); err != nil {
-		return 0, err
-	}
-	return len(p), nil
-}
-
-logger := slog.New(slog.NewJSONHandler(redactingWriter{os.Stdout}, nil))
+w := redact.NewWriter(os.Stdout)
+logger := slog.New(slog.NewJSONHandler(w, nil))
 logger.Error("connect failed", "user", "app", "password", "hunter2", "dsn", "postgres://app:hunter2@db/shop")
 // {…,"msg":"connect failed","user":"app","password":"[REDACTED]","dsn":"postgres://app:[REDACTED]@db/shop"}
+if err := w.Close(); err != nil {
+    return err
+}
 ```
+
+Close the writer after the last log message to flush any remaining text. It leaves the destination open. Concurrent writes are serialized, so a logger can share the writer when it writes each record in one call.
+
+If the destination fails, the writer stops forwarding text. Later writes and `Close` return the first error. This matters with `slog`, which doesn't return write errors to the caller.
 
 It also catches secrets that nobody marked as such, for example in an error message from a database driver. For a type of your own that must never be logged, implement [`slog.LogValuer`](https://pkg.go.dev/log/slog#LogValuer) as well.
 
@@ -105,3 +104,18 @@ It writes line by line as the output comes, keeps standard error apart, and exit
 ## Which secrets does it find?
 
 Tokens and keys of [305 services by their format](../SERVICES.md), values with a telling name such as `password`, and Kubernetes Secrets. It does not hide personal data or random strings without a name. [What it misses](limits.md) and [how it compares with other tools](comparison.md) have the details.
+
+## How do I redact a file in GitHub Actions?
+
+The [action](../action.yml) builds the CLI from the same revision as the action. It needs Bash and Go 1.26 or later on the runner. This step creates a separate file in the runner's temporary directory.
+
+```yaml
+- uses: skyhook-io/redact@main
+  id: clean
+  with:
+    file: build.log
+```
+
+For a JSON document, add `format: json`. A later step in the same job can read the copy from `${{ steps.clean.outputs.file }}`. The action leaves the original in place and never prints or uploads the file. It cannot change output already in the job log.
+
+For reproducible builds, replace `main` with the commit SHA you reviewed.
