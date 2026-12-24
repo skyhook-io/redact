@@ -41,7 +41,12 @@ func runHook(codex bool, in io.Reader, out io.Writer) error {
 		if len(call.Response) == 0 {
 			return nil
 		}
-		clean, err = redactResult(codex, call.Response)
+		cfg, configErr := loadConfig(nil, false)
+		if configErr != nil {
+			err = errors.New("invalid redaction config, run redact doctor")
+		} else {
+			clean, err = cfg.redactResult(codex, call.Response)
+		}
 	}
 	if err != nil {
 		// Saying nothing would let the result through as it is.
@@ -79,7 +84,7 @@ func runHook(codex bool, in io.Reader, out io.Writer) error {
 }
 
 // redactResult returns nil if there is nothing to hide.
-func redactResult(codex bool, raw []byte) (any, error) {
+func (cfg configuration) redactResult(codex bool, raw []byte) (any, error) {
 	doc, err := engine.Decode(raw)
 	if err != nil {
 		return nil, err
@@ -90,11 +95,11 @@ func redactResult(codex bool, raw []byte) (any, error) {
 			return cutNote, nil
 		}
 	}
-	found, err := engine.FindObject(doc)
+	found, err := cfg.rules.FindObject(doc)
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}
-	return engine.Object(doc)
+	return cfg.rules.Object(doc)
 }
 
 // removeMeta takes out the parts of an MCP result that Codex keeps from the

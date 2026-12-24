@@ -48,10 +48,10 @@ func TestJSONLinesIO(t *testing.T) {
 	// Emit the first record before a later read fails. Discard the partial one.
 	src := io.MultiReader(strings.NewReader("true\nfalse"), errReader{io.ErrUnexpectedEOF})
 	var out bytes.Buffer
-	if err := runJSONLines(src, &out, modeRedact); !errors.Is(err, io.ErrUnexpectedEOF) || out.String() != "true\n" {
+	if err := (configuration{}).runJSONLines(src, &out, modeRedact); !errors.Is(err, io.ErrUnexpectedEOF) || out.String() != "true\n" {
 		t.Fatalf("read error: %v, output %q", err, out.String())
 	}
-	if err := runJSONLines(strings.NewReader("true\n"), errWriter{io.ErrClosedPipe}, modeRedact); err == nil {
+	if err := (configuration{}).runJSONLines(strings.NewReader("true\n"), errWriter{io.ErrClosedPipe}, modeRedact); err == nil {
 		t.Fatal("lost write error")
 	}
 }
@@ -60,7 +60,7 @@ func TestJSONCompactAndIndented(t *testing.T) {
 	t.Run("compact_with_trailing_newline", func(t *testing.T) {
 		in := "{\"password\":\"hunter2-prod\",\"host\":\"db.local\",\"id\":90071992547409931234567890,\"html\":\"<a>&</a>\"}\n"
 		var out bytes.Buffer
-		if err := runJSON(strings.NewReader(in), &out, modeRedact); err != nil {
+		if err := (configuration{}).runJSON(strings.NewReader(in), &out, modeRedact); err != nil {
 			t.Fatalf("Run error: %v", err)
 		}
 		want := "{\"host\":\"db.local\",\"html\":\"<a>&</a>\",\"id\":90071992547409931234567890,\"password\":\"[REDACTED]\"}\n"
@@ -72,7 +72,7 @@ func TestJSONCompactAndIndented(t *testing.T) {
 	t.Run("indented_when_linebreak_between_tokens", func(t *testing.T) {
 		in := "{\n  \"password\": \"hunter2-prod\",\n  \"host\": \"db.local\"\n}\n"
 		var out bytes.Buffer
-		if err := runJSON(strings.NewReader(in), &out, modeRedact); err != nil {
+		if err := (configuration{}).runJSON(strings.NewReader(in), &out, modeRedact); err != nil {
 			t.Fatalf("Run error: %v", err)
 		}
 		want := "{\n  \"host\": \"db.local\",\n  \"password\": \"[REDACTED]\"\n}\n"
@@ -99,7 +99,7 @@ func TestJSONExplain(t *testing.T) {
 		]
 	}`
 	var out bytes.Buffer
-	if err := runJSON(strings.NewReader(in), &out, modeExplain); err != nil {
+	if err := (configuration{}).runJSON(strings.NewReader(in), &out, modeExplain); err != nil {
 		t.Fatalf("Run explain error: %v", err)
 	}
 	want := strings.Join([]string{
@@ -115,7 +115,7 @@ func TestJSONExplain(t *testing.T) {
 
 func TestJSONExplainEmpty(t *testing.T) {
 	var out bytes.Buffer
-	if err := runJSON(strings.NewReader(`{"host":"db.local","port":5432}`), &out, modeExplain); err != nil {
+	if err := (configuration{}).runJSON(strings.NewReader(`{"host":"db.local","port":5432}`), &out, modeExplain); err != nil {
 		t.Fatalf("Run explain error: %v", err)
 	}
 	if out.Len() != 0 {
@@ -142,7 +142,7 @@ func TestJSONErrorsWriteNothing(t *testing.T) {
 	for _, mode := range []outputMode{modeRedact, modeExplain, modeCheck} {
 		for _, tc := range inputs {
 			var out bytes.Buffer
-			err := runJSON(strings.NewReader(tc.in), &out, mode)
+			err := (configuration{}).runJSON(strings.NewReader(tc.in), &out, mode)
 			if err == nil {
 				t.Errorf("%s (mode=%v): want error, got nil", tc.name, mode)
 			}
@@ -154,7 +154,7 @@ func TestJSONErrorsWriteNothing(t *testing.T) {
 			}
 		}
 		var out bytes.Buffer
-		if err := runJSON(failReader{}, &out, mode); err == nil {
+		if err := (configuration{}).runJSON(failReader{}, &out, mode); err == nil {
 			t.Errorf("read error (mode=%v): want error", mode)
 		}
 		if out.Len() != 0 {

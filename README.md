@@ -66,6 +66,28 @@ $ redact --explain app.log
 
 For a silent check in CI, `redact --check app.log` exits **0** if nothing needs redacting, **1** if it would redact something, and **2** on error. With `--json`, changes to spacing and key order do not count.
 
+## Custom rules
+
+If your app writes a credential under a name only your team knows, add it to `fields`. If the token also appears on its own, give it a pattern. Both are optional and the built-in rules stay on.
+
+Save this as `rules.json`:
+
+```json
+{
+  "fields": ["X-Acme-Auth", "ACME_SIGNING_MATERIAL"],
+  "patterns": {"acme": "acme_(live|test)_[A-Za-z0-9]{8,}"}
+}
+```
+
+```console
+$ echo 'X-Acme-Auth: abc' | redact --config rules.json
+X-Acme-Auth: [REDACTED]
+$ echo 'invalid acme_test_12345678' | redact --config rules.json
+invalid [REDACTED]
+```
+
+To use the rules automatically, including in agent hooks, put the file at `~/.config/redact/rules.json`. Each invocation reads it again. [Go example, pattern syntax and limits](docs/recipes.md#how-do-i-add-my-own-rules)
+
 ## Hide secrets from Claude Code, Codex and other agents
 
 Paste this into your agent:

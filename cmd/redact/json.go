@@ -14,17 +14,17 @@ import (
 // runJSON redacts one JSON document. The output is indented if the input had
 // line breaks in it, and compact if not. With explain it is one "path rule"
 // line per finding instead. Nothing is written after an error.
-func runJSON(in io.Reader, out io.Writer, mode outputMode) error {
+func (cfg configuration) runJSON(in io.Reader, out io.Writer, mode outputMode) error {
 	raw, err := io.ReadAll(in)
 	if err != nil {
 		return err
 	}
-	return jsonRecord(raw, out, mode, 0)
+	return cfg.jsonRecord(raw, out, mode, 0)
 }
 
 // Each complete record can be written immediately. In check mode, keep
 // validating after a match so an invalid record or a read error wins.
-func runJSONLines(in io.Reader, out io.Writer, mode outputMode) error {
+func (cfg configuration) runJSONLines(in io.Reader, out io.Writer, mode outputMode) error {
 	r := bufio.NewReader(in)
 	var result error
 	for line := 1; ; line++ {
@@ -33,7 +33,7 @@ func runJSONLines(in io.Reader, out io.Writer, mode outputMode) error {
 			return fmt.Errorf("line %d: %w", line, err)
 		}
 		if len(raw) != 0 {
-			if e := jsonRecord(raw, out, mode, line); e == errWouldChange {
+			if e := cfg.jsonRecord(raw, out, mode, line); e == errWouldChange {
 				result = e
 			} else if e != nil {
 				return fmt.Errorf("line %d: %s", line, strings.TrimPrefix(e.Error(), "redact: "))
@@ -46,7 +46,7 @@ func runJSONLines(in io.Reader, out io.Writer, mode outputMode) error {
 }
 
 // A zero line number means a single document (--json).
-func jsonRecord(raw []byte, out io.Writer, mode outputMode, line int) error {
+func (cfg configuration) jsonRecord(raw []byte, out io.Writer, mode outputMode, line int) error {
 	doc, err := engine.Decode(raw)
 	if err != nil {
 		if line > 0 {
@@ -55,7 +55,7 @@ func jsonRecord(raw []byte, out io.Writer, mode outputMode, line int) error {
 		return fmt.Errorf("%w; --json reads one JSON document, leave it out for any other text", err)
 	}
 	if mode == modeExplain {
-		findings, err := engine.FindObject(doc)
+		findings, err := cfg.rules.FindObject(doc)
 		if err != nil {
 			return err
 		}
@@ -70,7 +70,7 @@ func jsonRecord(raw []byte, out io.Writer, mode outputMode, line int) error {
 		return err
 	}
 
-	redacted, err := engine.Object(doc)
+	redacted, err := cfg.rules.Object(doc)
 	if err != nil {
 		return err
 	}

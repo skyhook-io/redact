@@ -1,0 +1,58 @@
+package redact_test
+
+import (
+	"io"
+	"strings"
+	"testing"
+	"testing/iotest"
+
+	"github.com/skyhook-io/redact"
+)
+
+func TestCustomRedactor(t *testing.T) {
+	c := redact.Config{Fields: []string{"internal_ref"}, Patterns: map[string]string{"acme": "acme_[0-9]+"}}
+	r, err := redact.New(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Fields[0] = "other"
+	delete(c.Patterns, "acme")
+	const in = "internal_ref=ok other=no\nacme_1234\n- name: internal_ref\n  value: abc"
+	const want = "internal_ref=[REDACTED] other=no\n[REDACTED]\n- name: internal_ref\n  value: [REDACTED]"
+	if redact.Contains(in) || !r.Contains(in) || r.Text(in) != want {
+		t.Fatalf("built-ins %q custom %q", redact.Text(in), r.Text(in))
+	}
+	if out, err := r.Object(map[string]string{"internal_ref": "ok"}); err != nil || out.(map[string]string)["internal_ref"] != "[REDACTED]" {
+		t.Fatalf("Object %v %v", out, err)
+	}
+	for range 4 {
+		t.Run("concurrent", func(t *testing.T) {
+			t.Parallel()
+			if _, err := redact.New(redact.Config{Fields: []string{"other"}}); err != nil {
+				t.Fatal(err)
+			}
+			rd := r.NewReader(iotest.OneByteReader(strings.NewReader(in)))
+			if got, err := io.ReadAll(rd); err != nil || string(got) != want {
+				t.Errorf("reader %q %v", got, err)
+			}
+			var dst strings.Builder
+			w := r.NewWriter(&dst)
+			for i := range len(in) {
+				if _, err := w.Write([]byte{in[i]}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := w.Close(); err != nil || dst.String() != want {
+				t.Errorf("writer %q %v", dst.String(), err)
+			}
+			l := r.NewLines()
+			lines := strings.Split(in, "\n")
+			for i, s := range lines {
+				lines[i] = l.Next(s)
+			}
+			if got := strings.Join(lines, "\n"); got != want {
+				t.Errorf("lines: %q", got)
+			}
+		})
+	}
+}

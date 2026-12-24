@@ -15,6 +15,41 @@ package redact
 
 import "github.com/skyhook-io/redact/internal/engine"
 
+// Config adds to the built-in rules. A zero Config adds nothing.
+type Config struct {
+	// Fields lists exact field names (ASCII case insensitive).
+	Fields []string `json:"fields,omitempty"`
+	// Patterns maps a name to a Go regexp with a fixed prefix of at least
+	// three ASCII bytes. The whole match on a single line is redacted.
+	Patterns map[string]string `json:"patterns,omitempty"`
+}
+
+// Redactor holds compiled rules. It is safe for concurrent use.
+// Its zero value uses the built-in rules.
+type Redactor struct{ rules engine.Rules }
+
+// New validates and compiles up to 50 custom fields and patterns.
+// Later changes to c do not affect the result.
+func New(c Config) (*Redactor, error) {
+	rules, err := engine.Compile(engine.Config(c), false)
+	if err != nil {
+		return nil, err
+	}
+	return &Redactor{rules: rules}, nil
+}
+
+// Text is like Text with the configured rules.
+func (r *Redactor) Text(s string) string { return r.rules.Text(s) }
+
+// Contains reports whether r.Text would change s.
+func (r *Redactor) Contains(s string) bool { return r.Text(s) != s }
+
+// Object returns a redacted deep copy, as in Object.
+func (r *Redactor) Object(v any) (any, error) { return r.rules.Object(v) }
+
+// NewLines starts independent line-by-line redaction for one stream.
+func (r *Redactor) NewLines() *Lines { return &Lines{lines: engine.Lines{Rules: r.rules}} }
+
 // Text returns s with the secrets in it replaced by [REDACTED]. Each call is on
 // its own: a private key is only found whole if all its lines are in s.
 func Text(s string) string { return engine.Text(s) }

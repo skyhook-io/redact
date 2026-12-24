@@ -66,20 +66,26 @@ type detector struct {
 // maxDetectors bounds the resume marks kept on the stack.
 const maxDetectors = 448
 
-var std = sync.OnceValue(func() *index {
-	return newIndex(slices.Concat(commandDetectors(), manifestDetectors(), contextDetectors(), tokenDetectors(), pemDetectors()))
+var builtins = sync.OnceValue(func() []detector {
+	return slices.Concat(commandDetectors(), manifestDetectors(), contextDetectors(), tokenDetectors(), pemDetectors())
 })
 
+var std = sync.OnceValue(func() *index { return newIndex(builtins()) })
+
 // Text returns text with the secrets in it replaced.
-func Text(text string) string {
+func Text(text string) string { return Rules{}.Text(text) }
+
+func (r Rules) Text(text string) string {
 	var b block
-	return render(text, std().find(text, &b, nil))
+	return render(text, r.index().find(text, &b, nil))
 }
 
 // Find returns what Text hides, sorted by position. Findings may overlap.
-func Find(text string) []Finding {
+func Find(text string) []Finding { return Rules{}.Find(text) }
+
+func (r Rules) Find(text string) []Finding {
 	var b block
-	fs := std().find(text, &b, nil)
+	fs := r.index().find(text, &b, nil)
 	sortFindings(fs)
 	return fs
 }
@@ -92,7 +98,8 @@ func sortFindings(fs []Finding) {
 
 // Stream redacts text that arrives line by line. The zero value is ready.
 type Stream struct {
-	b block
+	Rules Rules
+	b     block
 	// held are the first lines of a Kubernetes object whose kind is not known
 	// yet. indent is the column of its fields, and field the last one.
 	held   []byte
@@ -170,14 +177,17 @@ func (s *Stream) Rest() string {
 func (s *Stream) Text(lines string) string { return render(lines, s.Find(lines)) }
 
 // Find returns what Text hides. Use one of the two.
-func (s *Stream) Find(lines string) []Finding { return std().find(lines, &s.b, nil) }
+func (s *Stream) Find(lines string) []Finding { return s.Rules.index().find(lines, &s.b, nil) }
 
 // Lines redacts the lines of one text one at a time. The zero value is ready.
-type Lines struct{ b block }
+type Lines struct {
+	Rules Rules
+	b     block
+}
 
 // Next returns a line, without its line break, with the secrets in it replaced.
 func (l *Lines) Next(line string) string {
-	out := render(line+"\n", std().find(line+"\n", &l.b, nil))
+	out := render(line+"\n", l.Rules.index().find(line+"\n", &l.b, nil))
 	if out == "" && line != "" {
 		return Marker // a line in the middle of a secret
 	}
@@ -201,10 +211,20 @@ func (x *index) findPlain(text string, b *block, out []Finding) []Finding {
 	b.budget = 8*len(text) + 1<<20
 	for i := 0; i < len(text); {
 		limit := len(text)
+		if b.pending.kind != opensNothing {
+			limit = lineEnd(text, i)
+			out = b.pending.next(text[i:limit], i, out)
+		}
 		if b.kind != opensNothing {
 			end := lineEnd(text, i)
 			var skip bool
 			if out, skip = b.next(text[i:end], i, out); skip {
+				// The built-in block owns this line. Custom rules still see it.
+				if x.customStart > 0 {
+					b.customOnly = true
+					_, out = x.scan(text, i, end, b, out)
+					b.customOnly = false
+				}
 				i = end
 				continue
 			}
@@ -246,7 +266,7 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 	for ; i < limit; i = x.next(text, i+1, limit) {
 		for _, e := range x.at(text, i) {
 			at := e.find(text, start, i, limit)
-			if at < resume[e.detector] {
+			if at < resume[e.detector] || b.customOnly && e.detector < x.customStart {
 				continue
 			}
 			if at >= eol {
@@ -280,6 +300,11 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 			f := out[len(out)-1]
 			if f.Start == f.End {
 				out = out[:len(out)-1]
+			}
+			if f.Rule == customField {
+				b.pending.start(line, f.opens)
+				limit = min(limit, eol+1)
+				continue
 			}
 			if b.kind == opensManifest && !b.manifest.endsAt(f.opens, f.Start-bol) || opened && b.kind != opensPair && b.kind != opensManifest {
 				continue // password: | # key: password

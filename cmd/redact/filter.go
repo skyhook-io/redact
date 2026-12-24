@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
+	"strings"
 )
 
 // filter is a redact process that the output of a command goes through.
@@ -34,14 +37,53 @@ type filter struct {
 // byte to file 3 when it gets that far, and closes it at the end of its input.
 const markName = "REDACT_END_OF_COMMAND"
 
-func startFilter(self string, to *os.File) (*filter, error) {
+const filterFlag = "--internal-filter"
+
+func withoutMark() []string {
+	env := os.Environ()
+	kept := env[:0]
+	for _, kv := range env {
+		key, _, _ := strings.Cut(kv, "=")
+		if !strings.EqualFold(key, markName) {
+			kept = append(kept, kv)
+		}
+	}
+	return kept
+}
+
+// The parent writes exactly size configuration bytes before handing this
+// pipe to the shell. Both streams use the same snapshot even if the file
+// changes. No config contents in argv, the environment or temporary files.
+func runFilter(size string) error {
+	n, err := strconv.Atoi(size)
+	if err != nil || n < 0 || n > maxConfigBytes {
+		return errors.New("invalid filter configuration size")
+	}
+	var cfg configuration
+	if n != 0 {
+		raw := make([]byte, n)
+		if _, err = io.ReadFull(os.Stdin, raw); err != nil {
+			return err
+		}
+		if cfg, err = parseConfig(raw, false); err != nil {
+			return err
+		}
+	}
+	var in io.Reader = os.Stdin
+	if mark := os.Getenv(markName); mark != "" {
+		in = &filterInput{in: in, mark: []byte("\x00" + mark + "\x00"), to: os.NewFile(3, "report")}
+	}
+	return cfg.runText(in, os.Stdout, modeRedact)
+}
+
+func startFilter(self string, to *os.File, config []byte) (*filter, error) {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
 	f := &filter{in: w, done: make(chan error, 1), written: make(chan struct{}), readAll: make(chan struct{})}
-	cmd := exec.Command(self)
+	cmd := exec.Command(self, filterFlag, strconv.Itoa(len(config)))
+	cmd.Env = withoutMark()
 	cmd.Stdin, cmd.Stdout = r, to  // not standard error, which it would keep open
 	cmd.SysProcAttr = ownSession() // outlives what stops the command
 	if runtime.GOOS == "windows" { // where a process can't get file 3
@@ -50,13 +92,14 @@ func startFilter(self string, to *os.File) (*filter, error) {
 	} else {
 		said, says, err := os.Pipe()
 		if err != nil {
+			r.Close()
 			w.Close()
 			return nil, err
 		}
 		defer says.Close()
 		f.mark = "\x00" + rand.Text() + "\x00"
 		cmd.ExtraFiles = []*os.File{says}
-		cmd.Env = append(os.Environ(), markName+"="+f.mark[1:len(f.mark)-1])
+		cmd.Env = append(cmd.Env, markName+"="+f.mark[1:len(f.mark)-1])
 		go func() {
 			defer said.Close()
 			_, _ = said.Read(make([]byte, 1))
@@ -66,10 +109,18 @@ func startFilter(self string, to *os.File) (*filter, error) {
 		}()
 	}
 	if err := cmd.Start(); err != nil {
+		r.Close()
 		w.Close()
 		return nil, err
 	}
 	go func() { f.done <- cmd.Wait() }()
+	r.Close() // a failed child must break the pipe even for a large configuration
+	if len(config) > 0 {
+		if _, err := w.Write(config); err != nil {
+			w.Close()
+			return nil, err
+		}
+	}
 	return f, nil
 }
 

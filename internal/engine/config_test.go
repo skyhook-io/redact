@@ -1,0 +1,153 @@
+package engine
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"testing"
+)
+
+func customRules(t testing.TB, c Config) Rules {
+	t.Helper()
+	r, err := Compile(c, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestCustomRules(t *testing.T) {
+	r := customRules(t, Config{Fields: []string{"X-Acme-Auth", "internal_ref", "token", "pin", "billingCredential"}, Patterns: map[string]string{"acme": `acme_(live|test)_[a-z0-9]{3,}`, "int": `INT-[a-f0-9]+\b`}})
+	for _, tc := range []struct{ in, want string }{
+		{"msg=hello InTerNal_Ref=ok other=public", "msg=hello InTerNal_Ref=[REDACTED] other=public"},
+		{"X-Acme-Auth: Custom abc def", "X-Acme-Auth: [REDACTED]"},
+		{"xinternal_ref=hello internal_ref_id=123 spin=1 pin.enabled=yes", "xinternal_ref=hello internal_ref_id=123 spin=1 pin.enabled=yes"},
+		{"pin=6 pin='a b' pin=\"\" pin=[REDACTED]", "pin=[REDACTED] pin='[REDACTED]' pin=\"\" pin=[REDACTED]"},
+		{`{"pin":1234,"internal_ref":null,"billingCredential":false}`, `{"pin":"[REDACTED]","internal_ref":null,"billingCredential":false}`},
+		{`{"name":"internal_ref","value":"false"}`, `{"name":"internal_ref","value":"[REDACTED]"}`},
+		{`{\"internal_ref\":\"one two\"}`, `{\"internal_ref\":\"[REDACTED]\"}`},
+		{"- name: X-Acme-Auth\n  value: abc\n- name: OTHER\n  value: ok", "- name: X-Acme-Auth\n  value: [REDACTED]\n- name: OTHER\n  value: ok"},
+		{"- name: internal_ref\n  value: |\n    a\n    b\nother: ok", "- name: internal_ref\n  value: |\n    [REDACTED]\n    [REDACTED]\nother: ok"},
+		{"token:\n  ok\nvalue: public", "token:\n  [REDACTED]\nvalue: public"},
+		{"internal_ref: >-\n  ok\nnext: no", "internal_ref: >-\n  [REDACTED]\nnext: no"},
+		{"acme_live_abc acme_test_123 INT-0123 INT-0123X acme_test_1", "[REDACTED] [REDACTED] [REDACTED] INT-0123X acme_test_1"},
+		{"acme_test_" + strings.Repeat("a", 16384) + "!", "[REDACTED]!"},
+		{"prefix acme_\x1b[31mlive_abc\x1b[0m end", "prefix [REDACTED]\x1b[0m end"},
+		{"internal_ref: ok\r\npassword=hunter2\r\n", "internal_ref: [REDACTED]\r\npassword=[REDACTED]\r\n"},
+	} {
+		if got := r.Text(tc.in); got != tc.want {
+			t.Errorf("%.100q => %.100q, want %.100q", tc.in, got, tc.want)
+		}
+		if got := r.Text(tc.want); got != tc.want {
+			t.Errorf("second pass: %q => %q", tc.want, got)
+		}
+	}
+}
+
+func TestCustomConfig(t *testing.T) {
+	for _, s := range []string{"", "[", "[0-9]{32}", "ab.+", "(?i)acme_.+", "abc|xy", "abc\n", "RED", "abc" + strings.Repeat("a", 1024)} {
+		if _, err := Compile(Config{Patterns: map[string]string{"id": s}}, false); err == nil {
+			t.Errorf("accepted %.30q", s)
+		}
+	}
+	for _, s := range []string{"", "aa", "Aaa", "☃", "abc.", "a:b", "...", "-a b"} {
+		if _, err := Compile(Config{Fields: []string{"aaa", s}}, false); err == nil {
+			t.Errorf("accepted %q", s)
+		}
+	}
+	c := benchConfig(maxRules)
+	if len(builtins())+maxRules > maxDetectors {
+		t.Fatal("custom detector budget exhausted")
+	}
+	customRules(t, c)
+	c.Fields = append(c.Fields, "extra")
+	if _, err := Compile(c, false); err == nil {
+		t.Fatal("accepted too many rules")
+	}
+}
+
+func TestCustomKeepsBuiltins(t *testing.T) {
+	r := customRules(t, Config{Fields: []string{"token", "password", "internal_ref", "data", "key"}, Patterns: map[string]string{"acme": "acme_[a-z]+"}})
+	for _, c := range loadCases(t) {
+		got := r.Find(c.Input)
+		for _, want := range Find(c.Input) {
+			covered := false
+			for _, f := range got {
+				if f.Start <= want.Start && f.End >= want.End {
+					covered = true
+					break
+				}
+			}
+			if !covered {
+				t.Fatalf("%q lost %v, have %v", c.Input, want, got)
+			}
+		}
+	}
+}
+
+func TestCustomObject(t *testing.T) {
+	r := customRules(t, Config{Fields: []string{"pin", "internal_ref", "secretKey"}, Patterns: map[string]string{"acme": "acme_[a-z]+"}})
+	in := map[string]any{
+		"pin":          []any{3, true, false, nil, "", "a", Marker, map[string]any{"other": "public"}},
+		"nested":       map[string]string{"name": "INTERNAL_REF", "value": "false"},
+		"header":       map[string]any{"pin": []string{"ok", "yes"}},
+		"internal_ref": map[string]any{"value": "foo", "type": "string"},
+		"remoteRef":    map[string]any{}, "secretKey": "abc",
+		"raw": `{"value":"acme_test"}`,
+	}
+	out, err := r.Object(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Encode(out, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"header":{"pin":["[REDACTED]","[REDACTED]"]},"internal_ref":{"type":"string","value":"[REDACTED]"},"nested":{"name":"INTERNAL_REF","value":"[REDACTED]"},"pin":["[REDACTED]",true,false,null,"","[REDACTED]","[REDACTED]",{"other":"public"}],"raw":"{\"value\":\"[REDACTED]\"}","remoteRef":{},"secretKey":"[REDACTED]"}`
+	if string(got) != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	if fs, err := r.FindObject(in); err != nil || len(fs) != 8 {
+		t.Fatalf("find: %v %v", fs, err)
+	}
+	if fs, err := r.FindObject(out); err != nil || len(fs) != 0 {
+		t.Fatalf("second pass: %v %v", fs, err)
+	}
+}
+
+func benchConfig(n int) Config {
+	c := Config{Patterns: map[string]string{}}
+	for i := range n {
+		if i%2 == 0 {
+			c.Fields = append(c.Fields, fmt.Sprintf("X-Internal-%d-Auth", i))
+		} else {
+			c.Patterns[fmt.Sprintf("team%d", i)] = fmt.Sprintf("acme%d_[A-Za-z0-9]{8,}", i)
+		}
+	}
+	return c
+}
+
+func BenchmarkCustom(b *testing.B) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	var logs strings.Builder
+	for logs.Len() < 64<<10 {
+		logs.WriteString(genLogLine(rng))
+		logs.WriteByte('\n')
+	}
+	for _, n := range []int{0, 1, 10, 50} {
+		r := customRules(b, benchConfig(n))
+		for _, tc := range []struct{ name, s string }{
+			{"logs", logs.String()[:64<<10]},
+			{"miss", strings.Repeat("acme1_! X-Internal-0-Auth-info ", 256)},
+			{"match", "acme1_aBCd123456 X-Internal-0-Auth=short"},
+		} {
+			b.Run(fmt.Sprintf("%s/%d", tc.name, n), func(b *testing.B) {
+				b.ReportAllocs()
+				b.SetBytes(int64(len(tc.s)))
+				for b.Loop() {
+					r.Text(tc.s)
+				}
+			})
+		}
+	}
+}

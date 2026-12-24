@@ -2,6 +2,8 @@
 
 What `redact` leaves readable although it may be a secret. Some of it is on purpose, because the rule that would catch it hides too much else. Know of another one? [Add it as a test case](../CONTRIBUTING.md).
 
+[Custom rules](recipes.md#how-do-i-add-my-own-rules) can cover private field names or token formats. A pattern only hides what it matches on one line. For JSON, use `--json` to match decoded string values and preserve valid JSON.
+
 ## No format and no telling name
 
 - **A random-looking string on its own**, such as `deepgram = 3f9a…`. It has the same shape as a request id or a commit hash.

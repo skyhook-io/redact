@@ -15,7 +15,12 @@ import (
 // plus a line). On a read error other than EOF it discards unfinished input.
 // The caller owns src.
 func NewReader(src io.Reader) io.Reader {
-	return &reader{src: bufio.NewReader(src)}
+	return new(Redactor).NewReader(src)
+}
+
+// NewReader is like NewReader with the configured rules.
+func (r *Redactor) NewReader(src io.Reader) io.Reader {
+	return &reader{src: bufio.NewReader(src), stream: engine.Stream{Rules: r.rules}}
 }
 
 type reader struct {
@@ -55,7 +60,12 @@ func (r *reader) Read(p []byte) (int, error) {
 // to dst, one per line. Use one writer per logical stream.
 // After a write error, subsequent writes and Close return that error.
 func NewWriter(dst io.Writer) io.WriteCloser {
-	return &writer{dst: dst}
+	return new(Redactor).NewWriter(dst)
+}
+
+// NewWriter is like NewWriter with the configured rules.
+func (r *Redactor) NewWriter(dst io.Writer) io.WriteCloser {
+	return &writer{dst: dst, stream: engine.Stream{Rules: r.rules}}
 }
 
 type writer struct {
