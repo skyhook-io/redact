@@ -574,3 +574,19 @@ see the docs for the ak2_ prefix
 # mintlify-key
 triggering an update with «mint_{{alnum 40}}» from the workflow
 see the docs for the mint_ prefix
+
+# alvin-key
+received «elyxir_{{hex 64}}» here
+short elyxir_{{hex 63}} ignored
+
+# flyn-key
+received «flyn_sk_live_{{hex 64}}» here
+short flyn_sk_live_{{hex 12}} ignored
+
+# pinboard-ai-token
+received «pb_live_{{hex 64}}» here
+short pb_live_{{hex 63}} ignored
+
+# toksta-key
+received «tk_live_{{hex 48}}» here
+short tk_live_{{hex 47}} ignored

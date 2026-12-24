@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,8 +15,9 @@ import (
 
 // service is a row of a table in SERVICES.md.
 type service struct {
-	name  string
-	codes []string // what is in `code`: rules, or names of settings
+	name      string
+	codes     []string // what is in `code`: rules, or names of settings
+	connector bool
 }
 
 // loadServices reads the two parts of SERVICES.md: services whose keys we know
@@ -27,16 +30,29 @@ func loadServices(t *testing.T) (byFormat, byName []service, text string) {
 	}
 	text = string(b)
 	code := regexp.MustCompile("`([^`]+)`")
+	source := regexp.MustCompile(`^\[[^]]+\]\(https://github\.com/[^/]+/[^/]+/blob/[0-9a-f]{40}/[^ )]+#L[0-9]+(-L[0-9]+)?\)$`)
 	into := &byFormat
+	connector := false
 	for line := range strings.Lines(text) {
 		if strings.HasPrefix(line, "## Known by name") {
 			into = &byName
 		}
-		cells := strings.Split(line, "|")
-		if len(cells) != 4 || strings.HasPrefix(cells[1], "---") || strings.TrimSpace(cells[1]) == "Service" {
+		if strings.TrimSpace(line) == "### Connector fields" {
+			connector = true
+		}
+		if !strings.HasPrefix(line, "|") || strings.HasPrefix(line, "|---") || strings.HasPrefix(line, "| Service |") {
 			continue
 		}
-		s := service{name: strings.TrimSpace(cells[1])}
+		cells := strings.Split(line, "|")
+		if connector && (len(cells) != 5 || !source.MatchString(strings.TrimSpace(cells[3]))) {
+			t.Errorf("connector field needs a pinned source link: %s", line)
+			continue
+		}
+		if !connector && len(cells) != 4 {
+			t.Errorf("invalid service row: %s", line)
+			continue
+		}
+		s := service{name: strings.TrimSpace(cells[1]), connector: connector}
 		for _, m := range code.FindAllStringSubmatch(cells[2], -1) {
 			s.codes = append(s.codes, m[1])
 		}
@@ -53,11 +69,22 @@ func loadServices(t *testing.T) (byFormat, byName []service, text string) {
 func TestServices(t *testing.T) {
 	byFormat, byName, text := loadServices(t)
 	listed, seen := map[string]bool{}, map[string]bool{}
+	fields := map[string]bool{}
+	connectors := 0
 	for _, s := range slices.Concat(byFormat, byName) {
 		if seen[strings.ToLower(s.name)] {
 			t.Errorf("%s is listed twice", s.name)
 		}
 		seen[strings.ToLower(s.name)] = true
+		if s.connector {
+			connectors++
+			for _, field := range s.codes {
+				fields[field] = true
+			}
+		}
+	}
+	if want := fmt.Sprintf("%d services use %d distinct field paths", connectors, len(fields)); !strings.Contains(text, want) {
+		t.Errorf("SERVICES.md should say %s", want)
 	}
 	detectors := map[string]bool{}
 	for _, d := range std().detectors {
@@ -81,6 +108,13 @@ func TestServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	total := fmt.Sprint(len(byFormat) + len(byName))
+	if i := len(total) - 3; i > 0 {
+		total = total[:i] + "," + total[i:]
+	}
+	if !strings.Contains(text, total+" services") || !strings.Contains(string(readme), total+" services tested") {
+		t.Errorf("SERVICES.md and README.md should say %s services", total)
+	}
 	for _, want := range []string{
 		fmt.Sprintf("**%d services**", len(byFormat)),
 		fmt.Sprintf("**%d more**", len(byName)),
@@ -94,16 +128,26 @@ func TestServices(t *testing.T) {
 	}
 }
 
-// TestServiceSettings checks each setting in SERVICES.md with the kinds of
-// value that keys without a format have, as text, YAML and data.
+// TestServiceSettings exercises connector fields in JSON and environment
+// variables in assignments, exports and Kubernetes manifests.
 func TestServiceSettings(t *testing.T) {
 	_, byName, _ := loadServices(t)
 	for _, s := range byName {
 		for _, name := range s.codes {
+			seed := name
+			if s.connector {
+				seed = s.name + "." + name
+			}
 			for _, shape := range []string{"{{hex 40}}", "{{alnum 32}}", "{{hex 8}}-{{hex 4}}-4{{hex 3}}-a{{hex 3}}-{{hex 12}}"} {
-				value, err := cases.Expand(shape, name)
+				value, err := cases.Expand(shape, seed)
 				if err != nil {
 					t.Fatal(err)
+				}
+				if s.connector {
+					checkConnectorField(t, s.name, name, value)
+					if name != strings.ToUpper(name) {
+						continue // Only the uppercase fields are also environment variables.
+					}
 				}
 				for _, text := range []string{
 					name + "=" + value,
@@ -123,5 +167,33 @@ func TestServiceSettings(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Exercise the field in its original nesting, with non-secret neighbors.
+func checkConnectorField(t *testing.T, name, path, value string) {
+	t.Helper()
+	configuration := func(v string) map[string]any {
+		fields := strings.Split(path, ".")
+		var nested any = v
+		for _, key := range slices.Backward(fields[1:]) {
+			nested = map[string]any{key: nested}
+		}
+		return map[string]any{"service": name, "request_id": "job-17", fields[0]: nested}
+	}
+	input := configuration(value)
+	raw, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := Text(string(raw)), strings.Replace(string(raw), value, Marker, 1); got != want {
+		t.Errorf("%s: %s in JSON text: got %s, want %s", name, path, got, want)
+	}
+	got, err := Object(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := configuration(Marker); !reflect.DeepEqual(got, want) {
+		t.Errorf("%s: %s in object: got %v, want %v", name, path, got, want)
 	}
 }

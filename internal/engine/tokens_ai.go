@@ -8,6 +8,8 @@ var aiTokens = []*token{
 	{id: "amp-access-token", pattern: `sgamp_[A-Za-z0-9_-]{24,}`},
 	// https://docs.anthropic.com/en/api/getting-started
 	{id: "anthropic-key", pattern: `sk-ant-[A-Za-z0-9_-]{24,}`, ending: true},
+	// https://docs.apertis.ai/authentication/api-keys/
+	{id: "apertis-key", pattern: `sk-(?:sub_|org_)?apx_[A-Za-z0-9]{46}`, ending: true},
 	// https://docs.apify.com/llms-full.txt
 	{id: "apify-token", pattern: `apify_(?:api|proxy)_[A-Za-z0-9]{30,}`},
 	// https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html
@@ -40,6 +42,8 @@ var aiTokens = []*token{
 	{id: "cursor-key", pattern: `crsr_[A-Za-z0-9_-]{20,}`},
 	// https://www.daytona.io/docs/en/api-keys/
 	{id: "daytona-key", pattern: `dtn_[0-9a-f]{64}`},
+	// https://docs.dravenai.lat/generating-api-key
+	{id: "draven-key", pattern: `sk-drv-[0-9a-fA-F]{64}`, ending: true},
 	// https://e2b.dev/docs/api-key
 	{id: "e2b-key", pattern: `e2b_[0-9a-f]{40}`},
 	// https://elevenlabs.io/docs/api-reference/authentication
@@ -78,6 +82,8 @@ var aiTokens = []*token{
 	{id: "mem0-key", pattern: `m0-[A-Za-z0-9]{24,64}`, common: true},
 	// https://www.minimaxi.com/document/guides/chat-model/V2
 	{id: "minimax-key", pattern: `sk-api-[A-Za-z0-9_-]{100,}`},
+	// https://docs.modelsite.ai/en/docs/quickstart/api-key
+	{id: "modelsite-key", pattern: `sk-ms-[0-9a-fA-F]{64}`, ending: true},
 	// https://docs.api.nvidia.com/nim/reference/llm-apis
 	{id: "nvidia-key", pattern: `nvapi-[A-Za-z0-9_-]{60,}`},
 	// https://platform.openai.com/docs/api-reference/authentication
@@ -101,8 +107,12 @@ var aiTokens = []*token{
 	{id: "steel-api-key", pattern: `ste-[A-Za-z0-9]{20,}`, mixed: true},
 	// https://docs.tavily.com/documentation/quickstart
 	{id: "tavily-key", pattern: `tvly-(?:(?:dev|prod)-|[A-Za-z0-9]{6}-)?[A-Za-z0-9]{24,}`},
+	// https://docs.teroatlas.ai/authentication/api-keys/
+	{id: "teroai-key", pattern: `tero_[0-9a-fA-F]{64}`},
 	// https://docs.together.ai/docs/authentication
 	{id: "together-key", pattern: `tgp_v1_[A-Za-z0-9_-]{43,}`},
+	// https://tokenskiff.com/en/docs/quickstart
+	{id: "tokenskiff-key", pattern: `sk-gpushare-[0-9a-fA-F]{64}`, ending: true},
 	// https://vercel.com/docs/ai-gateway/authentication
 	{id: "vercel-ai-gateway-key", pattern: `vck_[A-Za-z0-9_-]{24,}`},
 	// https://www.mongodb.com/docs/voyageai/management/api-keys/

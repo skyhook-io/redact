@@ -154,6 +154,8 @@ short sk-proj-12345 ignored
 docs mention sk-proj-xxxxxxxxxxxxxxxxxxxxxxxx as a placeholder
 
 # openai-legacy-key
+Open WebUI returned «sk-{{hex 32}}» here
+Sandbase returned «sk-{{hex 64}}» here
 seen «sk-{{alnum 48}}» here
 sku=sk-internationalization
 short sk-{{alnum 12}} ignored
@@ -292,3 +294,25 @@ see the docs for the ste- prefix
 # bfl-api-key
 generating an image with «bfl_{{alnum 40}}» in the notebook
 see the bfl_cookbook repository
+
+# apertis-key
+received «sk-apx_{{alnum 46}}» here
+received «sk-sub_apx_{{alnum 46}}» here
+received «sk-org_apx_{{alnum 46}}» here
+short sk-apx_{{alnum 45}} ignored
+
+# draven-key
+received «sk-drv-{{hex 64}}» here
+short sk-drv-{{hex 63}} ignored
+
+# modelsite-key
+received «sk-ms-{{hex 64}}» here
+short sk-ms-{{hex 63}} ignored
+
+# teroai-key
+received «tero_{{hex 64}}» here
+short tero_{{hex 63}} ignored
+
+# tokenskiff-key
+received «sk-gpushare-{{hex 64}}» here
+short sk-gpushare-{{hex 63}} ignored

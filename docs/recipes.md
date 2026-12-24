@@ -103,7 +103,7 @@ It writes line by line as the output comes, keeps standard error apart, and exit
 
 ## Which secrets does it find?
 
-Tokens and keys of [305 services by their format](../SERVICES.md), values with a telling name such as `password`, and Kubernetes Secrets. It does not hide personal data or random strings without a name. [What it misses](limits.md) and [how it compares with other tools](comparison.md) have the details.
+Tokens and keys of [316 services by their format](../SERVICES.md), values with a telling name such as `password`, and Kubernetes Secrets. It does not hide personal data or random strings without a name. [What it misses](limits.md) and [how it compares with other tools](comparison.md) have the details.
 
 ## How do I redact a file in GitHub Actions?
 
