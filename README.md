@@ -8,7 +8,11 @@ msg="connect failed" dsn=postgres://app:[REDACTED]@db:5432/orders
 DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
 ```
 
-It replaces each secret with `[REDACTED]` and keeps the names, hosts, IDs and structure you need to debug. [Install](#install) · [Usage examples](#use)
+It replaces each secret with `[REDACTED]` and keeps the names, hosts, IDs and structure you need to debug.
+
+**Redaction runs locally.** No network calls, no telemetry, no third-party dependencies. It works without configuration.
+
+[Install](#install) · [Usage examples](#use) · [Security and private reporting](SECURITY.md)
 
 <a id="how-it-compares-with-other-redaction-tools"></a>
 
@@ -30,7 +34,7 @@ We tuned `redact` on the test cases and excluded one file of random strings that
 
 - **[554 services](SERVICES.md).** It recognizes keys for 305 services by format and 249 more by setting name, such as `DEEPGRAM_API_KEY`.
 - **Kubernetes.** It hides every value in a Secret and passwords in container environment variables, even in plain YAML.
-- **Zero dependencies.** It adds about 0.5 MB to a Go server and makes no network calls.
+- **Small.** The library adds [about 0.5 MB](docs/comparison.md#dependencies-and-size) to a Go server.
 
 > **Status:** new. Until v1.0, the API may still change.
 
@@ -173,7 +177,7 @@ No redactor catches everything. **Limit what an agent can read as well.**
 
 **How do I stop Claude Code or Codex from reading my secrets?** `redact install claude-code` or `redact install codex` hides them in shell output and MCP results. For files such as `.env`, use the agent's own settings to deny reading them. [Both, step by step](docs/agents.md)
 
-**Does it send anything anywhere?** No. It makes no network calls, and it doesn't check whether a key works.
+**Does it send anything anywhere?** No. Redaction happens locally, and `redact` never contacts a provider to check whether a key works. A command you run with `redact -c` still has its usual network access. [How redaction works with commands and agents](SECURITY.md#commands-and-agents)
 
 **Can I use it from Python, JavaScript or a shell script?** Through the command: it reads standard input and writes standard output.
 
@@ -182,6 +186,8 @@ No redactor catches everything. **Limit what an agent can read as well.**
 **Is it safe to rely on alone?** No redactor is. Use it as a second layer, and [read what it misses](docs/limits.md).
 
 ## Contributing
+
+If you suspect a security issue, [report it privately](SECURITY.md#report-a-security-issue).
 
 Missed a secret, or hid something it shouldn't? Add the line as a test case, with a placeholder for the secret. A new token format is one line of code. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
