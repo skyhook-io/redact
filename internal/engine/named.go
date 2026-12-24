@@ -1235,7 +1235,7 @@ func saysPassword(name string) bool {
 // Match only complete expressions. A dotted credential or a plain identifier
 // alone is too hard to tell apart from a literal value.
 var configKey = regexp.MustCompile(`^[a-z]+\.(cfg|config)\.[A-Z][a-zA-Z]+Key$`)
-var wrappedLookup = regexp.MustCompile(`^[a-zA-Z_]\w*\(([a-zA-Z_]\w*\.)+[gG]et\(("[\w-]+"|'[\w-]+')\)\)$`)
+var wrappedHeader = regexp.MustCompile(`^[a-zA-Z_]\w*\(([a-zA-Z_]\w*\.)*[Hh]eaders?\.[gG]et\(("[a-zA-Z-]+"|'[a-zA-Z-]+')\)\)$`)
 
 // isVariable reports whether the value line[at:end] is a variable in source code
 // or in a template: api_key=api_key, token={token}.
@@ -1247,7 +1247,7 @@ func isVariable(line string, at, end int, n name) bool {
 			return true
 		}
 		// A quote ends v in token=extract(req.headers.get("Authorization")).
-		if strings.HasSuffix(line, "))") && wrappedLookup.MatchString(line[at:]) {
+		if strings.HasSuffix(line, "))") && wrappedHeader.MatchString(line[at:]) {
 			return true
 		}
 	}

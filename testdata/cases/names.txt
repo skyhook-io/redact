@@ -584,6 +584,13 @@ api_key = "«client.cfg.BillingKey»"
 api_key=«client.cfg.BillingKey»
 password = «client.cfg.BillingKey»
 token=«extract(req.headers.get(value»))
+--- input
+token=extract(cache.get("billing"))
+token=extract(req.headers.get("X-Test-42"))
+--- want
+token=[REDACTED]))
+token=[REDACTED]))
+--- end
 login(password=«password»)
 secretKey = «superSecretKey»
 token = «this.k9X2mP7qR4vL8nW3»
