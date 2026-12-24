@@ -130,6 +130,32 @@ func TestIDRepeatPass(t *testing.T) {
 	}
 }
 
+func TestIDMarkerSequences(t *testing.T) {
+	r := customRules(t, Config{Fields: []string{"internal_ref"}})
+	const id = "[REDACTED-0123456789abcdef]"
+	for _, key := range []*IDKey{nil, &IDKey{1}} {
+		r.IDs = key
+		for _, m := range []string{Marker, id} {
+			for _, s := range []string{
+				"Bearer " + m + id,
+				"internal_ref: [" + m + " " + m + "]",
+				"internal_ref: [" + m + ", " + id + "]",
+				"password=[" + m + " " + id + "]",
+			} {
+				if got := r.Text(s); got != s {
+					t.Errorf("%q -> %q", s, got)
+				}
+			}
+			for field, value := range map[string]string{"password=": "foo" + m, "internal_ref: ": "foo " + m + " suffix"} {
+				s := field + "[" + value + "]"
+				if got := r.Text(s); got != field+"["+key.marker(value)+"]" {
+					t.Errorf("%q -> %q", s, got)
+				}
+			}
+		}
+	}
+}
+
 func BenchmarkIDs(b *testing.B) {
 	r := Rules{IDs: NewIDKey()}
 	for _, tc := range []struct{ name, input string }{

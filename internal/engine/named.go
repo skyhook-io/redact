@@ -212,11 +212,22 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 			return out, next // "passwords": [{"id": 1}]
 		}
 		v, after, ok := quoted(line, i)
+		onlyMarkers := false
 		if !ok {
 			// A marker's closing bracket doesn't end the list. Include
 			// any attached suffix in the value, stopping at the next item.
 			after = i + markerLen(line[i:])
+			onlyMarkers = after > i
 			for (bare || n.explicit) && after < len(line) && line[after] != ',' && line[after] != ']' && (n.explicit || !isSpace(line[after])) {
+				if line[after] == '[' {
+					if size := markerLen(line[after:]); size > 0 {
+						after += size
+						continue
+					}
+				}
+				if !isSpace(line[after]) {
+					onlyMarkers = false
+				}
 				after++
 			}
 			v = span{i, after}
@@ -237,7 +248,7 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 		if n.explicit {
 			hide = !IsMarker(s) && (ok || f != formField || s != "null" && s != "true" && s != "false")
 		}
-		if s != "" && hide {
+		if s != "" && hide && !onlyMarkers {
 			fi := Finding{Start: v.start, End: v.end}
 			if !ok && f == formField && isJSONNumber(s) {
 				fi.with, fi.hasWith = quotedMarker(n.quote, n.escape), true
