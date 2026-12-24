@@ -24,6 +24,12 @@ runs:
         GOOS: ""
         GOARCH: ""
         GOFLAGS: ""
+        GOAMD64: ""
+        GOARM64: ""
+        GOARM: ""
+        GO386: ""
+        GOEXPERIMENT: ""
+        CGO_ENABLED: "0"
       run: |
         set -euo pipefail
         case "$FORMAT" in

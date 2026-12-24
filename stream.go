@@ -51,7 +51,8 @@ func (r *reader) Read(p []byte) (int, error) {
 // NewWriter returns a writer that redacts text before writing it to dst.
 // Like NewReader it buffers incomplete lines and sometimes a Kubernetes
 // manifest. Close writes the remaining text without closing dst.
-// Concurrent calls are serialized. Use one writer per logical stream.
+// Concurrent calls are serialized. A single Write may produce several writes
+// to dst, one per line. Use one writer per logical stream.
 // After a write error, subsequent writes and Close return that error.
 func NewWriter(dst io.Writer) io.WriteCloser {
 	return &writer{dst: dst}

@@ -291,6 +291,7 @@ func TestInputFile(t *testing.T) {
 	}{
 		{[]string{path}, 0, `{"password":"[REDACTED]"}`},
 		{[]string{"--check", path}, 1, ""},
+		{[]string{path, "--check"}, 2, ""},
 		{[]string{"--json", path}, 0, "{\"password\":\"[REDACTED]\"}\n"},
 		{[]string{"--json", "--explain", path}, 0, "password named-value\n"},
 		{[]string{"-"}, 0, "stdin"},
@@ -312,6 +313,9 @@ func TestInputFile(t *testing.T) {
 	defer dst.Close()
 	if code := run([]string{path}, strings.NewReader(""), dst, io.Discard); code == 0 {
 		t.Error("accepted same output file")
+	}
+	if code := run([]string{"--check", path}, strings.NewReader(""), dst, io.Discard); code != 1 {
+		t.Errorf("silent check with the same output file exited %d, want 1", code)
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != input {
 		t.Fatalf("input changed: %q %v", b, err)

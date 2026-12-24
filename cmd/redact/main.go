@@ -155,7 +155,7 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 2
 	}
 	if fs.NArg() > 1 || fs.NArg() == 1 && (command != nil || *showVersion) {
-		fmt.Fprintln(errOut, "redact: expected one input file, or none with -c or --version")
+		fmt.Fprintln(errOut, "redact: expected at most one input file after the flags, or none with -c or --version")
 		return 2
 	}
 	if *check && (*explain || command != nil || *showVersion) {
@@ -218,7 +218,7 @@ func runInput(args []string, in io.Reader, out io.Writer, asJSON bool, mode outp
 		if info.IsDir() {
 			return errors.New("expected a file, got a directory")
 		}
-		if dst, ok := out.(*os.File); ok && info.Mode().IsRegular() && sameFile(file, dst) {
+		if dst, ok := out.(*os.File); mode != modeCheck && ok && info.Mode().IsRegular() && sameFile(file, dst) {
 			return errors.New("input and output are the same file")
 		}
 		in = file

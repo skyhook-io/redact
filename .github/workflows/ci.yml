@@ -103,6 +103,7 @@ jobs:
         env:
           GOOS: windows
           GOARCH: arm64
+          GOAMD64: invalid
         with:
           file: report.json
           format: json
