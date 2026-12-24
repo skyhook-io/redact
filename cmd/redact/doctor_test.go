@@ -10,6 +10,7 @@ import (
 )
 
 func TestDoctor(t *testing.T) {
+	t.Setenv(projectName, "")
 	dir := claudeDir(t, "")
 	var out bytes.Buffer
 	if code := run([]string{"doctor"}, nil, &out, &out); code != 1 || !strings.Contains(out.String(), "redact install codex") {
@@ -37,6 +38,12 @@ func TestDoctor(t *testing.T) {
 	if got := mustRun(t, "doctor"); strings.Count(got, "sample redaction passed") != 2 {
 		t.Errorf("both agents: %s", got)
 	}
+	t.Setenv(projectName, "private-text")
+	out.Reset()
+	if code := run([]string{"doctor"}, nil, &out, &out); code != 1 || !strings.Contains(out.String(), projectName) || strings.Contains(out.String(), "private-text") {
+		t.Errorf("inherited project directory: exit %d, %s", code, &out)
+	}
+	mustRun(t, "doctor", "codex")
 	mustRun(t, "uninstall", "claude-code")
 	if code := run([]string{"doctor", "claude-code"}, nil, &out, &out); code != 1 {
 		t.Errorf("after uninstall: exit %d", code)
@@ -74,23 +81,26 @@ func TestDoctorProblems(t *testing.T) {
 }
 
 func TestDoctorMovedExecutable(t *testing.T) {
+	t.Setenv(projectName, "")
 	dir := claudeDir(t, "")
-	mustRun(t, "install", "codex")
+	mustRun(t, "install", "claude-code")
 	path := filepath.Join(dir, "hooks.json")
-	var settings object
-	if err := settings.add("", agents["codex"].hookCommand("/old/redact")); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := settings.MarshalJSON()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if code := run([]string{"doctor", "codex"}, nil, &out, &out); code != 1 || !strings.Contains(out.String(), "executable path") {
-		t.Fatalf("exit %d, %s", code, &out)
+	for _, old := range []string{"redact", "custom-name"} {
+		var settings object
+		if err := settings.add("", agents["codex"].hookCommand(filepath.Join(dir, old))); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := settings.MarshalJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if code := run([]string{"doctor"}, nil, &out, &out); code != 1 || !strings.Contains(out.String(), "executable path") {
+			t.Fatalf("exit %d, %s", code, &out)
+		}
 	}
 }
 

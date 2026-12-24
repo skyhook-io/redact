@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -33,7 +34,7 @@ func doctor(names []string, out io.Writer) error {
 	var result strings.Builder
 	ready, failed := false, false
 	for _, name := range names {
-		installed, err := agents[name].checkSetup(self)
+		installed, err := agents[name].checkSetup(self, name == "codex")
 		switch {
 		case err != nil:
 			failed = true
@@ -45,8 +46,6 @@ func doctor(names []string, out io.Writer) error {
 			fmt.Fprintf(&result, "%s: local settings and sample redaction passed.\n", name)
 			if name == "codex" {
 				result.WriteString("  Check hook trust in Codex with /hooks.\n")
-			} else if os.Getenv(projectName) != "" {
-				result.WriteString("  CLAUDE_PROJECT_DIR is set here. Check that your shell profile does not set it.\n")
 			}
 		}
 	}
@@ -65,7 +64,7 @@ func doctor(names []string, out io.Writer) error {
 	return nil
 }
 
-func (a agent) checkSetup(self string) (bool, error) {
+func (a agent) checkSetup(self string, codex bool) (bool, error) {
 	path, script, err := a.paths(false)
 	if err != nil {
 		return false, err
@@ -94,6 +93,13 @@ func (a agent) checkSetup(self string) (bool, error) {
 				return false, fmt.Errorf("invalid PostToolUse hook in %s", path)
 			}
 			if !isOurHook(command, hook) {
+				// A moved binary may have had a custom name. Report a broken
+				// command without claiming ownership of it or running it.
+				if old, ok := hookPath(command, hook); ok && matcher == hookMatcher && kind == "command" && filepath.IsAbs(old) {
+					if _, err := exec.LookPath(old); err != nil {
+						return false, fmt.Errorf("unavailable PostToolUse executable path in %s", path)
+					}
+				}
 				continue
 			}
 			var async bool
@@ -132,6 +138,9 @@ func (a agent) checkSetup(self string) (bool, error) {
 		if err != nil || string(body) != fmt.Sprintf(wrapper, shellQuote(self)) {
 			return false, fmt.Errorf("shell wrapper at %s differs from this installation", script)
 		}
+		if os.Getenv(projectName) != "" {
+			return false, fmt.Errorf("%s is set here, so the wrapper would pass commands through. Check again in a shell without it", projectName)
+		}
 	}
 	if !found {
 		return false, nil
@@ -141,7 +150,7 @@ func (a agent) checkSetup(self string) (bool, error) {
 	}
 	const sample = `{"hook_event_name":"PostToolUse","tool_response":"DB_PASSWORD=hunter2"}`
 	var reply bytes.Buffer
-	if err := runHook(a.wrapper == "", strings.NewReader(sample), &reply); err != nil ||
+	if err := runHook(codex, strings.NewReader(sample), &reply); err != nil ||
 		!strings.Contains(reply.String(), "DB_PASSWORD=[REDACTED]") || strings.Contains(reply.String(), "hunter2") {
 		return false, errors.New("sample hook redaction failed")
 	}

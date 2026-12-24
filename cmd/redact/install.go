@@ -526,9 +526,18 @@ func (o *object) setOrRemove(key string, v any, remove bool) error {
 // isOurHook also knows the hook of a redact that was somewhere else: one quoted
 // path, as hookCommand writes it, and nothing else.
 func isOurHook(command, hook string) bool {
-	path, ok1 := strings.CutPrefix(command, "'")
-	path, ok2 := strings.CutSuffix(path, hook[strings.LastIndex(hook, "' "):])
-	return command == hook || ok1 && ok2 && !strings.Contains(strings.ReplaceAll(path, `'\''`, ""), "'") && filepath.Base(path) == "redact"
+	path, ok := hookPath(command, hook)
+	return command == hook || ok && filepath.Base(path) == "redact"
+}
+
+// hookPath recognizes only the single shell-quoted path written by install.
+func hookPath(command, hook string) (string, bool) {
+	quoted, ok := strings.CutSuffix(command, hook[strings.LastIndex(hook, "' ")+1:])
+	if !ok || len(quoted) < 2 {
+		return "", false
+	}
+	path := strings.ReplaceAll(quoted[1:len(quoted)-1], `'\''`, "'")
+	return path, shellQuote(path) == quoted
 }
 
 // isOurPrefix also knows the script by another path to it. If our hook was there
