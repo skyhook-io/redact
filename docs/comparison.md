@@ -45,7 +45,7 @@ The accuracy chart and the table below use goredact's deep profile and a fixed m
 
 | Cases from | Secrets | redact | PII-Shield | betterleaks | flare-redact¹ | portcullis | goredact² | mask-go | detect-secrets | Gitleaks |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| this project | 1,571 | **1,571** | 1,263 | 413 | 520 | 233 | 217 | 216 | 246 | 242 |
+| this project | 1,584 | **1,584** | 1,276 | 413 | 528 | 233 | 218 | 216 | 246 | 242 |
 | betterleaks | 1,164 | 1,069 | 1,082 | **1,164** | 831 | 379 | 435 | 249 | 498 | 860 |
 | goredact | 192 | 184 | 181 | 154 | 170 | 70 | **192** | 82 | 98 | 146 |
 | mask-go | 1,387 | 1,308 | 1,338 | 318 | 686 | 490 | 42 | **1,387** | 204 | 357 |
@@ -110,9 +110,10 @@ PII-Shield also hides personal data such as card and phone numbers, and whatever
 
 ## Services covered
 
-| | What it has rules for |
+| | Documented coverage |
 |---|---|
-| **redact** | **554 services:** 305 by the format of their key alone, and 249 by the name of their setting, each with a test |
+| **redact** | [316 services by token format](../SERVICES.md#known-by-format), plus tests of named settings for 249 more |
+| TruffleHog | [Over 800 secret types](https://github.com/trufflesecurity/trufflehog) |
 | betterleaks | 291 services. Up to 164 by format alone, and 127 only with the name of the service beside the key |
 | portcullis | 242 patterns, for services and personal data |
 | Gitleaks | 222 [default rules](https://github.com/gitleaks/gitleaks/blob/v8.30.1/config/gitleaks.toml), including multiple rules for some services |
@@ -122,9 +123,7 @@ PII-Shield also hides personal data such as card and phone numbers, and whatever
 | detect-secrets | 26 plugins |
 | PII-Shield | 7 formats. It mostly goes by how random a value looks |
 
-Only for betterleaks did we sort the rules by service, as its list is the only one that comes near. The others have fewer rules than `redact` has services, and often several rules for one service. Most of these tools also have a general rule for names such as `api_key`, so they hide keys of services that they don't list. So does `redact`.
-
-Scanners for repositories that we didn't run can have longer lists. [TruffleHog](https://github.com/trufflesecurity/trufflehog) says that it knows over 800 kinds of secret. It reports leaked keys, and doesn't clean a text.
+Service counts and rule counts measure different things. We grouped betterleaks rules by service. The other tools can have several rules for one service or a single rule for a field like `api_key` used by many services. The [connector field tests](../SERVICES.md#connector-fields) count toward the service total in the README. We exclude them from this table and the external benchmark.
 
 ## Speed
 

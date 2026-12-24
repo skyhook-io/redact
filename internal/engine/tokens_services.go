@@ -10,6 +10,8 @@ var serviceTokens = []*token{
 	{id: "adobe-client-secret", pattern: `p8e-[A-Za-z0-9]{32}`},
 	// https://github.com/AgoraIO/Tools/blob/master/DynamicKey/AgoraDynamicKey/go/src/accesstoken2/accesstoken.go
 	{id: "agora-access-token", pattern: `007eJ[A-Za-z0-9+/]{60,}={0,2}`},
+	// https://tryalvin.com/docs/getting-started/quickstart
+	{id: "alvin-key", pattern: `elyxir_[0-9a-fA-F]{64}`},
 	// https://docs.asaas.com/docs/authentication-2
 	{id: "asaas-api-key", pattern: `\$aact_(?:prod|hmlg)_[A-Za-z0-9_-]{20,}`},
 	// https://developers.asana.com/docs/personal-access-token
@@ -56,6 +58,8 @@ var serviceTokens = []*token{
 	{id: "fleetbase-secret-key", pattern: `flb_(?:live|test)_[A-Za-z0-9]{20,}`},
 	// https://developer.flutterwave.com/docs/authentication
 	{id: "flutterwave-key", pattern: `FLWSECK(?:(?:_TEST)?-[0-9a-fA-F]{32}-X|_TEST-[0-9a-fA-F]{12})`},
+	// https://www.flyn.to/docs/authentication
+	{id: "flyn-key", pattern: `flyn_sk_live_[0-9a-fA-F]{64}`},
 	// https://developer.frame.io/api/reference/
 	{id: "frameio-token", pattern: `fio-u-[A-Za-z0-9_=-]{64,}`},
 	// https://developer.fullstory.com/server/v2/authentication/
@@ -136,6 +140,8 @@ var serviceTokens = []*token{
 	{id: "paypal-access-token", pattern: `A21AA[A-Za-z0-9_-]{60,}`, common: true},
 	// https://docs.withpersona.com/docs/api-keys
 	{id: "persona-api-key", pattern: `persona_(?:production|sandbox)_[A-Za-z0-9_-]{20,}`},
+	// https://docs.pinboard.ai/docs/developers/api-tokens
+	{id: "pinboard-ai-token", pattern: `pb_live_[0-9a-fA-F]{64}`},
 	// https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/
 	{id: "pinterest-access-token", pattern: `pina_[A-Za-z0-9_-]{20,}`},
 	// https://plaid.com/docs/api/items/
@@ -190,6 +196,8 @@ var serviceTokens = []*token{
 	{id: "telnyx-api-key", pattern: `KEY0[0-9A-Z]{31}_[A-Za-z0-9_-]{22,}`},
 	// https://developers.tiktok.com/doc/display-api-get-started
 	{id: "tiktok-token", pattern: `(?:act|rft|clt)\.[A-Za-z0-9]{40,}`, common: true},
+	// https://help.toksta.com/public-api/authentication/
+	{id: "toksta-key", pattern: `tk_live_[0-9a-fA-F]{48}`},
 	// https://www.twilio.com/docs/iam/api-keys
 	{id: "twilio-api-key", pattern: `SK[0-9a-fA-F]{32}`, common: true},
 	// https://www.typeform.com/developers/get-started/personal-access-token/
