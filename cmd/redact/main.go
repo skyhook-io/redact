@@ -49,6 +49,7 @@ Coding agents:
   redact install claude-code    hide secrets in shell output and MCP results
   redact install codex          before the agent reads them
   redact uninstall ...          undo that
+  redact doctor [agent]         check local setup for claude-code or codex
   redact hook [codex]           the hook itself, for settings of your own
 Others, and your own code: https://github.com/skyhook-io/redact/blob/main/docs/agents.md
 
@@ -85,12 +86,14 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		io.WriteString(errOut, usageText)
 		return 2
 	}
-	if len(args) > 0 && (args[0] == "hook" || args[0] == "install" || args[0] == "uninstall") {
+	if len(args) > 0 && (args[0] == "hook" || args[0] == "install" || args[0] == "uninstall" || args[0] == "doctor") {
 		known := len(args) == 2
 		if known {
 			_, known = agents[args[1]]
 		}
 		switch {
+		case args[0] == "doctor" && (len(args) == 1 || known):
+			return report(doctor(args[1:], out), errOut)
 		case args[0] == "hook" && (len(args) == 1 || known):
 			return report(runHook(known && args[1] == "codex", in, out), errOut)
 		case args[0] == "install" && known:
@@ -99,7 +102,7 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 			return report(uninstall(args[1], out), errOut)
 		}
 		names := strings.Join(slices.Sorted(maps.Keys(agents)), " or ")
-		fmt.Fprintf(errOut, "redact: hook, install and uninstall go with %s\n", names)
+		fmt.Fprintf(errOut, "redact: hook, install, doctor and uninstall go with %s\n", names)
 		return 2
 	}
 	return runFlags(args, in, out, errOut)

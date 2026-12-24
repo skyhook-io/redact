@@ -19,7 +19,9 @@ Or do it yourself:
 
 This is for macOS, Linux and WSL. We tried it with Claude Code 2.1.353, Codex 0.179.0 and opencode 1.18.5.
 
-To check it, start a new session and ask the agent to run `echo DB_PASSWORD=hunter2; false`, which also fails. It should see `DB_PASSWORD=[REDACTED]`.
+Run `redact doctor` to check both local installations, or choose one with `redact doctor claude-code` or `redact doctor codex`. It compares the hook, executable path and Claude Code shell wrapper with what `redact install` writes and passes a sample through the built-in hook. It changes no files and runs no commands from your settings. With no agent specified, one working installation is enough unless another has a configuration error.
+
+Project settings, Codex hook trust and running sessions are outside this check. To verify a live setup, start a new session and ask the agent to run `echo DB_PASSWORD=hunter2; false`, which also fails. It should see `DB_PASSWORD=[REDACTED]`.
 
 **None of them covers:**
 

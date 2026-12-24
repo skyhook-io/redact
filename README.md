@@ -71,6 +71,7 @@ Or do it yourself:
 ```sh
 redact install claude-code
 redact install codex          # then trust the hook: /hooks in Codex
+redact doctor                 # check local settings and a sample redaction
 ```
 
 This works on macOS, Linux and WSL. From then on, the agent gets the output of shell commands and the results of MCP tools without the secrets in them, also when a command fails. `redact uninstall ...` undoes it. For opencode there is [a short plugin](docs/agents.md#opencode), and for others [an instruction](docs/agents.md#other-agents).
