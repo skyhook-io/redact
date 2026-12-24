@@ -16,6 +16,14 @@ It replaces each secret with `[REDACTED]` and keeps the names, hosts, IDs and st
 
 <a id="how-it-compares-with-other-redaction-tools"></a>
 
+## How does redact compare with Gitleaks and TruffleHog?
+
+Use [Gitleaks] or [TruffleHog] to find secrets in a repository and its Git history. TruffleHog can also check credentials with the issuing service.
+
+Use `redact` when you need **the original text with secrets masked**. You can pipe the result to an agent or a log collector. `gitleaks stdin --redact` masks findings in its own reports and doesn't pass the input through.
+
+[Betterleaks] also filters logs with `betterleaks redact`. In our [Kubernetes YAML example](#why-we-built-it), `redact` uses `name: DB_PASSWORD` to hide the `value` on the next line. Betterleaks leaves it visible.
+
 `redact` hid **91% of secrets** in six other projects' tests and changed **5 of 32,000 lines** on its first run through [public logs](https://github.com/logpai/loghub).
 
 <picture>
@@ -30,7 +38,7 @@ On one Apple M-series core, `redact` processed **931 MiB of logs per second** in
   <img src="docs/img/speed-light.svg" alt="Log throughput in MiB/s on one core. redact 931, goredact 339, mask-go 93, PII-Shield 20, portcullis 9.2, betterleaks 3.7, Gitleaks 1.46, detect-secrets 0.4, flare-redact 0.2.">
 </picture>
 
-For Gitleaks and detect-secrets, the benchmark masks the values they report. We tuned `redact` on the test cases and excluded one file of random strings that PII-Shield handles better. [Full results and methodology](docs/comparison.md) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
+For Gitleaks and detect-secrets, the benchmark masks the values they report. We measured [TruffleHog findings separately](docs/comparison.md#which-inputs-trigger-a-finding). We tuned `redact` on the test cases and excluded one file of random strings that PII-Shield handles better. [Full results and methodology](docs/comparison.md) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
 
 - **[554 services](SERVICES.md).** It recognizes keys for **305 services** by format and **249 more** by setting name, such as `DEEPGRAM_API_KEY`.
 - **Kubernetes.** It hides every value in a Secret and passwords in container environment variables, even in plain YAML.
@@ -190,8 +198,6 @@ No redactor catches everything. **Limit what an agent can read as well.**
 
 ## Questions
 
-**Is it a secret scanner?** No. Scanners such as [Gitleaks](https://github.com/gitleaks/gitleaks) and betterleaks search code and Git history so you can revoke what leaked. The `--redact` flag in Gitleaks masks findings in its reports. `redact` cleans text on its way out, and also hides ordinary passwords, which have no known format.
-
 **How do I stop Claude Code or Codex from reading my secrets?** `redact install claude-code` or `redact install codex` hides them in shell output and MCP results. For files such as `.env`, use the agent's own settings to deny reading them. [Both, step by step](docs/agents.md)
 
 **Does it send anything anywhere?** No. Redaction happens locally, and `redact` never contacts a provider to check whether a key works. A command you run with `redact -c` still has its usual network access. [How redaction works with commands and agents](SECURITY.md#commands-and-agents)
@@ -211,6 +217,8 @@ Missed a secret, or hid something it shouldn't? Add the line as a test case, wit
 [Apache-2.0](LICENSE)
 
 [betterleaks]: https://github.com/betterleaks/betterleaks
+[Gitleaks]: https://github.com/gitleaks/gitleaks
+[TruffleHog]: https://github.com/trufflesecurity/trufflehog
 [PII-Shield]: https://github.com/pii-shield/pii-shield
 [flare-redact]: https://github.com/flare-collection/flare-redact
 [goredact]: https://github.com/baum-ai/goredact

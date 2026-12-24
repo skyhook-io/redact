@@ -137,9 +137,22 @@ A tool that is not written in Go runs in a worker: a process that is started onc
   - `goredact` and `portcullis`: non-credential PII tests, empty or duplicate keep inputs, and cross-rule negatives.
 - **Imported cases are never committed.** Upstream cases are read directly from the pinned Go module cache (or `-src` clone) at run time.
 
+## TruffleHog
+
+We ran [TruffleHog v3.101.0](https://github.com/trufflesecurity/trufflehog/releases/tag/v3.101.0) separately for the [input counts](../docs/comparison.md#which-inputs-trigger-a-finding). The regular harness grades individual secret spans. A TruffleHog finding can identify a credential pair without giving us a span for each part.
+
+We used `corpus.Load` with the six external sets, including flare-redact. We wrote each text case with a marked secret and each `LabelPlain` case to its own numbered `.txt` file, preserving the original bytes. We disabled deduplication so identical inputs in different files could each count.
+
+```sh
+trufflehog filesystem fixtures --no-verification --no-update \
+  --deduplication-cache-size=0 --fail-on-scan-errors --json |
+  jq -r '.SourceMetadata.Data.Filesystem.file' | sort -u
+```
+
+Each distinct file in the output counts once. For Gitleaks and `redact` we counted cases where the existing text adapters changed the input. We used neither case names nor source paths as hints.
+
 ## Tools that are not here
 
-- [TruffleHog](https://github.com/trufflesecurity/trufflehog): it is built to check the keys it finds with their providers, and its README promises no stable library API.
 - [Presidio](https://github.com/data-privacy-stack/presidio): it finds personal data and has no recognizer for API keys or passwords.
 - The processors of log pipelines, such as [OpenTelemetry's redaction processor](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/redactionprocessor), [Vector](https://github.com/vectordotdev/vector) and [Fluent Bit](https://github.com/fluent/fluent-bit): they hide the fields and patterns you configure and bring no list of token formats, so there is nothing to compare without writing the rules ourselves.
 

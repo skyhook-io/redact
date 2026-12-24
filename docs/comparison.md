@@ -67,6 +67,20 @@ Each tool is judged on a slightly different mix in the chart, as it is left out 
 
 What `redact` still misses there is mostly strings with no known format and no telling name, truncated test tokens, or several in a row, such as `cio0123…cio0123…`, short session ids such as `sid=abc123`, and public values beside a hidden secret. [Known limits](limits.md) has the kinds that matter outside of tests.
 
+## Which inputs trigger a finding?
+
+We also ran [TruffleHog v3.101.0](https://github.com/trufflesecurity/trufflehog/releases/tag/v3.101.0) offline. It reports findings and can check credentials with their providers. Our fixtures use made-up values, so we disabled verification.
+
+Here we count **inputs**, once each. A scanner counts if it reports anything in the input. `redact` counts if it changes anything. An input with three secrets counts even if the tool only notices one. This is why these numbers differ from the chart.
+
+| Tool | Flagged or changed, of 3,240 inputs with secrets | Flagged or changed, of 1,197 harmless inputs |
+|---|---:|---:|
+| `redact` | 3,008 (92.8%) | 25 (2.1%) |
+| Gitleaks | 1,506 (46.5%) | 12 (1.0%) |
+| TruffleHog | 418 (12.9%) | 14 (1.2%) |
+
+All three saw the same text from six external test suites. We tuned `redact` on those suites. Many fixtures contain placeholders, short passwords or incomplete tokens that a scanner may intentionally ignore. This test says little about finding live credentials in Git history. [How we counted](../compare/README.md#trufflehog)
+
 ## Harmless text changed
 
 | | redact | goredact | mask-go | betterleaks | flare-redact | detect-secrets | portcullis | PII-Shield | Gitleaks |
@@ -165,5 +179,5 @@ Some differences aren't errors of either side. The tools answer different questi
 - **Your own rules, or a choice of what to hide:** [Gitleaks](https://github.com/gitleaks/gitleaks), [betterleaks](https://github.com/betterleaks/betterleaks), [flare-redact](https://github.com/flare-collection/flare-redact), [goredact](https://github.com/baum-ai/goredact).
 - **Personal data:** [flare-redact](https://github.com/flare-collection/flare-redact), [PII-Shield](https://github.com/pii-shield/pii-shield), [portcullis](https://github.com/docker/portcullis).
 - **Anything that looks random**, at the price of ids and hashes: [PII-Shield](https://github.com/pii-shield/pii-shield).
-- **Secrets in source code and git history:** [Gitleaks](https://github.com/gitleaks/gitleaks), [betterleaks](https://github.com/betterleaks/betterleaks), [detect-secrets](https://github.com/Yelp/detect-secrets).
+- **Secrets in source code and git history:** [Gitleaks](https://github.com/gitleaks/gitleaks), [TruffleHog](https://github.com/trufflesecurity/trufflehog), [betterleaks](https://github.com/betterleaks/betterleaks), [detect-secrets](https://github.com/Yelp/detect-secrets).
 - **JavaScript or Python:** [flare-redact](https://github.com/flare-collection/flare-redact).
