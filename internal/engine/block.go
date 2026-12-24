@@ -6,7 +6,9 @@ import "strings"
 // name/value pair whose value is on one of the next lines, a YAML block scalar,
 // or a Kubernetes Secret.
 type block struct {
-	kind opens
+	pending    pendingField // independent of any built-in block
+	customOnly bool
+	kind       opens
 	// left is how many lines the value of a pair can still be away, and name
 	// its name, which is on the line before.
 	left int
@@ -52,7 +54,7 @@ type block struct {
 
 // start opens a block at line[at:], where a private key's header is.
 func (b *block) start(line string, kind opens, at int) {
-	*b = block{kind: kind, left: 1, indent: -1, column: -1, manifest: b.manifest, inManifest: b.inManifest || b.kind == opensManifest, budget: b.budget}
+	*b = block{pending: b.pending, kind: kind, left: 1, indent: -1, column: -1, manifest: b.manifest, inManifest: b.inManifest || b.kind == opensManifest, budget: b.budget}
 	if kind == opensHeaders {
 		start := at
 		for start > 0 && isNameByte(line[start-1]) {

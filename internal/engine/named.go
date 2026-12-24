@@ -184,13 +184,40 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 		bare = plural && startsLine(line, outer)
 	}
 	for i := at + 1; ; {
-		if i = skipHSpace(line, i); i < len(line) && line[i] == '{' {
+		i = skipHSpace(line, i)
+		// After a nested element the index must revisit this part of
+		// the list. Bound that lookahead for scalar elements as well.
+		if n.explicit && n.unsure && i >= at+maxHarmlessLen {
+			return out, next
+		}
+		if n.explicit && f == formField && i < len(line) && (line[i] == '{' || line[i] == '[' && !strings.HasPrefix(line[i:], Marker)) {
+			// Only direct scalar elements inherit a configured field name.
+			// The same name may occur inside the container. Let the index
+			// visit it and bound the work we could repeat there.
+			n.unsure = true
+			limit := min(len(line), at+maxHarmlessLen)
+			if i >= limit {
+				return out, next
+			}
+			i = skipHSpace(line, containerEnd(line[:limit], i))
+			if i >= limit || line[i] != ',' {
+				return out, next
+			}
+			i++
+			continue
+		}
+		if i < len(line) && line[i] == '{' {
 			return out, next // "passwords": [{"id": 1}]
 		}
 		v, after, ok := quoted(line, i)
 		if !ok && strings.HasPrefix(line[i:], Marker) {
 			v = span{i, i}
 			after = i + len(Marker)
+		} else if !ok && n.explicit {
+			// Explicit YAML values and bracketed headers can contain spaces.
+			for after = i; after < len(line) && line[after] != ',' && line[after] != ']'; after++ {
+			}
+			v = span{i, i + len(strings.TrimRight(line[i:after], " \t\r"))}
 		} else if !ok {
 			for after = i; bare && after < len(line) && line[after] != ',' && line[after] != ']' && !isSpace(line[after]); {
 				after++
@@ -204,7 +231,11 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 			}
 		}
 		s := line[v.start:v.end]
-		if s != "" && !n.keeps(s, f) {
+		hide := s != "" && !n.explicit && !n.keeps(s, f)
+		if n.explicit {
+			hide = s != Marker && (ok || f != formField || s != "null" && s != "true" && s != "false")
+		}
+		if s != "" && hide {
 			fi := Finding{Start: v.start, End: v.end}
 			if !ok && f == formField && isJSONNumber(s) {
 				fi.with, fi.hasWith = quotedMarker(n.quote, n.escape), true
@@ -216,7 +247,7 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 		}
 		if i = skipHSpace(line, after); i < len(line) && line[i] == ',' {
 			i++
-		} else if i == after || !glued {
+		} else if i == after || !glued || n.explicit && n.unsure {
 			return out, next
 		}
 	}
@@ -282,7 +313,8 @@ type name struct {
 	// env says that the name is that of an environment variable: HEROKU_KEY.
 	env bool
 	// long says that the start of a long value was enough to tell.
-	long bool
+	long     bool
+	explicit bool // include short and harmless-looking strings in a configured list
 }
 
 // inPair sets what value to ask for when the name is in a pair like
@@ -680,6 +712,19 @@ func skipTypeField(line string, i int) int {
 	return skipHSpace(line, j+5+comma+1)
 }
 
+// pairValueName also covers newValue and attribute_value.
+func pairValueName(k string) bool {
+	if len(k) > maxPrefix || !hasSuffixFold(k, "value") || eqFold(k, "minvalue") || eqFold(k, "maxvalue") {
+		return false
+	}
+	for i := 0; i < len(k)-len("value"); i++ {
+		if !isWord(k[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // valueField returns where the value starts if line[i:] is value: … or
 // "value": … or value=….
 func valueField(line string, i int) (int, bool) {
@@ -691,7 +736,7 @@ func valueField(line string, i int) (int, bool) {
 	for i < len(line) && i-start < maxPrefix && isWord(line[i]) {
 		i++
 	}
-	if f := line[start:i]; !hasSuffixFold(f, "value") || eqFold(f, "minvalue") || eqFold(f, "maxvalue") {
+	if !pairValueName(line[start:i]) {
 		return 0, false
 	}
 	i += countBackslashesForward(line, i)

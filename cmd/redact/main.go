@@ -25,13 +25,16 @@ import (
 	"github.com/skyhook-io/redact/internal/engine"
 )
 
-const usageText = `Usage: redact [--json | --jsonl] [--explain | --check] [file]
-       redact -c 'command'
+const usageText = `Usage: redact [--config file] [--json | --jsonl] [--explain | --check] [file]
+       redact [--config file] -c 'command'
        redact install claude-code|codex
 
 Reads one file or standard input (-) and writes redacted text to standard output.
 
 Flags:
+  --config file
+             add fields and patterns from this JSON file instead of
+             ~/.config/redact/rules.json (optional). Built-ins stay on.
   -c 'command'
              run a shell command, hide the secrets in what it prints, and exit
              with its exit code; not for commands that ask questions;
@@ -75,11 +78,10 @@ func versionText() string {
 }
 
 func main() {
-	var in io.Reader = os.Stdin
-	if mark := os.Getenv(markName); mark != "" && len(os.Args) == 1 {
-		in = &filterInput{in: in, mark: []byte("\x00" + mark + "\x00"), to: os.NewFile(3, "report")}
+	if len(os.Args) == 3 && os.Args[1] == filterFlag {
+		os.Exit(report(runFilter(os.Args[2]), os.Stderr))
 	}
-	os.Exit(run(os.Args[1:], in, os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 func run(args []string, in io.Reader, out, errOut io.Writer) int {
@@ -141,7 +143,8 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 	asJSON := fs.Bool("json", false, "")
 	asJSONL := fs.Bool("jsonl", false, "")
 	showVersion := fs.Bool("version", false, "")
-	var command *string
+	var command, configPath *string
+	fs.Func("config", "", func(s string) error { configPath = &s; return nil })
 	fs.Func("c", "", func(s string) error { command = &s; return nil })
 
 	if err := fs.Parse(args); err != nil {
@@ -175,6 +178,11 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		_, err := fmt.Fprintln(out, "redact", versionText())
 		return report(err, errOut)
 	}
+	cfg, err := loadConfig(configPath, command != nil)
+	if err != nil {
+		report(err, errOut)
+		return 2
+	}
 	if command != nil {
 		if *asJSON || *asJSONL || *explain {
 			fmt.Fprintln(errOut, "redact: -c can't be used with --json, --jsonl or --explain; use a pipe: command | redact --json")
@@ -184,7 +192,7 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		if !ok {
 			return report(errors.New("-c needs real files"), errOut)
 		}
-		return runCommand(*command, i, o, e)
+		return runCommand(*command, i, o, e, cfg.raw)
 	}
 	mode := modeRedact
 	if *check {
@@ -192,13 +200,13 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 	} else if *explain {
 		mode = modeExplain
 	}
-	process := runText
+	process := cfg.runText
 	if *asJSON {
-		process = runJSON
+		process = cfg.runJSON
 	} else if *asJSONL {
-		process = runJSONLines
+		process = cfg.runJSONLines
 	}
-	err := runInput(fs.Args(), in, out, process, mode)
+	err = runInput(fs.Args(), in, out, process, mode)
 	if err == errWouldChange {
 		return 1
 	}
@@ -243,10 +251,10 @@ func runInput(args []string, in io.Reader, out io.Writer, process func(io.Reader
 
 // runText redacts line by line and writes each line as soon as it can, so that
 // following a log works. With explain it writes "line:column rule" instead.
-func runText(in io.Reader, out io.Writer, mode outputMode) error {
+func (cfg configuration) runText(in io.Reader, out io.Writer, mode outputMode) error {
 	br := bufio.NewReader(in)
 	bw := bufio.NewWriter(out)
-	var st engine.Stream
+	st := engine.Stream{Rules: cfg.rules}
 	n := 1
 	changed := false
 	write := func(lines string) error {

@@ -1,0 +1,124 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"syscall"
+	"unicode/utf8"
+
+	"github.com/skyhook-io/redact/internal/engine"
+)
+
+const maxConfigBytes = 64 << 10
+
+type configuration struct {
+	rules engine.Rules
+	raw   []byte
+	path  string
+	count int
+}
+
+// No directory search: starting a command in someone else's checkout must
+// never load their rules. Only an absent implicit file is optional.
+func loadConfig(explicit *string, validateOnly bool) (configuration, error) {
+	var path, home string
+	if explicit != nil {
+		path = *explicit
+		if path == "" {
+			return configuration{}, errors.New("--config needs a file path")
+		}
+	} else {
+		var err error
+		home, err = os.UserHomeDir()
+		if err != nil || !filepath.IsAbs(home) {
+			return configuration{}, nil
+		}
+		if home == os.DevNull {
+			return configuration{}, nil
+		}
+		home = filepath.Clean(home)
+		path = filepath.Join(home, ".config", "redact", "rules.json")
+	}
+	info, err := os.Stat(path)
+	// The optional file can be absent, but a broken link to it or either
+	// config directory must not silently turn off the user's rules.
+	if explicit == nil && (errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)) {
+		for p := path; p != home; p = filepath.Dir(p) {
+			entry, e := os.Lstat(p)
+			if errors.Is(e, os.ErrNotExist) || errors.Is(e, syscall.ENOTDIR) {
+				continue
+			}
+			if e != nil {
+				return configuration{}, e
+			}
+			if entry.Mode()&os.ModeSymlink != 0 {
+				if _, e = os.Stat(p); e != nil {
+					return configuration{}, e
+				}
+			}
+			break
+		}
+		return configuration{}, nil
+	}
+	if err != nil {
+		return configuration{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return configuration{}, fmt.Errorf("%s: expected a regular file", path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return configuration{}, err
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, maxConfigBytes+1))
+	if err != nil {
+		return configuration{}, err
+	}
+	cfg, err := parseConfig(raw, validateOnly)
+	if err != nil {
+		return configuration{}, fmt.Errorf("%s: %w", path, err)
+	}
+	cfg.path = path
+	return cfg, nil
+}
+
+func parseConfig(raw []byte, validateOnly bool) (configuration, error) {
+	if len(raw) > maxConfigBytes {
+		return configuration{}, errors.New("rules file exceeds 64 KiB")
+	}
+	if !utf8.Valid(raw) {
+		return configuration{}, errors.New("rules file must be UTF-8")
+	}
+	// Decode also rejects duplicate names rather than silently losing a rule.
+	doc, err := engine.Decode(raw)
+	if err != nil {
+		return configuration{}, err
+	}
+	obj, ok := doc.(map[string]any)
+	if !ok {
+		return configuration{}, errors.New("expected a JSON object of fields or patterns")
+	}
+	for key, value := range obj {
+		if key != "fields" && key != "patterns" || value == nil {
+			return configuration{}, errors.New("expected only fields (array of names) and patterns (object of named regexes)")
+		}
+	}
+	var c engine.Config
+	if json.Unmarshal(raw, &c) != nil {
+		return configuration{}, errors.New("expected fields as an array of names and patterns as an object of named regexes")
+	}
+	count := len(c.Fields) + len(c.Patterns)
+	if count == 0 {
+		return configuration{}, errors.New("rules file needs at least one field or pattern")
+	}
+	rules, err := engine.Compile(c, validateOnly)
+	if err != nil {
+		return configuration{}, err
+	}
+	return configuration{rules: rules, raw: raw, count: count}, nil
+}

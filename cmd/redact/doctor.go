@@ -21,6 +21,17 @@ func doctor(names []string, out io.Writer) error {
 	if runtime.GOOS == "windows" {
 		return errors.New("agent setup requires macOS, Linux or WSL")
 	}
+	cfg, err := loadConfig(nil, false)
+	if err != nil {
+		return err
+	}
+	if cfg.path != "" {
+		fmt.Fprintf(out, "Rules: built-ins plus %d from %s\n", cfg.count, cfg.path)
+	} else if home, e := os.UserHomeDir(); e != nil || !filepath.IsAbs(home) || home == os.DevNull {
+		fmt.Fprintln(out, "Rules: built-ins only (home directory unavailable)")
+	} else {
+		fmt.Fprintln(out, "Rules: built-ins only")
+	}
 	self, err := stablePath()
 	if err != nil {
 		return err

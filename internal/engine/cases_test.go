@@ -200,7 +200,7 @@ func TestHostile(t *testing.T) {
 	if testing.Short() {
 		t.Skip("measures time")
 	}
-	const size, factor, limit = 2 << 10, 16, 64
+	const size = 2 << 10
 	units := []string{
 		`pass`, `password='`, `password="a\"b `, `\"password\":\"a `, `password='a" `, `password=a;`, `password=a,b `,
 		`password=${`, `password=a.b(`, `${password:-`, `password=[`, `key=[`, `key=["`, `password:[abc] `, `password:[ `, `BUNDLE_A__B=ENC[`, "/key=" + base64.StdEncoding.EncodeToString([]byte("aaaa:"+strings.Repeat("a", 91))), `"kind": Secret `, `"kind":"Secret","data":{"a":"b"},`, `{"kind":"Secret","data":{`, `password='",`, `cookie: a;`, `curl -s`, `${a:-`, `password="a"b`, `"password":["a",`, `"password":{"value":`, `"name":"password","value":`, `--password `, `Authorization: Digest a=1,`, `authorization:[`, `://`, `://a:b`, `http://a:b`, `http://a:b@`,
@@ -257,9 +257,14 @@ func TestHostile(t *testing.T) {
 	}
 	add(strings.Repeat("name: password, ", size/16), "\r")
 	add(strings.Repeat("DB_PASSWORD== ", size/14), " ")
+	checkHostile(t, size, inputs, Text)
+}
+
+func checkHostile(t *testing.T, size int, inputs []hostileUnit, redact func(string) string) {
+	const factor, limit = 16, 64
 	measure := func(s string) time.Duration {
 		start := time.Now()
-		_ = Text(s)
+		_ = redact(s)
 		return max(time.Since(start), time.Microsecond)
 	}
 	const parts = 8

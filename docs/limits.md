@@ -2,6 +2,10 @@
 
 What `redact` leaves readable although it may be a secret. Some of it is on purpose, because the rule that would catch it hides too much else. Know of another one? [Add it as a test case](../CONTRIBUTING.md).
 
+[Custom rules](recipes.md#how-do-i-add-my-own-rules) can cover private field names or token formats. A pattern only hides what it matches on one line. For JSON, use `--json` to match decoded string values and preserve valid JSON.
+
+**Custom fields in positional arguments**. A field named `internal_ref` matches `--internal_ref=abc`. It won't match `--internal_ref abc` or the two separate strings in `["--internal_ref","abc"]`, even with `--json`. A token pattern can cover those values if they have a recognizable prefix.
+
 ## No format and no telling name
 
 - **A random-looking string on its own**, such as `deepgram = 3f9a…`. It has the same shape as a request id or a commit hash.
@@ -16,6 +20,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 `Object`, or `--json` on the command line, doesn't have the limits in this part. Use it for what is JSON or a parsed manifest.
 
+- **Custom fields with a colon** can have multiword values, so `pin: 1 status=500` may hide the status too. Text mode can miss fields in nested lists and later lines of a multiline assignment such as `internal_ref = [`. For change records, it can miss the second value in multiline YAML or after a long inline container. If the first container repeats the field name, the scan of a second list is bounded and may miss later items. Use `Object` or `--json` for structured data.
 - **A command written as a list**, such as `["redis-cli", "-a", "…"]`.
 - **A value before its name:** `{"value": "…", "name": "DB_PASSWORD"}`.
 - **Some forms of a Kubernetes Secret:**

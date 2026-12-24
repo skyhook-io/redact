@@ -20,8 +20,10 @@ type ObjectFinding struct {
 
 // Object returns a deep copy of v with secrets replaced by Marker. Input and
 // output never share maps or slices, and v is never modified.
-func Object(v any) (any, error) {
-	var w walker
+func Object(v any) (any, error) { return Rules{}.Object(v) }
+
+func (r Rules) Object(v any) (any, error) {
+	w := walker{rules: r}
 	out, _, err := w.walk(v, walkCtx{})
 	if err != nil {
 		return nil, err.format()
@@ -31,7 +33,11 @@ func Object(v any) (any, error) {
 
 // FindObject returns the secrets Object would hide in v, sorted by path.
 func FindObject(v any) ([]ObjectFinding, error) {
-	w := walker{collect: true}
+	return Rules{}.FindObject(v)
+}
+
+func (r Rules) FindObject(v any) ([]ObjectFinding, error) {
+	w := walker{rules: r, collect: true}
 	if _, _, err := w.walk(v, walkCtx{}); err != nil {
 		return nil, err.format()
 	}
@@ -60,6 +66,7 @@ func (e *walkError) format() error {
 }
 
 type walkCtx struct {
+	custom     bool
 	depth      int
 	directRule string
 	// header is the start of the line, such as "Authorization: ", if the value
@@ -99,6 +106,7 @@ type containerID struct {
 }
 
 type walker struct {
+	rules    Rules
 	collect  bool
 	findings []ObjectFinding
 	path     []pathStep
@@ -180,6 +188,10 @@ func isNumber(v any) bool {
 }
 
 func (w *walker) walkNumber(v any, ctx walkCtx) (any, bool, *walkError) {
+	if ctx.custom {
+		w.record(customField)
+		return Marker, true, nil
+	}
 	if ctx.secretData {
 		w.record("kubernetes-secret")
 		return Marker, true, nil
@@ -196,10 +208,28 @@ func (w *walker) walkNumber(v any, ctx walkCtx) (any, bool, *walkError) {
 }
 
 func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
+	if ctx.custom {
+		if s == "" || s == Marker {
+			return s, false
+		}
+		w.record(customField)
+		return Marker, true
+	}
+	i, j := shellDefault(s)
+	// A template that a built-in rule preserves may itself contain an
+	// explicitly configured token. Check the original string before
+	// dropping its outer part or exempting the template.
+	if w.rules.idx != nil && (ctx.secretData || i > 0 && (ctx.directHide || ctx.pluralStrong)) {
+		for _, f := range w.rules.Find(s) {
+			if f.Rule == customField || strings.HasPrefix(f.Rule, "custom.") {
+				w.record(f.Rule)
+				return Marker, true
+			}
+		}
+	}
 	if ctx.secretData {
-		i, j := 0, len(s)
-		if a, b := shellDefault(s); a > 0 {
-			i, j = a, b
+		if i == 0 {
+			j = len(s)
 		}
 		if v := s[i:j]; v == "" || v == Marker || len(v) <= maxHarmlessLen && isTemplate(v) {
 			return s, false
@@ -207,7 +237,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		w.record("kubernetes-secret")
 		return s[:i] + Marker + s[j:], true
 	}
-	if i, j := shellDefault(s); i > 0 && (ctx.directHide || ctx.pluralStrong) {
+	if i > 0 && (ctx.directHide || ctx.pluralStrong) {
 		if out, changed := w.walkString(s[i:j], ctx); changed {
 			return s[:i] + out + s[j:], true
 		}
@@ -223,7 +253,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 	}
 	if len(ctx.hide) > 0 {
 		w.record("command-password")
-		fs := Find(s)
+		fs := w.rules.Find(s)
 		for i, f := range fs {
 			if w.collect && !slices.ContainsFunc(fs[:i], func(o Finding) bool { return o.Rule == f.Rule }) {
 				w.record(f.Rule)
@@ -265,7 +295,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 			separator = -1
 		}
 	}
-	for _, f := range Find(ctx.header + s) {
+	for _, f := range w.rules.Find(ctx.header + s) {
 		if ctx.hide != nil && f.Rule == "kubectl-secret" {
 			continue // of a ConfigMap
 		}
@@ -315,6 +345,7 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		out = make(map[string]any, len(m))
 	}
 	changed := false
+	var pair fieldPair
 	for k, val := range m {
 		in := ctx
 		if isMap(val) {
@@ -340,6 +371,7 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		if s, ok := val.(string); ok && !ctx.secretData && namesSecretKey(m, k, s) {
 			child = walkCtx{depth: ctx.depth + 1}
 		}
+		child.custom = w.rules.idx != nil && w.rules.idx.fields != nil && customValue(w.rules.idx, m, k, ctx.custom, &pair)
 		if w.collect {
 			w.path = append(w.path, pathStep{key: k, index: -1})
 		}
@@ -427,6 +459,7 @@ func (w *walker) walkStringMap(m map[string]string, ctx walkCtx) (map[string]str
 		out = make(map[string]string, len(m))
 	}
 	changed := false
+	var pair fieldPair
 	for k, val := range m {
 		child := mapFieldCtx(ctx, k, isSecret, false, pairNameString(m, k), val)
 		for _, f := range pairNames(k) {
@@ -434,6 +467,7 @@ func (w *walker) walkStringMap(m map[string]string, ctx walkCtx) (map[string]str
 				child.header = headerLine(m[f])
 			}
 		}
+		child.custom = w.rules.idx != nil && w.rules.idx.fields != nil && customValue(w.rules.idx, m, k, ctx.custom, &pair)
 		if w.collect {
 			w.path = append(w.path, pathStep{key: k, index: -1})
 		}
@@ -662,6 +696,7 @@ func (w *walker) walkMapSlice(s []map[string]any, ctx walkCtx) ([]map[string]any
 // element returns the context for elem in a list whose context is ctx.
 func (ctx walkCtx) element(elem any) walkCtx {
 	e := walkCtx{
+		custom:       ctx.custom && !isContainer(elem),
 		depth:        ctx.depth + 1,
 		secretData:   ctx.secretData,
 		inSecretList: ctx.inSecretList,
@@ -810,6 +845,33 @@ func describesSecret(m map[string]any) bool {
 func isK8sSecretList(m map[string]any) bool {
 	k, ok := m["kind"].(string)
 	return ok && k == "SecretList" && isV1API(m)
+}
+
+// Scan for a paired name only when a value key is present, at most once
+// per map even if several keys end in "value".
+type fieldPair struct{ checked, match bool }
+
+func customValue[V any](x *index, m map[string]V, k string, wrapped bool, pair *fieldPair) bool {
+	if x.hasField(k) || wrapped && eqFold(k, "value") {
+		return true
+	}
+	if !pairValueName(k) {
+		return false
+	}
+	if pair.checked {
+		return pair.match
+	}
+	pair.checked = true
+	for name, v := range m {
+		if eqFold(name, "name") || eqFold(name, "key") {
+			// Parameter Store can put the name at the end of a path.
+			if s, ok := any(v).(string); ok && x.hasField(s[strings.LastIndexByte(s, '/')+1:]) {
+				pair.match = true
+				break
+			}
+		}
+	}
+	return pair.match
 }
 
 // pairNames returns the fields that may name what the field valKey holds, as in

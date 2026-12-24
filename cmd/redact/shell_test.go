@@ -23,6 +23,10 @@ func TestMain(m *testing.M) {
 	if os.Getenv("REDACT_TEST_COUNT_CTRL_C") != "" {
 		countCtrlC()
 	}
+	// Keep the developer's personal rules out of the CLI fixtures. Child
+	// processes above inherit the test's home when exercising custom rules.
+	os.Unsetenv("HOME")
+	os.Unsetenv("USERPROFILE")
 	os.Exit(m.Run())
 }
 
