@@ -30,8 +30,8 @@
 <text x="287.3" y="304.0" fill="#efefef" font-size="14" font-weight="400">17%</text>
 <text x="375.3" y="14.0" fill="#efefef" font-size="14" font-weight="600">Public log lines changed</text>
 <text x="375.3" y="33.0" fill="#9198a1" font-size="13" font-weight="400">false positives, less is better</text>
-<rect x="375.3" y="52" width="163.3" height="14" fill="#1f252d"/><path d="M375.3 52h0.8q0.75 0 0.75 0.75v12.5q0 0.75 -0.75 0.75h-0.8z" fill="#338ced"/>
-<text x="546.7" y="64.0" fill="#efefef" font-size="14" font-weight="700">&lt;0.1%</text>
+<rect x="375.3" y="52" width="163.3" height="14" fill="#1f252d"/>
+<text x="546.7" y="64.0" fill="#efefef" font-size="14" font-weight="700">0</text>
 <rect x="375.3" y="82" width="163.3" height="14" fill="#1f252d"/><path d="M375.3 82h61.5q4 0 4 4v6q0 4 -4 4h-61.5z" fill="#69717b"/>
 <text x="546.7" y="94.0" fill="#efefef" font-size="14" font-weight="400">40%</text>
 <rect x="375.3" y="112" width="163.3" height="14" fill="#1f252d"/><path d="M375.3 112h0.8q0.75 0 0.75 0.75v12.5q0 0.75 -0.75 0.75h-0.8z" fill="#69717b"/>

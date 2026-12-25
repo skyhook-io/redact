@@ -19,7 +19,7 @@ Or do it yourself:
 
 On first install in a terminal, Claude Code and Codex users can also choose [prompt protection](#prompt-protection). Press Enter for the recommended mode or choose **Off** for tool output only. Check the coverage summary and activation steps at the end.
 
-This is for macOS, Linux and WSL. We tried it with Claude Code 2.1.353, Codex 0.179.0 and opencode 1.18.5.
+The installer supports macOS, Linux and WSL.
 
 Run `redact doctor` to check both local installations, or choose one with `redact doctor claude-code` or `redact doctor codex`. It compares the hook, executable path and Claude Code shell wrapper with what `redact install` writes and passes a sample through the built-in hook. It changes no files and runs no commands from your settings. With no agent specified, one working installation is enough unless another has a configuration error.
 
@@ -73,7 +73,7 @@ Both Redact and Block use a submission hook. It checks the text after rewriting 
 
 **Local history and other hooks can see the original.** Codex can also print it in the terminal. These checks cover plain text. Attachments, commands, direct file reads and secrets split across separate text parts can escape detection. A disabled, untrusted or skipped hook provides no protection. A client timeout can also let a prompt through.
 
-We tested terminal prompts with Claude Code 2.1.358, Codex CLI 0.171.0 and opencode 1.18.5. See [Claude's submission hook](https://code.claude.com/docs/en/hooks#userpromptsubmit) and [Codex hooks](https://developers.openai.com/codex/hooks/#userpromptsubmit).
+See [Claude's submission hook](https://code.claude.com/docs/en/hooks#userpromptsubmit) and [Codex hooks](https://developers.openai.com/codex/hooks/#userpromptsubmit).
 
 ## Instructions for agents
 
@@ -197,9 +197,7 @@ As in Codex, only what goes to the model is changed. Your screen and opencode's 
 
 ## Other agents
 
-Cursor and Gemini CLI have hooks too, but we haven't tried `redact` with them yet. Cursor's can't change the output of a shell command.
-
-What works with any agent is an instruction, in `AGENTS.md` or the file that your agent reads:
+For agents without a `redact` integration, add this instruction to `AGENTS.md` or your agent's equivalent.
 
 ```text
 When a command may print secrets (env, kubectl, docker inspect, terraform, cloud CLIs, logs),
@@ -207,7 +205,7 @@ run it as: redact -c 'command'
 It keeps the exit code and hides passwords and keys in the output.
 ```
 
-This is weaker than a hook: the agent has to remember it.
+This only works when the agent follows the instruction.
 
 ## Your own agent, MCP server or app
 

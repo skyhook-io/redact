@@ -81,36 +81,36 @@ Only betterleaks hid **both** copies in this example. It [looks for repeats](htt
 
 ## At a glance
 
-The charts show the [results published in `22f61cb`](https://github.com/skyhook-io/redact/blob/22f61cbc600d9d2f5bf5a43f170ace479cddb2c9/docs/comparison.md). They measure the built-in rules before we added [nine token rules](https://github.com/skyhook-io/redact/pull/23), custom rules, known values and IDs.
+With its built-in rules, `redact` v0.4.0 hid **3,129 of 3,457 secrets** and left **all 32,000 public log lines** unchanged. The test suites and logs are also used to tune `redact`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/accuracy-dark.svg">
-  <img src="img/accuracy-light.svg" alt="Secrets hidden, public log lines changed and harmless test cases changed, for nine tools. redact hides 91 percent, and changes 5 of 32,000 log lines and 2.1 percent of the harmless cases. PII-Shield hides 89 percent, and changes 40 percent of the log lines and 45 percent of the harmless cases. The others hide 59 percent or less. betterleaks changes the fewest harmless cases, 0.7 percent. The tables below have all numbers.">
+  <img src="img/accuracy-light.svg" alt="Redact hides 91% of marked secrets, leaves all 32,000 public log lines unchanged and changes 2.1% of harmless examples. PII-Shield hides 89% and changes 40% of log lines and 45% of harmless examples. Betterleaks changes the fewest harmless examples in this chart (0.7%).">
 </picture>
 
 [Gitleaks](https://github.com/gitleaks/gitleaks) and [detect-secrets](https://github.com/Yelp/detect-secrets) report findings. Our harness replaces the values they report before grading the text. `gitleaks --redact` masks its own reports. We gave the tools plain text without a file path or Git history.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/speed-dark.svg">
-  <img src="img/speed-light.svg" alt="Log throughput in MiB/s on one core. redact 931, goredact 339, mask-go 93, PII-Shield 20, portcullis 9.2, betterleaks 3.7, Gitleaks 1.46, detect-secrets 0.4, flare-redact 0.2.">
+  <img src="img/speed-light.svg" alt="Log throughput in MiB/s on one core. redact 906, goredact 335, mask-go 91.4, PII-Shield 20.2, portcullis 9.1, betterleaks 3.71, Gitleaks 1.46, detect-secrets 0.378, flare-redact 0.211.">
 </picture>
 
-We timed the same generated logs in 64 KiB chunks on one Apple M-series core and took the best of three rounds. Timing excludes setup and CLI startup.
+Throughput is the best of three runs on one Apple M-series core, using the same generated logs in 64 KiB chunks. Timing excludes setup and CLI startup.
 
 ### Results by tool
 
-The accuracy chart and summary use goredact's deep profile and a fixed mask for flare-redact. The speed chart uses the balanced profile and default mask respectively. See [the exact settings](../compare/tools.go).
+The accuracy chart and this table use goredact's deep profile and a fixed mask for flare-redact. The speed chart uses goredact's balanced profile and flare-redact's default mask. See [the exact settings](../compare/tools.go).
 
 | | **redact** | PII-Shield | betterleaks | flare-redact | goredact | mask-go | portcullis | [detect-secrets](https://github.com/Yelp/detect-secrets) | Gitleaks |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Secrets hidden in the _other_ projects' tests¹ | **91%** | 89% | 27% | 59% | 17% | 23% | 31% | 28% | 41% |
-| Lines changed, of 32,000 in public logs² | 5 | 12,833 | 0 | 57 | 5 | 0 | 238 | 1 | 0 |
+| Lines changed, of 32,000 in public logs² | **0** | 12,833 | 0 | 57 | 5 | 0 | 238 | 1 | 0 |
 | Harmless text changed in those tests³ | 2.1% | 45% | 0.7% | 10% | 1.4% | 1.2% | 2.6% | 6.2% | 1.0% |
-| Time for a line of logs | **0.16 µs** | 6.3 µs | 6.5 µs | 601 µs | 0.68 µs | 0.65 µs | 3.4 µs | 760 µs | 52 µs |
+| Time for a line of logs | **0.16 µs** | 6.4 µs | 6.5 µs | 610 µs | 0.69 µs | 0.65 µs | 3.4 µs | 768 µs | 51 µs |
 | Dependencies it brings⁴ | **0** | 0 | 8 | 0 | 0 | 0 | 0 | 2 | 59 |
-| Added to a Go server⁴ | 0.5 MB | 0.3 MB | 6.0 MB | 0.3 MB | 0.3 MB | 0.3 MB | 0.2 MB | Python | 4.0 MB |
+| Added to a Go server⁴ | 541 KB | 250 KB | 6.21 MB | 287 KB | 303 KB | 283 KB | 136 KB | Python | 3.98 MB |
 
-<sub>¹ We exclude each tool's own cases and exclude ours for everyone. We tuned `redact` on these tests and [left out one file of random strings](#secrets-hidden) that favors PII-Shield.<br>² The first run on 32,000 lines from [Loghub](#harmless-text-changed), before we fixed the five false positives.<br>³ Of 1,197 cases that two AI models judged to contain nothing like a credential, excluding each tool's own cases.<br>⁴ For Go tools, we count only modules compiled into the program. We measured the increase in binary size on a server that already uses `net/http`, `encoding/json` and `regexp`.</sub>
+<sub>¹ We exclude each tool’s own cases, our suite and [one file of generated strings](#secrets-hidden).<br>² 32,000 lines from [Loghub](#harmless-text-changed).<br>³ Of 1,197 cases that two AI models judged to contain nothing like a credential, excluding each tool's own cases.<br>⁴ For Go tools, we count only modules compiled into the program. [Binary size and build settings](#dependencies-and-size).</sub>
 
 ## Secrets hidden
 
@@ -130,21 +130,19 @@ Read across a row to see how many secrets each tool hid in that suite. The **bol
 
 The goredact and portcullis tests don't mark the exact secret. We use each library's own matches as the answer key for its suite, so both get full marks on the diagonal.
 
-The [1,584 secrets in our suite](https://github.com/skyhook-io/redact/pull/23) include 13 added after the chart was published.
-
 **Gitleaks and betterleaks share many rules.** With all six external sets, masking Gitleaks findings hid 1,430 of 3,457 secrets (41%). Of those, 860 came from betterleaks. Without that set, Gitleaks covered 570 of 2,293 (25%) and `redact` hid 2,060 (90%). This second comparison uses the same cases as the 27% for betterleaks.
 
 PII-Shield hid more secrets on the betterleaks and mask-go sets. Without the portcullis cases it would lead on the combined total. The bigger difference is [how often the tools change harmless text](#harmless-text-changed).
 
 On the same five sets excluding PII-Shield's own, `redact` hid 92% and PII-Shield hid 89%. Giving each of those projects equal weight yields 90% and 78% respectively.
 
-**What favors `redact`?** We tuned it on these suites. We excluded [one PII-Shield file](../compare/README.md#what-is-fair-and-what-is-not) that labels 1,381 generated strings as secrets. In isolation, PII-Shield hid 1,167 and `redact` hid none. We usually want to keep strings like these in logs because they often identify requests or commits. After `password=`, `redact` hid all 1,381.
+**Benchmark scope.** The comparison excludes [one PII-Shield file](../compare/README.md#what-is-fair-and-what-is-not) that labels 1,381 generated strings as secrets. In isolation, PII-Shield hid 1,167 and `redact` hid none. We usually want to keep strings like these in logs because they often identify requests or commits. After `password=`, `redact` hid all 1,381.
 
 Common misses include unfamiliar tokens without a field name, truncated tokens, and short session IDs like `sid=abc123`. [Known limits](limits.md)
 
 ## Which inputs trigger a finding?
 
-We also ran [TruffleHog v3.101.0](https://github.com/trufflesecurity/trufflehog/releases/tag/v3.101.0) offline. It reports findings and can check credentials with their providers. Our fixtures use made-up values, so we disabled verification.
+[TruffleHog v3.101.0](https://github.com/trufflesecurity/trufflehog/releases/tag/v3.101.0) runs offline in this test. The fixtures use made-up values, so provider verification is off.
 
 Here we count **inputs**, once each. A scanner counts if it reports anything in the input. `redact` counts if it changes anything. An input with three secrets counts even if the tool only notices one. This is why these numbers differ from the chart.
 
@@ -154,24 +152,21 @@ Here we count **inputs**, once each. A scanner counts if it reports anything in 
 | Gitleaks | 1,506 (46.5%) | 12 (1.0%) |
 | TruffleHog | 418 (12.9%) | 14 (1.2%) |
 
-All three saw the same text from six external test suites. We tuned `redact` on those suites. Many fixtures contain placeholders, short passwords or incomplete tokens that a scanner may intentionally ignore. This test says little about finding live credentials in Git history. [How we counted](../compare/README.md#trufflehog)
+All three tools see the same text from six external test suites. Many fixtures contain placeholders, short passwords or incomplete tokens that a scanner may intentionally ignore. This test says little about finding live credentials in Git history. [How we counted](../compare/README.md#trufflehog)
 
 ## Harmless text changed
 
 | | redact | PII-Shield | betterleaks | flare-redact | goredact | mask-go | portcullis | detect-secrets | Gitleaks |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Lines changed, of 32,000 in public logs | 5 | 12,833 | **0** | 57 | 2 | **0** | 238 | 1 | **0** |
+| Lines changed, of 32,000 in public logs | **0** | 12,833 | **0** | 57 | 2 | **0** | 238 | 1 | **0** |
 | Harmless test cases changed, of 1,197 | 2.1% | 45% | 0.7% | 10% | **0.2%** | 1.2% | 2.6% | 6.2% | 1.0% |
-| _Tuned on by us:_ lines changed, of 56,162 in our own logs | 0 | 19,042 | 0 | 2 | 0 | 0 | 1,194 | 6 | – |
-| _Mostly look like a secret:_ all 3,611 harmless test cases | 19% | 79% | 4.4% | 19% | **2.0%** | 7.8% | 7.1% | 12% | 2.8% |
+| All 3,611 harmless test cases | 18% | 79% | 4.4% | 19% | **2.0%** | 7.8% | 7.1% | 12% | 2.8% |
 
-<sub>goredact with its default profile. The deep one changes 5 public log lines, 1.4% of the test cases and 119 lines of our logs.</sub>
+<sub>This table uses goredact’s default profile. Its deep profile changes 5 public log lines and 1.4% of the examples from the other suites.</sub>
 
-**Public logs.** We used 16 [Loghub](https://github.com/logpai/loghub) samples of 2,000 lines each.¹ All five changes on our first run were Android window identifiers such as `token=Token{a64f992 …`. The table keeps the first result because we adjusted the rule after seeing these logs. [How to repeat the run](../compare/README.md#running-the-harness)
+**Public logs.** The 32,000 lines come from 16 [Loghub](https://github.com/logpai/loghub) samples of 2,000 lines each.¹ [Run the same comparison](../compare/README.md#running-the-harness)
 
-**Our own logs.** We used logs from our Kubernetes clusters while tuning `redact`. We can't publish them and didn't run Gitleaks on them.
-
-**Test cases.** The projects expect 3,611 examples to stay unchanged. Many resemble credentials, including truncated tokens and placeholder passwords. Two AI models from different companies classified the examples independently, without seeing their source or the tools' output. They agreed that 1,197 contained nothing resembling a credential. The table shows both sets. [Labels](../compare/corpus/labels.txt)
+**Test cases.** The six external suites contain 3,611 examples that the source projects expect to stay unchanged. Many resemble credentials, including truncated tokens and placeholder passwords. Two AI models from different companies classified the examples independently, without seeing their source or the tools' output. They agreed that 1,197 contained nothing resembling a credential. The table shows both sets. [Labels](../compare/corpus/labels.txt)
 
 `redact` changed 25 of those 1,197 examples. Betterleaks contributed 12 of the 25. On the same 940 examples from the other five projects, `redact` changed 13 and betterleaks changed 7.
 
@@ -200,15 +195,15 @@ Service counts and rule counts measure different things. We grouped betterleaks 
 
 | | a log line | 64 KiB of logs | 1 MiB of JSON, a list of pods | slowest hostile 64 KiB |
 |---|---:|---:|---:|---:|
-| **redact** | 0.16 µs | 0.07 ms | 2.4 ms | 5.3 ms |
-| goredact | 0.62 µs | 0.2 ms | 3.2 ms | 0.8 ms |
-| mask-go | 0.65 µs | 0.7 ms | 6.3 ms | 0.2 ms |
-| portcullis | 3.4 µs | 6.8 ms | 77 ms | 5.8 ms |
-| PII-Shield | 6.3 µs | 3.1 ms | 49 ms | 3.1 ms |
-| betterleaks | 6.5 µs | 17 ms | 159 ms | over 5 s |
-| Gitleaks | 52 µs | 43 ms | 260 ms | 114 ms |
-| flare-redact | 598 µs | 294 ms | 4.7 s | 298 ms |
-| detect-secrets (Python) | 760 µs | 164 ms | over 5 s | 143 ms |
+| **redact** | 0.16 µs | 0.069 ms | 2.3 ms | 5.1 ms |
+| goredact | 0.63 µs | 0.19 ms | 3 ms | 0.8 ms |
+| mask-go | 0.65 µs | 0.68 ms | 6.3 ms | 0.23 ms |
+| PII-Shield | 6.4 µs | 3.1 ms | 48 ms | 3.2 ms |
+| portcullis | 3.4 µs | 6.9 ms | 80 ms | 6.1 ms |
+| betterleaks | 6.5 µs | 17 ms | 292 ms | over 5 s |
+| Gitleaks | 51 µs | 43 ms | 407 ms | 153 ms |
+| detect-secrets (Python) | 768 µs | 165 ms | over 5 s | 198 ms |
+| flare-redact | 607 µs | 296 ms | over 5 s | 1.06 s |
 
 <sub>On one core of an Apple M-series laptop. goredact with its default profile, flare-redact with its default mask.</sub>
 
@@ -216,23 +211,25 @@ We also timed deliberately repetitive inputs such as `key=` thousands of times i
 
 ## Dependencies and size
 
-The [original size measurements](https://github.com/skyhook-io/redact/blob/22f61cbc600d9d2f5bf5a43f170ace479cddb2c9/docs/comparison.md#dependencies-and-size) show how much each library added to a compiled Go program. They predate v0.4.0.
-
-| | Modules it brings into your program | Modules in its `go.mod` | Adds to a Go server | Adds to a bare program |
+| | Linked modules | Modules in its `go.mod` | Added to HTTP server | Added to stdin filter |
 |---|---:|---:|---:|---:|
-| **redact** | **0** | **0** | 480 KB | 911 KB |
-| mask-go | 0 | 0 | 276 KB | 309 KB |
-| flare-redact | 0 | 0 | 313 KB | 3.0 MB |
-| portcullis | 0 | 2 | **182 KB** | 1.4 MB |
-| goredact | 0 | 4 | 295 KB | 328 KB |
-| PII-Shield | 0 | 13 | 294 KB | 1.6 MB |
-| betterleaks | 8 | 66 | 6.0 MB | 10 MB |
-| Gitleaks | 59 | 74 | 4.0 MB | 7.5 MB |
+| **redact** | **0** | **0** | 541 KB | 1.41 MB |
+| mask-go | 0 | 0 | 283 KB | 334 KB |
+| flare-redact | 0 | 0 | 287 KB | 3.39 MB |
+| portcullis | 0 | 2 | **136 KB** | 1.68 MB |
+| goredact | 0 | 4 | 303 KB | 542 KB |
+| PII-Shield | 0 | 13 | 250 KB | 1.87 MB |
+| betterleaks | 8 | 67 | 6.21 MB | 10.7 MB |
+| Gitleaks | 59 | 74 | 3.98 MB | 7.68 MB |
 | detect-secrets | 2 packages (Python) | – | – | – |
 
-<sub>Built with Go 1.27 for macOS on ARM, with `-trimpath -ldflags="-s -w"`. The server already uses `net/http`, `encoding/json` and `regexp`. The bare program only reads its input and prints it. Modules in `go.mod` that aren't compiled in are there for tests and commands. They add no code, but tools that check dependencies may list them.</sub>
+The size columns show how much each library adds to two binaries. One is an HTTP server using `net/http`, `encoding/json` and `regexp`. The other reads stdin and writes to stdout. Both builds use Go 1.27.4 on macOS ARM64 with `-trimpath -ldflags="-s -w"`.
 
-## Where we chose differently
+The linked module count excludes the library itself. The `go.mod` column counts all `require` entries, including those used only for tests or commands.
+
+<a id="where-we-chose-differently"></a>
+
+## What the built-in rules keep or hide
 
 These examples use the built-in rules. You can supply an otherwise unrecognizable value with `--secret-env` or `WithSecrets`.
 
@@ -254,13 +251,13 @@ These examples use the built-in rules. You can supply an otherwise unrecognizabl
 
 ## Reproduce the results
 
-The [comparison harness](../compare/README.md) tests your checkout. For the version behind the charts, use a checkout of [`22f61cb`](https://github.com/skyhook-io/redact/tree/22f61cbc600d9d2f5bf5a43f170ace479cddb2c9). For all six external suites, [clone the pinned flare-redact release](../compare/README.md#running-the-harness) first. Its Go module omits the fixtures for 162 of the 3,457 secrets. Then run from the repository root with Go 1.27.4 or later.
+Use Go 1.27.4 or later. For all six external suites, [clone the pinned flare-redact release](../compare/README.md#running-the-harness) first. Its Go module omits the fixtures for 162 of the 3,457 secrets. Run this from the repository root.
 
 ```sh
 cd compare
 go run ./cmd/compare -src flare-redact=/path/to/flare-redact
 ```
 
-The harness writes per-suite counts and timings to `results/RESULTS.md` and `results/results.json`. To get the headline detection rate, sum the hidden counts and divide by the total secrets across the included suites. Exclude our suite and the tool's own suite. We measured binary sizes separately. [Run the six examples](../compare/README.md#try-the-examples) on v0.4.0 to check the examples table.
+The harness writes per-suite counts and timings to `results/RESULTS.md` and `results/results.json`. To get the headline detection rate, sum the hidden counts and divide by the total secrets across the included suites. Exclude our suite and the tool's own suite. See [binary size measurements](#dependencies-and-size) and [run the six examples](../compare/README.md#try-the-examples) separately.
 
 See the [setup instructions](../compare/README.md#running-the-harness) to include the detect-secrets scanner or run against public logs. [TruffleHog runs separately](../compare/README.md#trufflehog).

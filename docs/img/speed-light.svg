@@ -10,22 +10,22 @@
 <text x="0.0" y="304.0" fill="#191919" font-size="14" font-weight="400">flare-redact</text>
 <text x="116.0" y="14.0" fill="#191919" font-size="14" font-weight="600">Logs per second on one core</text>
 <text x="116.0" y="33.0" fill="#59636e" font-size="13" font-weight="400">more is better</text>
-<path d="M116.0 52h678.0q4 0 4 4v6q0 4 -4 4h-678.0z" fill="#257de0"/>
-<text x="806.0" y="64.0" fill="#191919" font-size="14" font-weight="700">931 MiB</text>
-<path d="M116.0 82h244.3q4 0 4 4v6q0 4 -4 4h-244.3z" fill="#9aa2ab"/>
-<text x="372.3" y="94.0" fill="#191919" font-size="14" font-weight="400">339 MiB</text>
-<path d="M116.0 112h64.1q4 0 4 4v6q0 4 -4 4h-64.1z" fill="#9aa2ab"/>
-<text x="192.1" y="124.0" fill="#191919" font-size="14" font-weight="400">93 MiB</text>
-<path d="M116.0 142h10.7q4 0 4 4v6q0 4 -4 4h-10.7z" fill="#9aa2ab"/>
-<text x="138.7" y="154.0" fill="#191919" font-size="14" font-weight="400">20 MiB</text>
-<path d="M116.0 172h3.4q3.369709989258861 0 3.369709989258861 3.369709989258861v7.260580021482278q0 3.369709989258861 -3.369709989258861 3.369709989258861h-3.4z" fill="#9aa2ab"/>
-<text x="130.7" y="184.0" fill="#191919" font-size="14" font-weight="400">9.2 MiB</text>
-<path d="M116.0 202h1.4q1.3552094522019336 0 1.3552094522019336 1.3552094522019336v11.289581095596134q0 1.3552094522019336 -1.3552094522019336 1.3552094522019336h-1.4z" fill="#9aa2ab"/>
-<text x="126.7" y="214.0" fill="#191919" font-size="14" font-weight="400">3.7 MiB</text>
+<path d="M116.0 52h648.0q4 0 4 4v6q0 4 -4 4h-648.0z" fill="#257de0"/>
+<text x="776.0" y="64.0" fill="#191919" font-size="14" font-weight="700">906 MiB/s</text>
+<path d="M116.0 82h237.1q4 0 4 4v6q0 4 -4 4h-237.1z" fill="#9aa2ab"/>
+<text x="365.1" y="94.0" fill="#191919" font-size="14" font-weight="400">335 MiB/s</text>
+<path d="M116.0 112h61.8q4 0 4 4v6q0 4 -4 4h-61.8z" fill="#9aa2ab"/>
+<text x="189.8" y="124.0" fill="#191919" font-size="14" font-weight="400">91.4 MiB/s</text>
+<path d="M116.0 142h10.5q4 0 4 4v6q0 4 -4 4h-10.5z" fill="#9aa2ab"/>
+<text x="138.5" y="154.0" fill="#191919" font-size="14" font-weight="400">20.2 MiB/s</text>
+<path d="M116.0 172h3.3q3.2743929359823394 0 3.2743929359823394 3.2743929359823394v7.451214128035321q0 3.2743929359823394 -3.2743929359823394 3.2743929359823394h-3.3z" fill="#9aa2ab"/>
+<text x="130.5" y="184.0" fill="#191919" font-size="14" font-weight="400">9.1 MiB/s</text>
+<path d="M116.0 202h1.3q1.3349448123620309 0 1.3349448123620309 1.3349448123620309v11.330110375275938q0 1.3349448123620309 -1.3349448123620309 1.3349448123620309h-1.3z" fill="#9aa2ab"/>
+<text x="126.7" y="214.0" fill="#191919" font-size="14" font-weight="400">3.71 MiB/s</text>
 <path d="M116.0 232h0.8q0.75 0 0.75 0.75v12.5q0 0.75 -0.75 0.75h-0.8z" fill="#9aa2ab"/>
-<text x="125.5" y="244.0" fill="#191919" font-size="14" font-weight="400">1.46 MiB</text>
+<text x="125.5" y="244.0" fill="#191919" font-size="14" font-weight="400">1.46 MiB/s</text>
 <path d="M116.0 262h0.8q0.75 0 0.75 0.75v12.5q0 0.75 -0.75 0.75h-0.8z" fill="#9aa2ab"/>
-<text x="125.5" y="274.0" fill="#191919" font-size="14" font-weight="400">0.4 MiB</text>
+<text x="125.5" y="274.0" fill="#191919" font-size="14" font-weight="400">0.378 MiB/s</text>
 <path d="M116.0 292h0.8q0.75 0 0.75 0.75v12.5q0 0.75 -0.75 0.75h-0.8z" fill="#9aa2ab"/>
-<text x="125.5" y="304.0" fill="#191919" font-size="14" font-weight="400">0.2 MiB</text>
+<text x="125.5" y="304.0" fill="#191919" font-size="14" font-weight="400">0.211 MiB/s</text>
 </svg>

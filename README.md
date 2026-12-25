@@ -8,7 +8,7 @@ msg="connect failed" dsn=postgres://app:[REDACTED]@db:5432/orders
 DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
 ```
 
-In our [benchmark before v0.4.0](#benchmarks), `redact` processed **931 MiB/s** of logs on one core. It hid **3,129 of 3,457 secrets (91%)** in the six test suites we used to tune it. [Results and exclusions](docs/comparison.md#secrets-hidden)
+`redact` processed **906 MiB/s** of logs on one core in our [benchmark](#benchmarks). It hid **3,129 of 3,457 secrets (91%)** across six other projects’ test suites. [Test data and exclusions](docs/comparison.md#secrets-hidden)
 
 [Install](#install) · [Go](#use) · [Agent setup](#hide-secrets-from-claude-code-codex-and-other-agents) · [Custom rules](#custom-rules) · [Feature comparison](docs/comparison.md#feature-comparison) · [Benchmarks](#benchmarks) · [Limits](docs/limits.md)
 
@@ -41,11 +41,13 @@ $ echo 'DB_PASSWORD=example' | redact --explain
 
 For CI, `redact --check app.log` exits **0** if nothing matched, **1** if redaction would change the input, or **2** on error. You can also [make a redacted copy of a file in GitHub Actions](docs/recipes.md#how-do-i-redact-a-file-in-github-actions).
 
-## Why we built it
+<a id="why-we-built-it"></a>
 
-We built `redact` for [Radar](https://github.com/skyhook-io/radar), our Kubernetes UI and MCP server. An agent with permission to read pod logs can see a database password in a connection error even if it can't read a single Kubernetes Secret.
+## Kubernetes logs and manifests
 
-We wanted to run redaction on every response and keep enough context to debug the problem. In this [Deployment example](docs/comparison.md#what-the-tools-mask), the only clue that `value` holds a password is the name on the previous line.
+An agent that can read pod logs can see a database password in a connection error even if it can't read a single Kubernetes Secret. [Radar](https://github.com/skyhook-io/radar) uses `redact` to filter Kubernetes data before returning it over MCP.
+
+In a [Deployment](docs/comparison.md#what-the-tools-mask), the password and the log level both sit under `value`. `redact` checks the preceding `name` to decide which one to mask.
 
 ```console
 $ kubectl get deploy my-app -o yaml | redact
@@ -109,7 +111,7 @@ redact.Contains("password=hunter2") // true
 
 [Go API](https://pkg.go.dev/github.com/skyhook-io/redact) · [Go loggers](docs/recipes.md#how-do-i-redact-secrets-from-go-logs) · [MCP servers](docs/recipes.md#how-do-i-keep-secrets-out-of-what-my-own-ai-agent-or-mcp-server-returns) · [All recipes](docs/recipes.md)
 
-The library uses only the Go standard library and added [about 0.5 MB](docs/comparison.md#dependencies-and-size) to our test server. The API may change before v1.0.
+`redact` uses only the Go standard library and adds [541 KB](docs/comparison.md#dependencies-and-size) to our test server binary. The API may change before v1.0.
 
 ## Hide values you already know
 
@@ -178,21 +180,21 @@ Patterns use Go regular expressions with a fixed prefix of at least three ASCII 
 
 ## Benchmarks
 
-We [compared nine tools](docs/comparison.md#at-a-glance) on six other projects' test suites. `redact` hid **91% of the secrets** and changed **2.1% of the harmless examples**. On its first pass over [public logs](https://github.com/logpai/loghub), it changed **5 of 32,000 lines**.
+We [compared nine tools](docs/comparison.md#at-a-glance). `redact` hid **91% of the marked secrets** and changed **25 of 1,197 harmless examples**. It left all **32,000 [public log lines](docs/comparison.md#harmless-text-changed)** unchanged.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/accuracy-dark.svg">
-  <img src="docs/img/accuracy-light.svg" alt="redact hid 91% of secrets and changed under 0.1% of public log lines and 2.1% of harmless test cases. PII-Shield hid 89% and changed 40% of log lines and 45% of harmless cases. Masking Gitleaks findings hid 41% and changed 1% of harmless cases.">
+  <img src="docs/img/accuracy-light.svg" alt="Redact hides 91% of marked secrets, leaves all 32,000 public log lines unchanged and changes 2.1% of harmless examples. PII-Shield hides 89% and changes 40% of log lines and 45% of harmless examples. Betterleaks changes the fewest harmless examples in this chart (0.7%).">
 </picture>
 
-On one Apple M-series core, `redact` processed **931 MiB/s** of generated logs in 64 KiB chunks with the built-in rules.
+On one Apple M-series core, `redact` processed **906 MiB/s** of generated logs in 64 KiB chunks with the built-in rules.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/speed-dark.svg">
-  <img src="docs/img/speed-light.svg" alt="Log throughput in MiB/s on one core. redact 931, goredact 339, mask-go 93, PII-Shield 20, portcullis 9.2, betterleaks 3.7, Gitleaks 1.46, detect-secrets 0.4, flare-redact 0.2.">
+  <img src="docs/img/speed-light.svg" alt="Log throughput in MiB/s on one core. redact 906, goredact 335, mask-go 91.4, PII-Shield 20.2, portcullis 9.1, betterleaks 3.71, Gitleaks 1.46, detect-secrets 0.378, flare-redact 0.211.">
 </picture>
 
-These [benchmark results](https://github.com/skyhook-io/redact/blob/22f61cbc600d9d2f5bf5a43f170ace479cddb2c9/docs/comparison.md) predate [nine new token rules](https://github.com/skyhook-io/redact/pull/23), custom rules, known values and IDs. We tuned `redact` on the test suites and excluded one file of generated strings that favors PII-Shield. For scanners that only report findings, the benchmark masks the reported values.
+The test suites and public logs are tuning data for `redact`. The comparison excludes [one file of generated strings](docs/comparison.md#secrets-hidden). For scanners that only report findings, the benchmark masks the values they flag.
 
 [Feature matrix](docs/comparison.md#feature-comparison) · [Results and methodology](docs/comparison.md#at-a-glance) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
 
