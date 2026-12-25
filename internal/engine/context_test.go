@@ -96,6 +96,7 @@ func TestContextNoAllocs(t *testing.T) {
 		"  -u 1000:1000 \\",
 		"cert=" + certB64,
 		"note=" + proseB64,
+		"https://share.1password.com/s#incomplete https://send.bitwarden.eu/#id/short",
 		"https://hooks.slack.com/services/[REDACTED]",
 		"https://chat.googleapis.com/v1/spaces/AAAA1234567/messages",
 		"https://example.com/verify?Signature=abcdef1234567890&sig=abcdef1234567890",
@@ -112,5 +113,14 @@ func TestContextNoAllocs(t *testing.T) {
 		}); n != 0 {
 			t.Errorf("%q: %v allocations", s, n)
 		}
+	}
+}
+
+func TestShareLinkObject(t *testing.T) {
+	const prefix = "https://vault.bitwarden.eu/#/send/abc/"
+	key := strings.Repeat("Ab_2", 6)
+	got, err := Object(map[string]any{"message": prefix + key})
+	if err != nil || got.(map[string]any)["message"] != prefix+Marker {
+		t.Fatalf("Object: %v, %v", got, err)
 	}
 }
