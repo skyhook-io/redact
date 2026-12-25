@@ -8,35 +8,44 @@ All seven libraries return masked text. The [benchmarks](#at-a-glance) also incl
 
 ## Feature comparison
 
-The table covers `redact` v0.4.0 and the [versions pinned in the benchmark](../compare/go.mod). It compares the Go APIs. Each tool links to its documentation or source.
+We compared the Go API in `redact` v0.4.0 with six other libraries. [See the exact versions](../compare/go.mod).
 
-| Go library | Custom rules | Supply known values | Decoded objects | Replacement options |
-|---|---|---|:---:|---|
-| **[redact](../README.md#custom-rules)** | Fields and regexes with a fixed prefix | `WithSecrets` | Yes | Fixed marker or per-run IDs |
-| [betterleaks](https://github.com/betterleaks/betterleaks/blob/v2.0.3/redact/redact.go) | Rule config | – | – | Custom text or numbered markers |
-| [flare-redact](https://github.com/flare-collection/flare-redact/blob/sdk/go/v1.15.2/sdk/go/engine.go#L53-L93) | Replace key names or detector pack | `Terms` (whole words) | Yes | Masks, labels, hashes, pseudonyms, surrogates or a custom function |
-| [goredact](https://github.com/baum-ai/goredact/blob/v0.5.0/api.go) | Triggers and a Go validator | – | – | Fixed, length or format preserving |
-| [mask-go](https://github.com/koki-develop/mask-go/blob/v0.7.0/README.md) | Regexes or Go functions | – | – | Fixed, length preserving or custom function |
-| [PII-Shield](https://github.com/pii-shield/pii-shield/blob/v3.0.0/pkg/scanner/scanner.go) | Key patterns and regexes | – | – | Keyed hashes with optional type labels |
+| Go library | Known values | Go objects | Custom rules | Replacements |
+|---|:---:|:---:|---|---|
+| **[redact](../README.md#custom-rules)** | ✅ | ✅ | Fields and regexes with a fixed prefix | Fixed marker or per-run IDs |
+| [betterleaks](https://github.com/betterleaks/betterleaks/blob/v2.0.3/redact/redact.go) | – | – | Rule config | Custom text or numbered markers |
+| [flare-redact](https://github.com/flare-collection/flare-redact/blob/sdk/go/v1.15.2/sdk/go/engine.go#L53-L93) | ✅ | ✅ | Replace key names or detector pack | Masks, labels, hashes, pseudonyms, surrogates or a custom function |
+| [goredact](https://github.com/baum-ai/goredact/blob/v0.5.0/api.go) | – | – | Triggers and a Go validator | Fixed, length or format preserving |
+| [mask-go](https://github.com/koki-develop/mask-go/blob/v0.7.0/README.md) | – | – | Regexes or Go functions | Fixed, length preserving or custom function |
+| [PII-Shield](https://github.com/pii-shield/pii-shield/blob/v3.0.0/pkg/scanner/scanner.go) | – | – | Key patterns and regexes | Keyed hashes with optional type labels |
 | [portcullis](https://github.com/docker/portcullis/blob/v1.1.7/portcullis.go) | – | – | – | Fixed marker |
 
-A dash means we found no dedicated option in that Go API. **Known values** means you can supply the literal text to hide without writing a rule. **Decoded objects** means you can pass a Go map or slice and get a redacted copy back. All seven can process text.
+<sub>✅ Supported &nbsp;&nbsp;&nbsp; – No dedicated option in the Go API</sub>
 
-`redact` also has [hooks for coding agents](agents.md). They load the same [custom rules](recipes.md#how-do-i-add-my-own-rules) as the CLI. [IDs](recipes.md#how-do-i-tell-if-two-redacted-values-are-the-same) last one CLI run, hook call or Go redactor. [Explicit environment values](recipes.md#how-do-i-hide-a-known-value) apply only to the command that names them.
+- **Known values** let you mask a specific string without writing a rule. `redact` matches exact substrings with [`WithSecrets`](recipes.md#how-do-i-hide-a-known-value). flare-redact matches whole words with `Terms`.
+- **Go objects** means the library can return a redacted copy of a map or slice.
+
+In `redact`, the [agent hooks](agents.md) use the same [custom rules](recipes.md#how-do-i-add-my-own-rules) as the CLI. [IDs](recipes.md#how-do-i-tell-if-two-redacted-values-are-the-same) last one CLI run, hook call or Go redactor. `--secret-env` applies only to the command that names the variable.
 
 ## What the tools mask
 
-We chose these examples to test recognizable tokens, plain passwords and Kubernetes YAML. Each went to the text API as a separate string, without a filename. The first four columns show whether the secret was hidden. The last checks whether `password=${DB_PASSWORD}` stayed intact.
+We passed [six examples](../compare/README.md#try-the-examples) to each library as plain text, one at a time, without a filename.
 
-| Tool | GitHub token | `DB_PASSWORD=hunter2-prod` | Pod env | Secret | Kept reference |
-|---|:---:|:---:|:---:|:---:|:---:|
-| **redact** | Yes | Yes | Yes | Yes | Yes |
-| betterleaks | No | Yes | No | No | Yes |
-| flare-redact | Yes | Yes | No | No | No |
-| goredact | Yes | No | No | No | Yes |
-| mask-go | Yes | No | No | No | Yes |
-| PII-Shield | Yes | Yes | No | No | No |
-| portcullis | Yes | No | No | No | Yes |
+| Tool | GitHub token | Password | Pod env | K8s Secret | Kept reference | Hid both copies |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| **redact** | ✅ | ✅ | ✅ | ✅ | ✅ | – |
+| betterleaks | – | ✅ | – | – | ✅ | ✅ |
+| flare-redact | ✅ | ✅ | – | – | – | – |
+| goredact | ✅ | – | – | – | ✅ | – |
+| mask-go | ✅ | – | – | – | ✅ | – |
+| PII-Shield | ✅ | ✅ | – | – | – | – |
+| portcullis | ✅ | – | – | – | ✅ | – |
+
+<sub>✅ Passed &nbsp;&nbsp;&nbsp; – Failed on this input</sub>
+
+- **Password** tests a plain assignment, `DB_PASSWORD=hunter2-prod`.
+- **Kept reference** checks that `password=${DB_PASSWORD}` stays readable.
+- **Hid both copies** checks whether the tool also caught the password [printed before the assignment](#when-the-same-password-appears-twice).
 
 The GitHub token comes from [portcullis's tests](https://github.com/docker/portcullis/blob/v1.1.7/portcullis_test.go#L27). Its body is 30 identical letters. The result for that synthetic value says little about how often a tool catches real GitHub tokens.
 
@@ -59,7 +68,7 @@ stringData:
   color: bluebird
 ```
 
-[Run these examples](../compare/README.md#try-the-examples). We used the [benchmark adapters](../compare/tools.go) with goredact's balanced profile, all built-in mask-go patterns, and a fixed mask with email, card and IBAN checks disabled for flare-redact. A filename, a different key or different rules can change these results.
+We used the [benchmark adapters](../compare/tools.go) with goredact's balanced profile, all built-in mask-go patterns, and a fixed mask with email, card and IBAN checks disabled for flare-redact. A filename, a different key or different rules can change these results.
 
 ### When the same password appears twice
 
