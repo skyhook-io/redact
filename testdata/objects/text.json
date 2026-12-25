@@ -172,6 +172,11 @@
     "want": {"command": ["myapp"], "args": ["--password=[REDACTED]"]}
   },
   {
+    "name": "markdown_password",
+    "input": {"description": "**Password:** hunter2", "notes": "Password: **hunter2**"},
+    "want": {"description": "**Password:** [REDACTED]", "notes": "Password: **[REDACTED]**"}
+  },
+  {
     "name": "pass_of_other_commands",
     "input": {"args": ["ffmpeg", "-i", "in.mp4", "-pass", "2", "out.mp4"]},
     "want": {"args": ["ffmpeg", "-i", "in.mp4", "-pass", "2", "out.mp4"]}

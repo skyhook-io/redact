@@ -659,12 +659,20 @@ func (n *name) markdownPassword(line string) (v span, ok bool) {
 	}
 	after := v.end + len(close)
 	end := skipHSpace(line, after)
-	if end < len(line) && !(end > after && line[end] == '(') &&
-		!(line[end] == '"' && endsString(line, end+1)) &&
-		!(line[end] == '\\' && isEscapedDelimiter(line, end+1)) {
-		return v, false
+	// Accept a parenthetical note or the end of a quoted YAML/JSON
+	// string, including a string nested in another JSON string.
+	if end < len(line) && !(end > after && line[end] == '(') {
+		q := end + countBackslashesForward(line, end)
+		quoted := q < len(line) && (line[q] == '"' || line[q] == '\'') && endsString(line, q+1)
+		if !quoted && !(q > end && isEscapedDelimiter(line, q)) {
+			return v, false
+		}
 	}
 	word := line[v.start:v.end]
+	// Links, bracketed references and the password manager's name.
+	if strings.HasPrefix(word, "[") || strings.HasPrefix(word, "{") || eqFold(word, "1password") {
+		return v, false
+	}
 	return v, !isDigits(word) && !harmless(word) && prosePassword(word, close == "`")
 }
 
