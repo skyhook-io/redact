@@ -1,4 +1,4 @@
-package engine
+package tokengen
 
 // Code hosting, packages, builds and monitoring.
 var codeTokens = []*token{
@@ -150,39 +150,4 @@ var codeTokens = []*token{
 	{id: "unleash-token", pattern: `v2_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{43}`, common: true},
 	// https://wakatime.com/developers
 	{id: "wakatime-key", pattern: `waka_[A-Za-z0-9-]{36,}`},
-}
-
-// githubAppTokenDetector matches the newer GitHub App token form
-// ghs_<app id>_<JWT>, or without the id.
-func githubAppTokenDetector() detector {
-	return detector{
-		id:      "github-app-token",
-		anchors: []string{"ghs_", "ghu_"},
-		match:   matchGitHubAppToken,
-	}
-}
-
-func matchGitHubAppToken(line string, from, at int, out []Finding) ([]Finding, int) {
-	if !startsAt(line, at) {
-		return out, at + 1
-	}
-	j := at + len("ghs_")
-	for j < len(line) && isDigit(line[j]) {
-		j++
-	}
-	if j > at+len("ghs_") && j < len(line) && line[j] == '_' {
-		j++
-	}
-	// Resume at j (not j+1) when no JWT starts here so a nested ghs_ at j is not skipped.
-	if !startsJSON(line[j:]) {
-		return out, j
-	}
-	end, ok := jwtEnd(line, j)
-	if !ok {
-		for j < len(line) && isBase64URL(line[j]) { // as in matchJWT
-			j++
-		}
-		return out, j
-	}
-	return append(out, Finding{Start: at, End: end}), end
 }

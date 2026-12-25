@@ -27,6 +27,11 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache-dependency-path: "**/go.sum"
+      - name: Verify token metadata
+        if: matrix.go == '1.27.x'
+        run: |
+          go generate ./internal/engine
+          git diff --exit-code -- internal/engine/tokens_gen.go
       - run: make check
         env:
           # The comparison needs the newer release; let the older one fetch it.

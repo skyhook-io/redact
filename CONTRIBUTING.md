@@ -13,14 +13,16 @@ Pin GitHub references to a commit. Run `go test ./internal/engine -run TestServi
 
 Say AcmeCloud has tokens like `acme_` and 32 letters and digits.
 
-1. Add a line to the table it fits in best, one of `internal/engine/tokens_*.go`:
+1. Add a line to the table it fits in best, one of `internal/engine/tokengen/tokens_*.go`:
 
    ```go
    // https://docs.acmecloud.example/tokens
    {id: "acme-token", pattern: `acme_[A-Za-z0-9]{32}`},
    ```
 
-2. Add cases to the file of the same name in `testdata/cases`. What must be hidden goes between « and »; a line without them must not change:
+2. Run `go generate ./internal/engine`. Commit the updated `tokens_gen.go` with your rule. If that file conflicts, merge the source rules and regenerate it.
+
+3. Add cases to the file of the same name in `testdata/cases`. What must be hidden goes between « and »; a line without them must not change:
 
    ```
    # acme-token
@@ -28,9 +30,9 @@ Say AcmeCloud has tokens like `acme_` and 32 letters and digits.
    see the docs for the acme_ prefix
    ```
 
-3. Add the service to the list in [SERVICES.md](SERVICES.md), with the id of your rule. The tests tell you the new totals to write there and in the README.
+4. Add the service to the list in [SERVICES.md](SERVICES.md), with the id of your rule. The tests tell you the new totals to write there and in the README.
 
-4. Run `make test`.
+5. Run `make test`.
 
 That's all. The tests check that the marked part is hidden and nothing else changes, also when the token is stuck to other text, and that hostile input doesn't slow it down.
 
@@ -68,7 +70,7 @@ A detector has an id, the literal text to look for, and a function that looks at
 
 ## Fixing a miss or a false alarm
 
-Add the line as a case first, with any real secret replaced by a placeholder, and see it fail.
+Add the line as a case first, with any real secret replaced by a placeholder, and see it fail. After editing a token pattern, run `go generate ./internal/engine` before trying it again.
 
 ```sh
 echo 'your line' | go run ./cmd/redact            # what comes out

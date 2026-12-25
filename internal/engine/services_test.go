@@ -106,7 +106,7 @@ func TestServices(t *testing.T) {
 			}
 		}
 	}
-	for _, tok := range tokens {
+	for _, tok := range serviceTokens() {
 		if !listed[tok.id] {
 			t.Errorf("%s is not in SERVICES.md; add it to the row of its service", tok.id)
 		}

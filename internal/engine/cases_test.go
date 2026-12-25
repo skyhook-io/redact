@@ -324,7 +324,7 @@ func TestHostileToken(t *testing.T) {
 func TestWindow(t *testing.T) {
 	std()
 	all := loadCases(t)
-	for _, d := range tokens {
+	for _, d := range serviceTokens() {
 		for _, c := range all {
 			if c.Detector != d.id || len(c.Secrets) == 0 {
 				continue
@@ -345,7 +345,7 @@ func TestWindow(t *testing.T) {
 func TestGlued(t *testing.T) {
 	std()
 	all := loadCases(t)
-	for _, d := range tokens {
+	for _, d := range serviceTokens() {
 		x := newIndex([]detector{{id: d.id, anchors: d.anchors, match: d.match}})
 		for _, c := range all {
 			if c.Detector != d.id || len(c.Secrets) != 1 {
