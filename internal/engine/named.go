@@ -647,14 +647,27 @@ func (n *name) markdownPassword(line string) (v span, ok bool) {
 		close = "`"
 	}
 	v.start = at + len(close)
+	// Go's JSON encoder writes & as \u0026. Check the decoded word
+	// so the escape itself cannot supply the required digit.
+	size, letter, digit := 0, false, false
 	v.end = v.start
-	for v.end < len(line) && !isSpace(line[v.end]) && strings.IndexByte("*`\\\"'<>", line[v.end]) < 0 {
-		v.end++
-		if v.end-v.start > maxHarmlessLen {
+	for v.end < len(line) && !isSpace(line[v.end]) {
+		c := line[v.end]
+		if c == '\\' && isEscapedAmpersand(line, v.end+1) {
+			c = '&'
+			v.end += 5
+		} else if strings.IndexByte("*`\\\"'<>[]{}", c) >= 0 {
+			break
+		}
+		if size == maxHarmlessLen {
 			return v, false
 		}
+		letter = letter || isAlpha(c)
+		digit = digit || isDigit(c)
+		size++
+		v.end++
 	}
-	if !strings.HasPrefix(line[v.end:], close) {
+	if size < 6 || !letter || !digit || !strings.HasPrefix(line[v.end:], close) {
 		return v, false
 	}
 	after := v.end + len(close)
@@ -669,11 +682,7 @@ func (n *name) markdownPassword(line string) (v span, ok bool) {
 		}
 	}
 	word := line[v.start:v.end]
-	// Links, bracketed references and the password manager's name.
-	if strings.HasPrefix(word, "[") || strings.HasPrefix(word, "{") || eqFold(word, "1password") {
-		return v, false
-	}
-	return v, !isDigits(word) && !harmless(word) && prosePassword(word, close == "`")
+	return v, !eqFold(word, "1password") && !harmless(word) && prosePassword(word, false)
 }
 
 // isMeasure reports whether v is a number with its unit, such as 1400ms.
