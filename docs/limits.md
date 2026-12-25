@@ -33,6 +33,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 ## Values in several parts
 
+- **Markdown passwords.** For `**Password:** hunter2`, `**Password**: hunter2` and `Password: **hunter2**`, `redact` looks for a single word of at least six bytes with both letters and digits. It can miss passwords with punctuation, spaces or a sentence after them.
 - **An unquoted password with spaces in it**, as in `password = correct horse`: only the first word is hidden. In a sentence, such as `the password is "correct horse"`, a quoted one with spaces stays as well.
 - **The second line of a password in quotes** in an `.env` file.
 - **A value on the line after its name**, except in YAML and JSON. What follows `password:` in a terminal is mostly the output of a command.

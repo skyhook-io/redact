@@ -71,6 +71,9 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		}
 		return out, after
 	}
+	if v, ok := n.markdownPassword(line); ok {
+		return append(out, Finding{Start: v.start, End: v.end}), v.end
+	}
 	if v, ok := n.said(line, from); ok {
 		return append(out, Finding{Start: v.start, End: v.end}), v.end
 	}
@@ -598,16 +601,71 @@ func (n *name) said(line string, from int) (v span, ok bool) {
 	if len(word) > maxHarmlessLen || harmless(word) {
 		return v, false
 	}
-	switch has := contentOf(word); {
+	switch {
 	case n.class == classCode:
 		return v, isCode(word)
 	case n.class != classStrong && n.class != classPass:
 		return v, (n.class == classToken || n.joined(line, from)) && isRandom(word, false)
-	case len(word) < 6 || strings.IndexAny(word, "./:=") >= 0 || !inQuotes && strings.IndexByte(word, '-') >= 0:
-		return v, false
 	default:
-		return v, isDigits(word) || has.digit && (has.lower || has.upper) && !isMeasure(word) && !isAlgorithm(word)
+		return v, prosePassword(word, inQuotes)
 	}
+}
+
+func prosePassword(word string, inQuotes bool) bool {
+	if len(word) < 6 || strings.IndexAny(word, "./:=") >= 0 || !inQuotes && strings.IndexByte(word, '-') >= 0 {
+		return false
+	}
+	has := contentOf(word)
+	return isDigits(word) || has.digit && (has.lower || has.upper) && !isMeasure(word) && !isAlgorithm(word)
+}
+
+// markdownPassword recognizes a single password on a line with a bold label
+// or value. Leave the stars and any inline code delimiters in place.
+func (n *name) markdownPassword(line string) (v span, ok bool) {
+	i := n.end
+	if n.quote != 0 || i >= len(line) || line[i] != '*' && line[i] != ':' || !eqFold(line[n.start:i], "password") {
+		return v, false
+	}
+	label := strings.HasSuffix(line[:n.start], "**")
+	if label && (strings.HasPrefix(line[i:], ":**") || strings.HasPrefix(line[i:], "**:")) {
+		i += 3
+	} else if !label && line[i] == ':' {
+		i++
+	} else {
+		return v, false
+	}
+	at := skipHSpace(line, i)
+	if at == i {
+		return v, false
+	}
+	close := ""
+	if strings.HasPrefix(line[at:], "**") {
+		close = "**"
+	} else if !label {
+		return v, false
+	} else if strings.HasPrefix(line[at:], "`") {
+		close = "`"
+	}
+	v.start = at + len(close)
+	v.end = v.start
+	for v.end < len(line) && !isSpace(line[v.end]) && strings.IndexByte("*`\\\"'<>", line[v.end]) < 0 {
+		v.end++
+		if v.end-v.start > maxHarmlessLen {
+			return v, false
+		}
+	}
+	if !strings.HasPrefix(line[v.end:], close) {
+		return v, false
+	}
+	after := v.end + len(close)
+	end := skipHSpace(line, after)
+	if end < len(line) && !(end > after && line[end] == '(') &&
+		!(line[end] == '"' && endsString(line, end+1)) &&
+		!(line[end] == '\\' && isEscapedDelimiter(line, end+1)) {
+		return v, false
+	}
+	word := line[v.start:v.end]
+	return v, !isDigits(word) && !harmless(word) && prosePassword(word, close == "`")
 }
 
 // isMeasure reports whether v is a number with its unit, such as 1400ms.

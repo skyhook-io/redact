@@ -387,6 +387,7 @@ func TestNoAllocs(t *testing.T) {
 	for _, s := range []string{
 		"2026-01-01T12:00:00Z INFO request completed status=200 latency=12ms path=/v1/healthz",
 		"eyJheader.eyJpayload.sig expected -----BEGIN PRIVATE KEY----- at the start",
+		"**Password:** sha256", "Password: **12chars**", "**Password:** [REDACTED-0123456789abcdef]",
 		"secretName=app-tls token: expired max_tokens=4096 Authorization: required",
 		"uses bearer authentication-mechanism for API calls to http://host:8080/x@y",
 	} {
