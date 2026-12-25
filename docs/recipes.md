@@ -17,6 +17,33 @@ redact install codex          # then review and trust the hooks in /hooks
 
 [What it does, what it doesn't cover, and other agents](agents.md).
 
+## How do I hide a known value?
+
+```console
+$ printf 'retrying with demo-sparrow now\n' | DEMO=demo-sparrow redact --secret-env DEMO
+retrying with [REDACTED] now
+```
+
+Repeat `--secret-env NAME` for each variable. Names start with an ASCII letter or underscore and may also contain digits, dots and hyphens. The CLI reads those variables once. It exits 2 before reading input or starting a command if a name is invalid, a variable is missing or a value fails validation. Each value must be at least **6 bytes**. The flag works with `--check`, `--explain`, `--ids`, `--json`, `--jsonl` and `-c`. It applies only to that invocation. Agent hooks and rules files don't discover environment variables.
+
+In Go, pass values directly. A zero-value redactor is ready to use.
+
+```go
+var base redact.Redactor
+r, err := base.WithSecrets("demo-sparrow", "demo-finch")
+if err != nil {
+    return err
+}
+fmt.Println(r.Text("retrying with demo-sparrow now")) // retrying with [REDACTED] now
+```
+
+`WithSecrets` returns a new redactor with the same rules and ID key. The original is unchanged. Each Go value must be at least **3 bytes**. Both interfaces accept up to **100 distinct values totaling 64 KiB**, including previous calls. Values must be valid UTF-8. CR, LF and values that conflict with a redaction marker are rejected.
+
+- Matching is case-sensitive, including inside longer words. A short value can hide ordinary text. Touching and overlapping matches share one marker and ID. Matches entirely inside an existing marker are ignored.
+- Text and `-c` match literal bytes on one line. Escaping, encoding, splitting or changing a value can leave it visible. A writer buffers across writes until a line ends or the writer closes.
+- `Object`, `--json` and `--jsonl` check decoded strings and hide an entire matching number. Booleans and nulls stay unchanged. A match in a key stops processing with an error because renaming keys could discard data. Earlier JSON Lines records may already have been written. A string containing embedded JSON can be hidden as a whole.
+- Built-ins and custom rules still run. `--explain` calls an explicit match `known-value`. The [security policy](../SECURITY.md) covers how long values are held.
+
 ## How do I tell if two redacted values are the same?
 
 Pipe the logs through `redact --ids` together. It works with text, `--json`, `--jsonl` and `-c`. A single `-c` command uses the same key for stdout and stderr. The output of `--check` and `--explain` stays the same.

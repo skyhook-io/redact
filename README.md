@@ -66,6 +66,16 @@ $ redact --explain app.log
 
 For a silent check in CI, `redact --check app.log` exits **0** if nothing needs redacting, **1** if it would redact something, and **2** on error. With `--json`, changes to spacing and key order do not count.
 
+## Hide values you already know
+
+A CI job may print a password on its own, with no field name or recognizable format. Give `redact` the **environment variable name** and it will also hide the exact value wherever it appears on a line.
+
+```sh
+redact --secret-env DB_PASSWORD --secret-env API_TOKEN build.log
+```
+
+In Go, use `r.WithSecrets(dbPassword, apiToken)`. Built-in detection stays on. [Examples and limits](docs/recipes.md#how-do-i-hide-a-known-value)
+
 ## Compare secrets without printing them
 
 Are all the pods logging the same password? Send all the logs through one `redact --ids` process. Here the first two pods logged the same value and the third logged a different one.

@@ -26,7 +26,7 @@ func (r Rules) Object(v any) (any, error) {
 	w := walker{rules: r}
 	out, _, err := w.walk(v, walkCtx{})
 	if err != nil {
-		return nil, err.format()
+		return nil, r.safeError(err)
 	}
 	return out, nil
 }
@@ -40,7 +40,7 @@ func (r Rules) FindObject(v any) ([]ObjectFinding, error) {
 	r.IDs = nil // Findings have no replacement text.
 	w := walker{rules: r, collect: true}
 	if _, _, err := w.walk(v, walkCtx{}); err != nil {
-		return nil, err.format()
+		return nil, r.safeError(err)
 	}
 	slices.SortStableFunc(w.findings, func(a, b ObjectFinding) int {
 		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Rule, b.Rule))
@@ -64,6 +64,14 @@ func (e *walkError) format() error {
 	}
 	slices.Reverse(e.steps)
 	return fmt.Errorf("%s at %s", e.msg, formatPath(e.steps))
+}
+
+func (r Rules) safeError(e *walkError) error {
+	err := e.format()
+	if r.known != nil && r.known.contains(err.Error()) {
+		return errors.New("redact: cannot process object")
+	}
+	return err
 }
 
 type walkCtx struct {
@@ -138,7 +146,7 @@ func (w *walker) record(rule string) {
 	if len(w.path) > 0 {
 		p = formatPath(w.path)
 	}
-	w.findings = append(w.findings, ObjectFinding{Path: p, Rule: rule})
+	w.findings = append(w.findings, ObjectFinding{Path: w.rules.Diagnostic(p), Rule: w.rules.Diagnostic(rule)})
 }
 
 func (w *walker) walk(v any, ctx walkCtx) (any, bool, *walkError) {
@@ -189,6 +197,15 @@ func isNumber(v any) bool {
 }
 
 func (w *walker) walkNumber(v any, ctx walkCtx) (any, bool, *walkError) {
+	if m := w.rules.known; m != nil {
+		// walk has already checked for invalid numbers. Use the same spelling
+		// that will be written, even for large float64s and json.Number.
+		raw, _ := json.Marshal(v)
+		if m.contains(string(raw)) {
+			w.record(knownValue)
+			return w.rules.IDs.marker(string(raw)), true, nil
+		}
+	}
 	if ctx.custom {
 		w.record(customField)
 		return w.numberMarker(v), true, nil
@@ -227,9 +244,9 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 	// A template that a built-in rule preserves may itself contain an
 	// explicitly configured token. Check the original string before
 	// dropping its outer part or exempting the template.
-	if w.rules.idx != nil && (ctx.secretData || i > 0 && (ctx.directHide || ctx.pluralStrong)) {
+	if (w.rules.idx != nil || w.rules.known != nil) && (ctx.secretData || i > 0 && (ctx.directHide || ctx.pluralStrong)) {
 		for _, f := range w.rules.Find(s) {
-			if f.Rule == customField || strings.HasPrefix(f.Rule, "custom.") {
+			if f.Rule == knownValue || f.Rule == customField || strings.HasPrefix(f.Rule, "custom.") {
 				w.record(f.Rule)
 				return w.rules.IDs.marker(s), true
 			}
@@ -278,6 +295,13 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		if parsed, err := decodeAt(raw, ctx.depth); err == nil {
 			nFindings := len(w.findings)
 			redacted, changed, werr := w.walk(parsed, walkCtx{depth: ctx.depth})
+			// A literal may span JSON syntax, or occur in an escaped key.
+			// Never fall back to scanning raw bytes after a key error.
+			if m := w.rules.known; m != nil && (werr != nil || m.spansJSON(s)) {
+				w.findings = w.findings[:nFindings]
+				w.record(knownValue)
+				return w.rules.IDs.marker(s), true
+			}
 			if werr == nil {
 				if w.collect || !changed {
 					return s, false
@@ -313,7 +337,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 				w.record(f.Rule)
 			}
 			f.Start, f.End = max(f.Start-n, 0), f.End-n
-			if separator > 0 && f.Start-1 == separator && !strings.Contains(s[f.End:], "\n") && (!strings.Contains(s, " ") || !strings.Contains(s[f.End:], "=")) {
+			if f.Rule != knownValue && separator > 0 && f.Start-1 == separator && !strings.Contains(s[f.End:], "\n") && (!strings.Contains(s, " ") || !strings.Contains(s[f.End:], "=")) {
 				f.End = len(s) // --password=blue river, or blue&x=river
 			}
 			fs = append(fs, f)
@@ -324,6 +348,35 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 	}
 	out := w.rules.render(s, fs)
 	return out, out != s
+}
+
+// The nested walk covers matches inside ordinary JSON strings. A literal
+// crossing syntax or touching an escape can disappear during decoding while
+// leaving part of its value visible. In that case hide the enclosing string.
+func (m *secrets) spansJSON(s string) bool {
+	// decodeAt already validated the document. Walk just the quote and
+	// escape boundaries up to each match, in order.
+	quoted := false
+	i := 0
+	for _, f := range m.find(s, nil, false) {
+		for i < f.Start {
+			switch s[i] {
+			case '"':
+				quoted = !quoted
+			case '\\':
+				i++
+				if s[i] == 'u' {
+					i += 4
+				}
+			}
+			i++
+		}
+		if !quoted || i > f.Start || strings.ContainsAny(s[f.Start:f.End], "\\\"") {
+			return true
+		}
+		i = f.End
+	}
+	return false
 }
 
 func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *walkError) {
@@ -355,6 +408,9 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 	changed := false
 	var pair fieldPair
 	for k, val := range m {
+		if m := w.rules.known; m != nil && m.contains(k) {
+			return nil, false, &walkError{msg: "redact: known secret in object key"}
+		}
 		in := ctx
 		if isMap(val) {
 			in.pluralStrong = false // an object that describes one of the secrets
@@ -469,6 +525,9 @@ func (w *walker) walkStringMap(m map[string]string, ctx walkCtx) (map[string]str
 	changed := false
 	var pair fieldPair
 	for k, val := range m {
+		if m := w.rules.known; m != nil && m.contains(k) {
+			return nil, false, &walkError{msg: "redact: known secret in object key"}
+		}
 		child := mapFieldCtx(ctx, k, isSecret, false, pairNameString(m, k), val)
 		for _, f := range pairNames(k) {
 			if child.header == "" {

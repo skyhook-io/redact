@@ -9,7 +9,7 @@
 //
 // A secret is found by its format (a GitHub token), by its name
 // (DB_PASSWORD=…) or by its place (the data of a Kubernetes Secret). A random
-// string with none of these is kept, as it looks the same as a request id. See
+// string with none of these is kept unless supplied to [Redactor.WithSecrets]. See
 // https://github.com/skyhook-io/redact/blob/main/docs/limits.md.
 package redact
 
@@ -50,6 +50,19 @@ func NewWithIDs(c Config) (*Redactor, error) {
 	}
 	r.rules.IDs = engine.NewIDKey()
 	return r, nil
+}
+
+// WithSecrets returns a new redactor that also masks exact, case-sensitive
+// occurrences of values, preserving r's rules and ID key. It retains the
+// values in memory. Each must be a single line of valid UTF-8, at least
+// 3 bytes long, and must not conflict with a redaction marker. The limit is 100
+// distinct values and 64 KiB. Object returns an error on a matching map key.
+func (r *Redactor) WithSecrets(values ...string) (*Redactor, error) {
+	rules, err := r.rules.WithSecrets(values...)
+	if err != nil {
+		return nil, err
+	}
+	return &Redactor{rules: rules}, nil
 }
 
 // Text is like Text with the configured rules.

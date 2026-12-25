@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unicode/utf8"
 
@@ -16,11 +17,12 @@ import (
 const maxConfigBytes = 64 << 10
 
 type configuration struct {
-	rules engine.Rules
-	raw   []byte
-	path  string
-	count int
-	ids   bool
+	rules      engine.Rules
+	secretData *string // private setup payload for -c
+	raw        []byte
+	path       string
+	count      int
+	ids        bool
 }
 
 // No directory search: starting a command in someone else's checkout must
@@ -129,4 +131,33 @@ func parseConfig(raw []byte, validateOnly bool) (configuration, error) {
 		return configuration{}, err
 	}
 	return configuration{rules: rules, raw: raw, count: count, ids: obj["ids"] == true}, nil
+}
+
+// secretEnv reads only explicitly named variables. Refer to a flag by
+// position in case the caller passed a value instead of a name.
+func secretEnv(names []string) ([]string, error) {
+	var values []string
+	seen := make(map[string]bool)
+	for i, name := range names {
+		if name == "" {
+			return nil, fmt.Errorf("--secret-env #%d: expected a variable name", i+1)
+		}
+		for j, c := range name {
+			if c != '_' && !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || j > 0 && (c >= '0' && c <= '9' || c == '-' || c == '.')) {
+				return nil, fmt.Errorf("--secret-env #%d: expected a variable name", i+1)
+			}
+		}
+		s, ok := os.LookupEnv(name)
+		if !ok {
+			return nil, fmt.Errorf("--secret-env #%d: variable is unset", i+1)
+		}
+		if len(s) < 6 || strings.ContainsAny(s, "\r\n") {
+			return nil, fmt.Errorf("--secret-env #%d: expected at least 6 bytes on one line", i+1)
+		}
+		if !seen[s] {
+			seen[s] = true
+			values = append(values, s)
+		}
+	}
+	return values, nil
 }

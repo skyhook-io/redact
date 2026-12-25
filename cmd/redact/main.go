@@ -25,8 +25,8 @@ import (
 	"github.com/skyhook-io/redact/internal/engine"
 )
 
-const usageText = `Usage: redact [--ids] [--config file] [--json | --jsonl] [--explain | --check] [file]
-       redact [--ids] [--config file] -c 'command'
+const usageText = `Usage: redact [--ids] [--config file] [--secret-env NAME] [--json | --jsonl] [--explain | --check] [file]
+       redact [--ids] [--config file] [--secret-env NAME] -c 'command'
        redact install claude-code|codex [--prompts=redact|block|off]
 
 Reads one file or standard input (-) and writes redacted text to standard output.
@@ -34,6 +34,9 @@ Reads one file or standard input (-) and writes redacted text to standard output
 Flags:
   --ids      give equal hidden values the same ID within this run only.
              Use --ids=false to override "ids": true in your rules file.
+  --secret-env NAME
+             also hide the exact value of this environment variable (repeatable).
+             Requires one line of UTF-8, at least 6 bytes. Unset variables fail.
   --config file
              add fields and patterns from this JSON file instead of
              ~/.config/redact/rules.json (optional). Built-ins stay on.
@@ -182,6 +185,9 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 	asJSONL := fs.Bool("jsonl", false, "")
 	showVersion := fs.Bool("version", false, "")
 	var command, configPath *string
+	var names []string
+	// Validate after parsing. flag includes the argument in callback errors.
+	fs.Func("secret-env", "", func(s string) error { names = append(names, s); return nil })
 	fs.Func("config", "", func(s string) error { configPath = &s; return nil })
 	fs.Func("c", "", func(s string) error { command = &s; return nil })
 
@@ -196,6 +202,15 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		msg := err.Error()
 		if i := strings.LastIndex(msg, " -"); i >= 0 && len(msg)-i > len(" -x") {
 			msg = msg[:i] + " -" + msg[i+1:] // as they are in the help text
+		}
+		// A parse error may quote an argument before we have the values
+		// needed to sanitize it, even if --secret-env comes later.
+		for _, arg := range args {
+			name, _, _ := strings.Cut(arg, "=")
+			if name == "--secret-env" || name == "-secret-env" {
+				msg = "invalid flags with --secret-env"
+				break
+			}
 		}
 		fmt.Fprintf(errOut, "redact: %s; redact -h lists the flags\n", msg)
 		return 2
@@ -216,7 +231,27 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		_, err := fmt.Fprintln(out, "redact", versionText())
 		return report(err, errOut)
 	}
+	values, err := secretEnv(names)
+	if err != nil {
+		report(err, errOut)
+		return 2
+	}
 	cfg, err := loadConfig(configPath, command != nil)
+	if err != nil {
+		for _, value := range values {
+			if strings.Contains(err.Error(), value) {
+				err = errors.New("cannot load rules file")
+				break
+			}
+		}
+	} else if len(values) > 0 {
+		cfg.rules, err = cfg.rules.WithSecrets(values...)
+		if err == nil && command != nil {
+			// Environment values cannot contain NUL. Use it between values.
+			data := strings.Join(values, "\x00")
+			cfg.secretData = &data
+		}
+	}
 	if err != nil {
 		report(err, errOut)
 		return 2
@@ -256,6 +291,9 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 	err = runInput(fs.Args(), in, out, process, mode)
 	if err == errWouldChange {
 		return 1
+	}
+	if err != nil && len(values) > 0 {
+		err = errors.New(cfg.rules.Diagnostic(err.Error()))
 	}
 	if *check && err != nil {
 		report(err, errOut)
@@ -321,7 +359,7 @@ func (cfg configuration) runText(in io.Reader, out io.Writer, mode outputMode) e
 		at := 0
 		for line := range strings.Lines(lines) {
 			for len(fs) > 0 && fs[0].Start < at+len(line) {
-				fmt.Fprintf(bw, "%d:%d %s\n", n, fs[0].Start-at+1, fs[0].Rule)
+				fmt.Fprintf(bw, "%d:%d %s\n", n, fs[0].Start-at+1, cfg.rules.Diagnostic(fs[0].Rule))
 				fs = fs[1:]
 			}
 			at += len(line)
