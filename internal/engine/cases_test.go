@@ -353,7 +353,7 @@ func TestGlued(t *testing.T) {
 			}
 			secret := c.Input[c.Secrets[0].Start:c.Secrets[0].End]
 			var b block
-			got := render("my"+secret+"Ab1", x.find("my"+secret+"Ab1", &b, nil))
+			got := (Rules{}).render("my"+secret+"Ab1", x.find("my"+secret+"Ab1", &b, nil))
 			if want := "my" + Marker; !(d.common || d.mixed) && !d.ending && got != want {
 				t.Errorf("%s: got %q, want %q", d.id, got, want)
 			}

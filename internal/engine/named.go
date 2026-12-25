@@ -157,12 +157,14 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if outer, _ := n.outer(); line[val] == '[' && c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) && isBlank(line[val+1:]) {
 		return append(out, Finding{Start: end, End: end, opens: opensValue}), next
 	}
-	if line[val] == '[' && (c == classStrong || f == formAssign) && !strings.HasPrefix(line[val:], Marker) {
-		return hideList(line, val, f, n, out, next)
-	}
-	if line[val] == '[' && f == formField { // a list of tokens may be one of words
-		n.weak = true
-		return hideList(line, val, f, n, out, next)
+	if line[val] == '[' && markerLen(line[val:]) == 0 {
+		if c == classStrong || f == formAssign {
+			return hideList(line, val, f, n, out, next)
+		}
+		if f == formField { // a list of tokens may be one of words
+			n.weak = true
+			return hideList(line, val, f, n, out, next)
+		}
 	}
 	return hideValue(line, val, f, n, out, next)
 }
@@ -190,7 +192,7 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 		if n.explicit && n.unsure && i >= at+maxHarmlessLen {
 			return out, next
 		}
-		if n.explicit && f == formField && i < len(line) && (line[i] == '{' || line[i] == '[' && !strings.HasPrefix(line[i:], Marker)) {
+		if n.explicit && f == formField && i < len(line) && (line[i] == '{' || line[i] == '[' && markerLen(line[i:]) == 0) {
 			// Only direct scalar elements inherit a configured field name.
 			// The same name may occur inside the container. Let the index
 			// visit it and bound the work we could repeat there.
@@ -210,32 +212,43 @@ func hideList(line string, at int, f form, n name, out []Finding, next int) ([]F
 			return out, next // "passwords": [{"id": 1}]
 		}
 		v, after, ok := quoted(line, i)
-		if !ok && strings.HasPrefix(line[i:], Marker) {
-			v = span{i, i}
-			after = i + len(Marker)
-		} else if !ok && n.explicit {
-			// Explicit YAML values and bracketed headers can contain spaces.
-			for after = i; after < len(line) && line[after] != ',' && line[after] != ']'; after++ {
-			}
-			v = span{i, i + len(strings.TrimRight(line[i:after], " \t\r"))}
-		} else if !ok {
-			for after = i; bare && after < len(line) && line[after] != ',' && line[after] != ']' && !isSpace(line[after]); {
+		onlyMarkers := false
+		if !ok {
+			// A marker's closing bracket doesn't end the list. Include
+			// any attached suffix in the value, stopping at the next item.
+			after = i + markerLen(line[i:])
+			onlyMarkers = after > i
+			for (bare || n.explicit) && after < len(line) && line[after] != ',' && line[after] != ']' && (n.explicit || !isSpace(line[after])) {
+				if line[after] == '[' {
+					if size := markerLen(line[after:]); size > 0 {
+						after += size
+						continue
+					}
+				}
+				if !isSpace(line[after]) {
+					onlyMarkers = false
+				}
 				after++
 			}
 			v = span{i, after}
-			if i == after || !glued && after < len(line) && isSpace(line[after]) {
-				return out, next // [press enter]
-			}
-			if s := line[i:after]; f == formField && !glued && !isJSONNumber(s) && s != "null" {
-				return out, next
+			if n.explicit {
+				// Explicit YAML values and bracketed headers can contain spaces.
+				v.end = i + len(strings.TrimRight(line[i:after], " \t\r"))
+			} else if s := line[i:after]; !IsMarker(s) {
+				if i == after || !glued && after < len(line) && isSpace(line[after]) {
+					return out, next // [press enter]
+				}
+				if f == formField && !glued && !isJSONNumber(s) && s != "null" {
+					return out, next
+				}
 			}
 		}
 		s := line[v.start:v.end]
 		hide := s != "" && !n.explicit && !n.keeps(s, f)
 		if n.explicit {
-			hide = s != Marker && (ok || f != formField || s != "null" && s != "true" && s != "false")
+			hide = !IsMarker(s) && (ok || f != formField || s != "null" && s != "true" && s != "false")
 		}
-		if s != "" && hide {
+		if s != "" && hide && !onlyMarkers {
 			fi := Finding{Start: v.start, End: v.end}
 			if !ok && f == formField && isJSONNumber(s) {
 				fi.with, fi.hasWith = quotedMarker(n.quote, n.escape), true
@@ -370,7 +383,7 @@ func (n *name) separator(line string) (form, int) {
 	if i >= len(line) {
 		return formNone, 0
 	}
-	if line[i] == '[' && i > end && n.quote == 0 && !strings.HasPrefix(line[i:], Marker) {
+	if line[i] == '[' && i > end && n.quote == 0 && markerLen(line[i:]) == 0 {
 		// aws configure asks: AWS Secret Access Key [None]: …
 		if j := strings.Index(line[i:min(len(line), i+64)], "]:"); j >= 0 {
 			return formColon, skipHSpace(line, i+j+2)
@@ -814,7 +827,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		}
 		v := line[start:end]
 		// Terraform shows a change as "old" -> "new".
-		if i := skipHSpace(line, after); f == formAssign && (public || v == Marker || len(v) <= maxHarmlessLen && isMask(v)) && strings.HasPrefix(line[i:], `-> "`) {
+		if i := skipHSpace(line, after); f == formAssign && (public || IsMarker(v) || len(v) <= maxHarmlessLen && isMask(v)) && strings.HasPrefix(line[i:], `-> "`) {
 			return hideValue(line, i+3, f, n, out, after)
 		}
 		if k == 0 && len(v) <= maxHarmlessLen && (v == "" || isTemplate(v)) && !n.weak && (f == formAssign || f == formFlag) {
@@ -822,7 +835,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 				return append(out, Finding{Start: after, End: tail}), tail // "$USER"hunter2
 			}
 		}
-		if public || v == "" || v == Marker || isEncrypted(v) {
+		if public || v == "" || IsMarker(v) || isEncrypted(v) {
 			return out, after
 		}
 		if f == formFlag && isOption(v) || n.keeps(v, f) && !(isTemplate(v) && n.opensQuoted(line, f, end, after, k)) {
@@ -881,7 +894,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if f == formPair && startsLine(line, n.start) {
 		end = restOfValue(line, end)
 	}
-	if v := line[at:end]; v == Marker || isEncrypted(v) {
+	if v := line[at:end]; IsMarker(v) || isEncrypted(v) {
 		return out, end
 	}
 	rawStart := at
@@ -890,11 +903,11 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if f == formSpace && n.weak && strings.HasPrefix(v, "0x") { // unexpected token 0x7FFF…
 		return out, end
 	}
-	if !n.weak && (f == formAssign || f == formFlag) && len(v) <= maxHarmlessLen {
-		if isTemplate(strings.TrimSuffix(v, Marker)) && strings.HasSuffix(v, Marker) {
+	if !n.weak && (f == formAssign || f == formFlag) && len(v) <= maxHarmlessLen+idSize {
+		if i := strings.LastIndexByte(v, '['); i > 0 && i <= maxHarmlessLen && IsMarker(v[i:]) && isTemplate(v[:i]) {
 			return out, end
 		}
-		if isTemplate(v) {
+		if len(v) <= maxHarmlessLen && isTemplate(v) {
 			if tail := wordTail(line, end); tail-end >= 4 {
 				return append(out, Finding{Start: end, End: tail}), tail // ${USER}"hunter2"
 			}

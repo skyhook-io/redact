@@ -6,7 +6,7 @@ import "strings"
 // plainly not one: empty, a boolean, a template, a mask, an env var name,
 // a file path, a cipher, or a status word.
 func harmless(v string) bool {
-	if v == "" || v == Marker || isBlank(v) {
+	if v == "" || IsMarker(v) || isBlank(v) {
 		return true
 	}
 	if harmlessWords.has(v) {

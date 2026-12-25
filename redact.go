@@ -38,6 +38,20 @@ func New(c Config) (*Redactor, error) {
 	return &Redactor{rules: rules}, nil
 }
 
+// NewWithIDs is like New, but identical redacted bytes get the same
+// [REDACTED-0123456789abcdef] marker across calls and streams. Each call
+// to NewWithIDs generates a fresh key. Use a separate redactor for each
+// group of logs whose readers should be able to compare values.
+// Text fragments of private keys keep the plain [REDACTED] marker.
+func NewWithIDs(c Config) (*Redactor, error) {
+	r, err := New(c)
+	if err != nil {
+		return nil, err
+	}
+	r.rules.IDs = engine.NewIDKey()
+	return r, nil
+}
+
 // Text is like Text with the configured rules.
 func (r *Redactor) Text(s string) string { return r.rules.Text(s) }
 
@@ -68,6 +82,7 @@ func Contains(s string) bool { return Text(s) != s }
 // goroutines at once.
 type Lines struct{ lines engine.Lines }
 
-// Next returns the next line with the secrets in it replaced by [REDACTED].
-// Pass a line without its line break. There is always one line for each.
+// Next redacts one line. Pass it without the line break. For lines that
+// a reader would remove from a multiline secret, Next returns [REDACTED]
+// even with IDs enabled, keeping one output line per input line.
 func (l *Lines) Next(line string) string { return l.lines.Next(line) }

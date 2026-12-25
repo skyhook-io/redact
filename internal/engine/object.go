@@ -37,6 +37,7 @@ func FindObject(v any) ([]ObjectFinding, error) {
 }
 
 func (r Rules) FindObject(v any) ([]ObjectFinding, error) {
+	r.IDs = nil // Findings have no replacement text.
 	w := walker{rules: r, collect: true}
 	if _, _, err := w.walk(v, walkCtx{}); err != nil {
 		return nil, err.format()
@@ -190,30 +191,37 @@ func isNumber(v any) bool {
 func (w *walker) walkNumber(v any, ctx walkCtx) (any, bool, *walkError) {
 	if ctx.custom {
 		w.record(customField)
-		return Marker, true, nil
+		return w.numberMarker(v), true, nil
 	}
 	if ctx.secretData {
 		w.record("kubernetes-secret")
-		return Marker, true, nil
+		return w.numberMarker(v), true, nil
 	}
 	if ctx.directHide && !ctx.directNoNum || ctx.pluralStrong && len(fmt.Sprint(v)) >= 4 {
 		w.record(cmp.Or(ctx.directRule, "named-value"))
-		return Marker, true, nil
+		return w.numberMarker(v), true, nil
 	}
 	if ctx.weak == classCode && isCode(fmt.Sprint(v)) {
 		w.record("named-value")
-		return Marker, true, nil
+		return w.numberMarker(v), true, nil
 	}
 	return v, false, nil
 }
 
+func (w *walker) numberMarker(v any) string {
+	if w.rules.IDs == nil {
+		return Marker
+	}
+	return w.rules.IDs.marker(fmt.Sprint(v))
+}
+
 func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 	if ctx.custom {
-		if s == "" || s == Marker {
+		if s == "" || IsMarker(s) {
 			return s, false
 		}
 		w.record(customField)
-		return Marker, true
+		return w.rules.IDs.marker(s), true
 	}
 	i, j := shellDefault(s)
 	// A template that a built-in rule preserves may itself contain an
@@ -223,7 +231,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		for _, f := range w.rules.Find(s) {
 			if f.Rule == customField || strings.HasPrefix(f.Rule, "custom.") {
 				w.record(f.Rule)
-				return Marker, true
+				return w.rules.IDs.marker(s), true
 			}
 		}
 	}
@@ -231,11 +239,11 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		if i == 0 {
 			j = len(s)
 		}
-		if v := s[i:j]; v == "" || v == Marker || len(v) <= maxHarmlessLen && isTemplate(v) {
+		if v := s[i:j]; v == "" || IsMarker(v) || len(v) <= maxHarmlessLen && isTemplate(v) {
 			return s, false
 		}
 		w.record("kubernetes-secret")
-		return s[:i] + Marker + s[j:], true
+		return s[:i] + w.rules.IDs.marker(s[i:j]) + s[j:], true
 	}
 	if i > 0 && (ctx.directHide || ctx.pluralStrong) {
 		if out, changed := w.walkString(s[i:j], ctx); changed {
@@ -249,7 +257,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 			rule = ctx.directRule
 		}
 		w.record(rule)
-		return Marker, s != Marker
+		return w.rules.IDs.marker(s), true
 	}
 	if len(ctx.hide) > 0 {
 		w.record("command-password")
@@ -259,11 +267,11 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 				w.record(f.Rule)
 			}
 		}
-		return render(s, append(fs, ctx.hide...)), true
+		return w.rules.render(s, append(fs, ctx.hide...)), true
 	}
 	if ctx.weak.maybe() && (ctx.weak.fits(s) || ctx.env && isGenerated(s)) {
 		w.record("named-value")
-		return Marker, true
+		return w.rules.IDs.marker(s), true
 	}
 	if doc := strings.Trim(s, " \t\r\n"); looksLikeJSONContainer(doc) {
 		raw := []byte(doc)
@@ -314,7 +322,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 	if w.collect || len(fs) == 0 {
 		return s, false
 	}
-	out := render(s, fs)
+	out := w.rules.render(s, fs)
 	return out, out != s
 }
 

@@ -208,7 +208,7 @@ func hideMembers(line string, i, k, offset int, out []Finding) ([]Finding, int) 
 			}
 			v = span{i, i + len(strings.TrimRight(line[i:after], " \t"))}
 			s := line[v.start:v.end]
-			if s == "" || s != Marker && strings.IndexByte("|>&*!{[", s[0]) >= 0 {
+			if s == "" || !IsMarker(s) && strings.IndexByte("|>&*!{[", s[0]) >= 0 {
 				return out, start
 			}
 			if inQuotes && (isPlainNumber(s) || s == "true" || s == "false") {
@@ -234,7 +234,7 @@ func quotedWith(line string, i, k int) (v span, after int, ok bool) {
 func hideDatum(line string, v span, inQuotes bool, offset int, out []Finding) []Finding {
 	v.start, v.end = inDefault(line, v.start, v.end)
 	s := line[v.start:v.end]
-	if s == "" || s == Marker || len(s) <= maxHarmlessLen && isTemplate(s) || !inQuotes && (s == "~" || eqFold(s, "null")) {
+	if s == "" || IsMarker(s) || len(s) <= maxHarmlessLen && isTemplate(s) || !inQuotes && (s == "~" || eqFold(s, "null")) {
 		return out
 	}
 	return append(out, Finding{Rule: "kubernetes-secret", Start: offset + v.start, End: offset + v.end})
@@ -353,7 +353,7 @@ func (m *manifest) datum(line, content string, col, offset int, out []Finding) [
 		if after > end {
 			m.quote = 0
 		}
-		if end == col {
+		if end == col || IsMarker(content[col:end]) {
 			return out
 		}
 		return append(out, Finding{Rule: "kubernetes-secret", Start: offset + col, End: offset + end})
@@ -363,6 +363,9 @@ func (m *manifest) datum(line, content string, col, offset int, out []Finding) [
 			return append(out, Finding{Rule: "kubernetes-secret", Start: offset, End: offset + len(line), hasWith: true})
 		}
 		m.shown = true
+		if IsMarker(content[col:]) {
+			return out
+		}
 		return append(out, Finding{Rule: "kubernetes-secret", Start: offset + col, End: offset + len(content)})
 	}
 	if content[col] == '}' {

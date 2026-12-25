@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/skyhook-io/redact/internal/engine"
 )
 
 // filter is a redact process that the output of a command goes through.
@@ -51,10 +53,11 @@ func withoutMark() []string {
 	return kept
 }
 
-// The parent writes exactly size configuration bytes before handing this
-// pipe to the shell. Both streams use the same snapshot even if the file
-// changes. No config contents in argv, the environment or temporary files.
+// The parent writes the config and optional fixed-size ID key before
+// handing this pipe to the shell. Both filters get the same snapshot.
+// Only the size and presence of a key are public.
 func runFilter(size string) error {
+	size, ids := strings.CutPrefix(size, "ids:")
 	n, err := strconv.Atoi(size)
 	if err != nil || n < 0 || n > maxConfigBytes {
 		return errors.New("invalid filter configuration size")
@@ -69,6 +72,12 @@ func runFilter(size string) error {
 			return err
 		}
 	}
+	if ids {
+		cfg.rules.IDs = new(engine.IDKey)
+		if _, err := io.ReadFull(os.Stdin, cfg.rules.IDs[:]); err != nil {
+			return err
+		}
+	}
 	var in io.Reader = os.Stdin
 	if mark := os.Getenv(markName); mark != "" {
 		in = &filterInput{in: in, mark: []byte("\x00" + mark + "\x00"), to: os.NewFile(3, "report")}
@@ -76,13 +85,17 @@ func runFilter(size string) error {
 	return cfg.runText(in, os.Stdout, modeRedact)
 }
 
-func startFilter(self string, to *os.File, config []byte) (*filter, error) {
+func startFilter(self string, to *os.File, cfg configuration) (*filter, error) {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
 	f := &filter{in: w, done: make(chan error, 1), written: make(chan struct{}), readAll: make(chan struct{})}
-	cmd := exec.Command(self, filterFlag, strconv.Itoa(len(config)))
+	size := strconv.Itoa(len(cfg.raw))
+	if cfg.rules.IDs != nil {
+		size = "ids:" + size
+	}
+	cmd := exec.Command(self, filterFlag, size)
 	cmd.Env = withoutMark()
 	cmd.Stdin, cmd.Stdout = r, to  // not standard error, which it would keep open
 	cmd.SysProcAttr = ownSession() // outlives what stops the command
@@ -115,8 +128,14 @@ func startFilter(self string, to *os.File, config []byte) (*filter, error) {
 	}
 	go func() { f.done <- cmd.Wait() }()
 	r.Close() // a failed child must break the pipe even for a large configuration
-	if len(config) > 0 {
-		if _, err := w.Write(config); err != nil {
+	if len(cfg.raw) > 0 {
+		if _, err := w.Write(cfg.raw); err != nil {
+			w.Close()
+			return nil, err
+		}
+	}
+	if cfg.rules.IDs != nil {
+		if _, err := w.Write(cfg.rules.IDs[:]); err != nil {
 			w.Close()
 			return nil, err
 		}

@@ -316,7 +316,7 @@ func installSummary(name, path, script, mode string, s installStyle) string {
 	} else {
 		b.WriteString("\n" + s.bold + "Start a new Claude Code session" + s.reset + " to activate the hooks.\n")
 	}
-	b.WriteString("\nAsk the agent to run  printf '%s=%s\\n' DB_PASSWORD hunter2; false\nExpect DB_PASSWORD=[REDACTED].\n\n")
+	b.WriteString("\nAsk the agent to run  printf '%s=%s\\n' DB_PASSWORD hunter2; false\nExpect DB_PASSWORD=[REDACTED] or a marker with an ID if enabled.\n\n")
 	if name == "claude-code" && mode != "redact" {
 		b.WriteString("Mask prompts     redact install claude-code --prompts=redact\n")
 	}

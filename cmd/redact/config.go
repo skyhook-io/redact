@@ -20,6 +20,7 @@ type configuration struct {
 	raw   []byte
 	path  string
 	count int
+	ids   bool
 }
 
 // No directory search: starting a command in someone else's checkout must
@@ -84,6 +85,9 @@ func loadConfig(explicit *string, validateOnly bool) (configuration, error) {
 		return configuration{}, fmt.Errorf("%s: %w", path, err)
 	}
 	cfg.path = path
+	if cfg.ids {
+		cfg.rules.IDs = engine.NewIDKey()
+	}
 	return cfg, nil
 }
 
@@ -101,11 +105,15 @@ func parseConfig(raw []byte, validateOnly bool) (configuration, error) {
 	}
 	obj, ok := doc.(map[string]any)
 	if !ok {
-		return configuration{}, errors.New("expected a JSON object of fields or patterns")
+		return configuration{}, errors.New("expected a JSON object with fields, patterns or ids")
 	}
 	for key, value := range obj {
-		if key != "fields" && key != "patterns" || value == nil {
-			return configuration{}, errors.New("expected only fields (array of names) and patterns (object of named regexes)")
+		if key == "ids" {
+			if _, ok := value.(bool); !ok {
+				return configuration{}, errors.New("expected ids to be true or false")
+			}
+		} else if key != "fields" && key != "patterns" || value == nil {
+			return configuration{}, errors.New("expected fields (array of names), patterns (object of named regexes) or ids (boolean)")
 		}
 	}
 	var c engine.Config
@@ -113,12 +121,12 @@ func parseConfig(raw []byte, validateOnly bool) (configuration, error) {
 		return configuration{}, errors.New("expected fields as an array of names and patterns as an object of named regexes")
 	}
 	count := len(c.Fields) + len(c.Patterns)
-	if count == 0 {
-		return configuration{}, errors.New("rules file needs at least one field or pattern")
+	if count == 0 && obj["ids"] == nil {
+		return configuration{}, errors.New("rules file needs a field, a pattern or the ids setting")
 	}
 	rules, err := engine.Compile(c, validateOnly)
 	if err != nil {
 		return configuration{}, err
 	}
-	return configuration{rules: rules, raw: raw, count: count}, nil
+	return configuration{rules: rules, raw: raw, count: count, ids: obj["ids"] == true}, nil
 }

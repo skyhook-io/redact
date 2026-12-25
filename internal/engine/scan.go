@@ -100,7 +100,7 @@ func isNonScalarStart(line string, pos int, f form) bool {
 		return false
 	}
 	c := line[pos]
-	if c == '[' && strings.HasPrefix(line[pos:], Marker) {
+	if c == '[' && markerLen(line[pos:]) != 0 {
 		return false
 	}
 	if f == formColon || f == formPair {
@@ -192,9 +192,11 @@ func scanUnquoted(line string, start int) int {
 		if isSpace(c) || c == '"' || c == 0 { // /proc/1/environ has zeros between values
 			return i
 		}
-		if c == '[' && strings.HasPrefix(line[i:], Marker) {
-			i += len(Marker)
-			continue
+		if c == '[' {
+			if size := markerLen(line[i:]); size != 0 {
+				i += size
+				continue
+			}
 		}
 		switch c {
 		case '\\':

@@ -66,6 +66,19 @@ $ redact --explain app.log
 
 For a silent check in CI, `redact --check app.log` exits **0** if nothing needs redacting, **1** if it would redact something, and **2** on error. With `--json`, changes to spacing and key order do not count.
 
+## Compare secrets without printing them
+
+Are all the pods logging the same password? Send all the logs through one `redact --ids` process. Here the first two pods logged the same value and the third logged a different one.
+
+```console
+$ kubectl logs -l app=orders --prefix | redact --ids
+[pod/orders-1/app] password=[REDACTED-4424be2af91a0d3c]
+[pod/orders-2/app] password=[REDACTED-4424be2af91a0d3c]
+[pod/orders-3/app] password=[REDACTED-a318f8368cc4350e]
+```
+
+**Compare IDs only within one run.** Each run picks a new random key. In Go, share one `redact.NewWithIDs(redact.Config{})` redactor across the streams you want to compare. The default stays `[REDACTED]`. [Go example and limits](docs/recipes.md#how-do-i-tell-if-two-redacted-values-are-the-same)
+
 ## Custom rules
 
 If your app writes a credential under a name only your team knows, add it to `fields`. If the token also appears on its own, give it a pattern. Both are optional and the built-in rules stay on.
