@@ -41,7 +41,8 @@ By default it writes `results.json` and `RESULTS.md` to `compare/results/` (giti
 Examples:
 
 ```sh
-# Include flare-redact's conformance suite from a local clone
+# Include the conformance suite for the pinned flare-redact SDK
+git clone --depth 1 --branch sdk/go/v1.15.2 https://github.com/flare-collection/flare-redact /path/to/flare-redact
 go run ./cmd/compare -src flare-redact=/path/to/flare-redact
 
 # Compare the two Go libraries on all six external sets plus our own
@@ -63,6 +64,45 @@ for s in Android Apache BGL HDFS HPC Hadoop HealthApp Linux Mac OpenSSH OpenStac
   curl -fsSO https://raw.githubusercontent.com/logpai/loghub/dd61d0952749ee7963bde24220d1be5ede023033/$s/${s}_2k.log
 done
 cd - && go run ./cmd/compare -logs /path/to/loghub   # redact: 0 lines now, 5 on its first run
+```
+
+### Try the examples
+
+To check the [example table and repeated password](../docs/comparison.md#what-the-tools-mask), save this as `examples.go` outside the repository. From `compare/`, run `go run /path/to/examples.go`. Each line shows one tool's output for one input. No extra checkouts are needed.
+
+```go
+package main
+
+import (
+    "fmt"
+    "strings"
+
+    "github.com/skyhook-io/redact/compare"
+)
+
+func main() {
+    inputs := []string{
+        "using ghp_" + strings.Repeat("A", 30) + "0uCPlr to connect",
+        "DB_PASSWORD=hunter2-prod",
+        "env:\n  - name: DB_PASSWORD\n    value: hunter2-prod\n  - name: LOG_LEVEL\n    value: debug",
+        "apiVersion: v1\nkind: Secret\nstringData:\n  color: bluebird",
+        "password=${DB_PASSWORD}",
+        "retrying with hunter2-prod\nDB_PASSWORD=hunter2-prod",
+    }
+    for _, name := range []string{"redact", "betterleaks", "flare-redact-mask", "goredact", "mask-go", "pii-shield", "portcullis"} {
+        tool, err := compare.SetupOne(name, compare.Options{})
+        if err != nil {
+            panic(err)
+        }
+        for _, input := range inputs {
+            output, err := tool.Text(input)
+            if err != nil {
+                panic(err)
+            }
+            fmt.Printf("%s  %q\n", name, output)
+        }
+    }
+}
 ```
 
 ### Tests
@@ -108,7 +148,7 @@ A tool that is not written in Go runs in a worker: a process that is started onc
 - **Same input, documented settings, no overall score.** Every tool sees the exact same inputs, versions come from `runtime/debug` build info, and settings are recorded in `tools.go` and printed in `RESULTS.md`. Results are never collapsed into a single ranking.
 - **Home-ground bias is real.** Our own `testdata/` cases favor our design choices (keeping secret names, Kubernetes objects, ordinary `password=` assignments). Each peer tool's imported cases favor that tool's rule catalog and conventions (for example, vendor-specific tokens, checksum rules, or multi-language keywords). Treat each table as evidence on that corpus, not an absolute score.
 - **Not a blind test.** We read what `redact` missed in the other tools' cases while we wrote it, and added the formats and names that made sense. The other tools had no such look at ours.
-- **Logs.** We fixed what `redact` got wrong on our own clusters' logs while we wrote it, so they are no fair test for the others. The public logs of [Loghub](https://github.com/logpai/loghub) are: we first ran `redact` on them when its rules were done, and changed none because of what it did there. When a rule is ever changed because of them, say so in docs/comparison.md or take other logs.
+- **Logs.** We tuned `redact` on logs from our own clusters. For [Loghub](../docs/comparison.md#harmless-text-changed) we report the first run, before adjusting the rule that changed five Android window identifiers. A rerun with that fix gives a different count.
 - **Self-marked spans for `goredact` and `portcullis`.** Their upstream examples do not record exact secret spans, so the marked secrets come from running that tool itself (`goredact` in its deep profile, `portcullis.Find`) on its own examples. Each tool's score on its own set is therefore partly agreement with itself, and any example where the tool found nothing is left out rather than counted as a miss (0 examples left out for `goredact` `v0.5.0` and 0 for `portcullis` `v1.1.7`; the count is printed next to each set in `RESULTS.md`).
 - **Personal data excluded.** This library targets credentials, not personal data. Non-credential rules (email, phone, payment card, IBAN, SSN, national IDs, names, addresses) are excluded by each source's own rule ID (lists live in `compare/corpus/*.go`), and every exclusion is counted and reported. Note that `portcullis` has no option to turn off its card/IBAN/SSN rules, which is noted in its settings.
 - **PII-Shield** runs with its documented defaults. The salt is fixed, so that results repeat; in real use it should be secret.
