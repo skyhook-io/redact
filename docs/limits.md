@@ -33,7 +33,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 ## Values in several parts
 
-- **Markdown passwords.** `redact` recognizes `**Password:** hunter2`, `**Password**: hunter2` and `Password: **hunter2**`. A bold label can also precede a value in backticks. The rule looks for one word of 6 to 256 bytes with letters and digits. It skips hyphenated names and values that look like measurements, including `123abc`. Other labels, spaces, punctuation or trailing prose can cause misses.
+- **Markdown passwords.** `redact` recognizes `**Password:** hunter2`, `**Password**: hunter2` and `Password: **hunter2**`. A bold label can also precede a value in backticks. The rule looks for one word of 6 to 256 bytes with letters and digits. It skips words containing a hyphen, even in backticks, and values that look like measurements, including `123abc`. Other labels, spaces, punctuation or trailing prose can cause misses.
 - **An unquoted password with spaces in it**, as in `password = correct horse`: only the first word is hidden. In a sentence, such as `the password is "correct horse"`, a quoted one with spaces stays as well.
 - **The second line of a password in quotes** in an `.env` file.
 - **A value on the line after its name**, except in YAML and JSON. What follows `password:` in a terminal is mostly the output of a command.

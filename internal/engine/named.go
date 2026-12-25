@@ -71,9 +71,6 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		}
 		return out, after
 	}
-	if v, ok := n.markdownPassword(line); ok {
-		return append(out, Finding{Start: v.start, End: v.end}), v.end
-	}
 	if v, ok := n.said(line, from); ok {
 		return append(out, Finding{Start: v.start, End: v.end}), v.end
 	}
@@ -560,7 +557,13 @@ func (n *name) holdsSecret(line string, f form, val int) bool {
 // hunter2", and returns the value. Most such sentences say something else about
 // it, so the value must have digits, and not be a measure or an algorithm.
 func (n *name) said(line string, from int) (v span, ok bool) {
-	if n.quote != 0 || !n.class.maybe() || len(line)-n.end < len(" is 1234") || line[n.end] != ' ' {
+	if n.quote != 0 || !n.class.maybe() || len(line)-n.end < len(" is 1234") {
+		return v, false
+	}
+	if c := line[n.end]; c != ' ' {
+		if (c == '*' || c == ':') && eqFold(line[n.start:n.end], "password") {
+			return n.markdownPassword(line)
+		}
 		return v, false
 	}
 	verb := line[n.end+1:]
@@ -623,9 +626,6 @@ func prosePassword(word string, inQuotes bool) bool {
 // or value. Leave the stars and any inline code delimiters in place.
 func (n *name) markdownPassword(line string) (v span, ok bool) {
 	i := n.end
-	if n.quote != 0 || i >= len(line) || line[i] != '*' && line[i] != ':' || !eqFold(line[n.start:i], "password") {
-		return v, false
-	}
 	label := strings.HasSuffix(line[:n.start], "**")
 	if label && (strings.HasPrefix(line[i:], ":**") || strings.HasPrefix(line[i:], "**:")) {
 		i += 3
@@ -653,10 +653,14 @@ func (n *name) markdownPassword(line string) (v span, ok bool) {
 	v.end = v.start
 	for v.end < len(line) && !isSpace(line[v.end]) {
 		c := line[v.end]
-		if c == '\\' && isEscapedAmpersand(line, v.end+1) {
+		if c == '\\' {
+			j := v.end + countBackslashesForward(line, v.end)
+			if !isEscapedAmpersand(line, j) {
+				break
+			}
 			c = '&'
-			v.end += 5
-		} else if strings.IndexByte("*`\\\"'<>[]{}", c) >= 0 {
+			v.end = j + 4
+		} else if strings.IndexByte("*`\"'<>[]{}", c) >= 0 {
 			break
 		}
 		if size == maxHarmlessLen {
@@ -681,8 +685,10 @@ func (n *name) markdownPassword(line string) (v span, ok bool) {
 			return v, false
 		}
 	}
-	word := line[v.start:v.end]
-	return v, !eqFold(word, "1password") && !harmless(word) && prosePassword(word, false)
+	// Ignore punctuation when checking for (sha256) or 12chars,
+	// but keep it inside the mask if it belongs to the password.
+	word := strings.Trim(line[v.start:v.end], "(),;!?")
+	return v, !isDigits(word) && !eqFold(word, "1password") && !harmless(word) && prosePassword(word, false)
 }
 
 // isMeasure reports whether v is a number with its unit, such as 1400ms.

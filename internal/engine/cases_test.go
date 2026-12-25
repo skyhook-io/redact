@@ -381,6 +381,20 @@ func TestForeignPasswords(t *testing.T) {
 	}
 }
 
+func TestMarkdownPasswordLength(t *testing.T) {
+	const label = "**Password:** "
+	for _, size := range []int{5, 6, maxHarmlessLen, maxHarmlessLen + 1} {
+		input := label + "A1" + strings.Repeat("b", size-2)
+		want := input
+		if size >= 6 && size <= maxHarmlessLen {
+			want = label + Marker
+		}
+		if got := Text(input); got != want {
+			t.Errorf("size %d: got %q, want %q", size, got, want)
+		}
+	}
+}
+
 func TestMarkdownPasswordCRLF(t *testing.T) {
 	const input = "**Password:** hunter2\r\nPassword: **hunter2**\r\n"
 	const want = "**Password:** [REDACTED]\r\nPassword: **[REDACTED]**\r\n"
