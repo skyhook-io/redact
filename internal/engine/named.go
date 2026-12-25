@@ -557,7 +557,13 @@ func (n *name) holdsSecret(line string, f form, val int) bool {
 // hunter2", and returns the value. Most such sentences say something else about
 // it, so the value must have digits, and not be a measure or an algorithm.
 func (n *name) said(line string, from int) (v span, ok bool) {
-	if n.quote != 0 || !n.class.maybe() || len(line)-n.end < len(" is 1234") || line[n.end] != ' ' {
+	if n.quote != 0 || !n.class.maybe() || len(line)-n.end < len(" is 1234") {
+		return v, false
+	}
+	if c := line[n.end]; c != ' ' {
+		if (c == '*' || c == ':') && eqFold(line[n.start:n.end], "password") {
+			return n.markdownPassword(line)
+		}
 		return v, false
 	}
 	verb := line[n.end+1:]
@@ -598,16 +604,91 @@ func (n *name) said(line string, from int) (v span, ok bool) {
 	if len(word) > maxHarmlessLen || harmless(word) {
 		return v, false
 	}
-	switch has := contentOf(word); {
+	switch {
 	case n.class == classCode:
 		return v, isCode(word)
 	case n.class != classStrong && n.class != classPass:
 		return v, (n.class == classToken || n.joined(line, from)) && isRandom(word, false)
-	case len(word) < 6 || strings.IndexAny(word, "./:=") >= 0 || !inQuotes && strings.IndexByte(word, '-') >= 0:
-		return v, false
 	default:
-		return v, isDigits(word) || has.digit && (has.lower || has.upper) && !isMeasure(word) && !isAlgorithm(word)
+		return v, prosePassword(word, inQuotes)
 	}
+}
+
+func prosePassword(word string, inQuotes bool) bool {
+	if len(word) < 6 || strings.IndexAny(word, "./:=") >= 0 || !inQuotes && strings.IndexByte(word, '-') >= 0 {
+		return false
+	}
+	has := contentOf(word)
+	return isDigits(word) || has.digit && (has.lower || has.upper) && !isMeasure(word) && !isAlgorithm(word)
+}
+
+// markdownPassword recognizes a single password on a line with a bold label
+// or value. Leave the stars and any inline code delimiters in place.
+func (n *name) markdownPassword(line string) (v span, ok bool) {
+	i := n.end
+	label := strings.HasSuffix(line[:n.start], "**")
+	if label && (strings.HasPrefix(line[i:], ":**") || strings.HasPrefix(line[i:], "**:")) {
+		i += 3
+	} else if !label && line[i] == ':' {
+		i++
+	} else {
+		return v, false
+	}
+	at := skipHSpace(line, i)
+	if at == i {
+		return v, false
+	}
+	close := ""
+	if strings.HasPrefix(line[at:], "**") {
+		close = "**"
+	} else if !label {
+		return v, false
+	} else if strings.HasPrefix(line[at:], "`") {
+		close = "`"
+	}
+	v.start = at + len(close)
+	// Go's JSON encoder writes & as \u0026. Check the decoded word
+	// so the escape itself cannot supply the required digit.
+	size, letter, digit := 0, false, false
+	v.end = v.start
+	for v.end < len(line) && !isSpace(line[v.end]) {
+		c := line[v.end]
+		if c == '\\' {
+			j := v.end + countBackslashesForward(line, v.end)
+			if !isEscapedAmpersand(line, j) {
+				break
+			}
+			c = '&'
+			v.end = j + 4
+		} else if strings.IndexByte("*`\"'<>[]{}", c) >= 0 {
+			break
+		}
+		if size == maxHarmlessLen {
+			return v, false
+		}
+		letter = letter || isAlpha(c)
+		digit = digit || isDigit(c)
+		size++
+		v.end++
+	}
+	if size < 6 || !letter || !digit || !strings.HasPrefix(line[v.end:], close) {
+		return v, false
+	}
+	after := v.end + len(close)
+	end := skipHSpace(line, after)
+	// Accept a parenthetical note or the end of a quoted YAML/JSON
+	// string, including a string nested in another JSON string.
+	if end < len(line) && !(end > after && line[end] == '(') {
+		q := end + countBackslashesForward(line, end)
+		quoted := q < len(line) && (line[q] == '"' || line[q] == '\'') && endsString(line, q+1)
+		if !quoted && !(q > end && isEscapedDelimiter(line, q)) {
+			return v, false
+		}
+	}
+	// Ignore punctuation when checking for (sha256) or 12chars,
+	// but keep it inside the mask if it belongs to the password.
+	word := strings.Trim(line[v.start:v.end], "(),;!?")
+	return v, !isDigits(word) && !eqFold(word, "1password") && !harmless(word) && prosePassword(word, false)
 }
 
 // isMeasure reports whether v is a number with its unit, such as 1400ms.

@@ -381,12 +381,36 @@ func TestForeignPasswords(t *testing.T) {
 	}
 }
 
+func TestMarkdownPasswordLength(t *testing.T) {
+	const label = "**Password:** "
+	for _, size := range []int{5, 6, maxHarmlessLen, maxHarmlessLen + 1} {
+		input := label + "A1" + strings.Repeat("b", size-2)
+		want := input
+		if size >= 6 && size <= maxHarmlessLen {
+			want = label + Marker
+		}
+		if got := Text(input); got != want {
+			t.Errorf("size %d: got %q, want %q", size, got, want)
+		}
+	}
+}
+
+func TestMarkdownPasswordCRLF(t *testing.T) {
+	const input = "**Password:** hunter2\r\nPassword: **hunter2**\r\n"
+	const want = "**Password:** [REDACTED]\r\nPassword: **[REDACTED]**\r\n"
+	if Text(input) != want || stream(input) != want {
+		t.Fatal("expected masked passwords with CRLF preserved")
+	}
+}
+
 // TestNoAllocs checks that text without secrets costs no memory, even if it
 // has words that look like the start of one.
 func TestNoAllocs(t *testing.T) {
 	for _, s := range []string{
 		"2026-01-01T12:00:00Z INFO request completed status=200 latency=12ms path=/v1/healthz",
 		"eyJheader.eyJpayload.sig expected -----BEGIN PRIVATE KEY----- at the start",
+		`**Password:** choice\u0026option`, "**Password:** sha256", "Password: **12chars**",
+		"**Password:** [REDACTED-0123456789abcdef]",
 		"secretName=app-tls token: expired max_tokens=4096 Authorization: required",
 		"uses bearer authentication-mechanism for API calls to http://host:8080/x@y",
 	} {

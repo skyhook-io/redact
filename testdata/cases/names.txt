@@ -1337,3 +1337,50 @@ Your OTP is 12 of 34.
 # one-time-code-in-text
 Your verification code is: «123456».
 Your verification code is «123 456».
+
+# named-value
+**Password:** «hunter2»
+**PASSWORD**: «hunter2»
+Password: **«hunter2»**
+- **Password:** `«hunter2»`
+**Password:** «hunter2» (temporary)
+{"msg":"**Password:** «hunter2»"}
+**Password:** «hunter2»\nstatus: ready
+description: '**Password:** «hunter2»'
+{"log":"{\"msg\":\"**Password:** «hunter2»\"}"}
+{"msg":"**Password:** «hunter2\u0026foo»"}
+{"msg":"**Password:** choice\u0026option"}
+{"log":"{\"msg\":\"**Password:** «hunter2\\u0026foo»\"}"}
+**Password:** (sha256)
+**Password:** 12chars,
+**Password:** (1Password)
+**Password:** 123abc
+**Password:** ([step2](#reset))
+**Password:** [step2](#reset)
+**Password:** [1Password][vault]
+**Password:** [PASSWORD_1]
+**Password:** {PASSWORD_1}
+**Password:** 1Password
+**Password:** sha256
+**Password:** 12chars
+**Password:** [REDACTED]
+**Password:** `SHA-256`
+**Password:** `db-credentials-2`
+**Password:** **«hunter2»**
+**Password:** user12@example.org
+**Password:** $DB_PASSWORD
+**Password:** ${DB_PASSWORD}
+**Password:** client.config.Password1
+**Password:** you can change it in settings
+**Password:** reset123 is the example
+**Password:** https://example.com/s#token123
+**Password:** x1234
+**Password:** 123456
+**Password:**
+**Password**:
+**Password:** `hunter2
+Password: **hunter2
+**Password:** hunter2 user=bob
+**Password:** example123 password=«hunter2»
+**Username:** hunter2
+**Password policy:** 12chars
