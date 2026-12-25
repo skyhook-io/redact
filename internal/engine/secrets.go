@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -33,6 +34,11 @@ func (r Rules) WithSecrets(values ...string) (Rules, error) {
 		}
 		if seen[s] {
 			continue
+		}
+		// JSON decoding replaces invalid bytes before matching, which
+		// would silently change the spelling of a registered value.
+		if !utf8.ValidString(s) {
+			return Rules{}, errors.New("secret values must be valid UTF-8")
 		}
 		if len(s) < 3 || strings.ContainsAny(s, "\r\n") {
 			return Rules{}, errors.New("secret values must be single-line strings of at least 3 bytes")

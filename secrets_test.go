@@ -66,7 +66,7 @@ func TestWithSecrets(t *testing.T) {
 
 func TestWithSecretsLimits(t *testing.T) {
 	var r redact.Redactor
-	for _, v := range []string{"", "ab", "a\rb", "a\nb", "REDACTED", "[REDACTED-0123456789abcdef]", strings.Repeat("x", 65537)} {
+	for _, v := range []string{"", "ab", "a\rb", "a\nb", "demo-\xff-bird", "REDACTED", "[REDACTED-0123456789abcdef]", strings.Repeat("x", 65537)} {
 		if got, err := r.WithSecrets(v); err == nil || got != nil || len(v) > 3 && strings.Contains(err.Error(), v) {
 			t.Errorf("rejected value of length %d: %v", len(v), err)
 		}
@@ -93,7 +93,7 @@ func TestWithSecretsLimits(t *testing.T) {
 }
 
 func TestWithSecretsObject(t *testing.T) {
-	r, err := new(redact.Redactor).WithSecrets("bluebird", "12345678", "mango", "foo.+", `{"x":"raw-value"}`)
+	r, err := new(redact.Redactor).WithSecrets("bluebird", "12345678", "mango", "foo.+", `{"x":"raw-value"}`, "u0062i")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,9 @@ func TestWithSecretsObject(t *testing.T) {
 		{map[string]string{"password": "${mango:-x}"}, map[string]string{"password": "[REDACTED]"}},
 		{map[string]any{"kind": "Secret", "data": map[string]any{"x": "${mango}"}}, map[string]any{"kind": "Secret", "data": map[string]any{"x": "[REDACTED]"}}},
 		{[]any{float64(12345678), json.Number("123456789"), true, nil}, []any{"[REDACTED]", "[REDACTED]", true, nil}},
-		{`{"x":"blue\u0062ird"}`, `{"x":"[REDACTED]"}`},
+		{`{"x":"\u0062luebird"}`, `{"x":"[REDACTED]"}`},
+		{`{"x":"blue\u0062ird"}`, "[REDACTED]"},
+		{`{"msg":"bluebird\n","status":500}`, `{"msg":"[REDACTED]\n","status":500}`},
 		{`{"blue\u0062ird":"ok"}`, "[REDACTED]"},
 		{`{"x":"bluebird"}`, `{"x":"[REDACTED]"}`},
 		{`{"password":"bluebird","status":500}`, `{"password":"[REDACTED]","status":500}`},

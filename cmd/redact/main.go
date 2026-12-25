@@ -36,7 +36,7 @@ Flags:
              Use --ids=false to override "ids": true in your rules file.
   --secret-env NAME
              also hide the exact value of this environment variable (repeatable).
-             Requires at least 6 bytes on one line. An unset variable is an error.
+             Requires one line of UTF-8, at least 6 bytes. Unset variables fail.
   --config file
              add fields and patterns from this JSON file instead of
              ~/.config/redact/rules.json (optional). Built-ins stay on.
@@ -247,7 +247,7 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 	} else if len(values) > 0 {
 		cfg.rules, err = cfg.rules.WithSecrets(values...)
 		if err == nil && command != nil {
-			// Environment values cannot contain NUL. Preserve arbitrary bytes.
+			// Environment values cannot contain NUL. Use it between values.
 			data := strings.Join(values, "\x00")
 			cfg.secretData = &data
 		}

@@ -354,21 +354,27 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 // crossing syntax or touching an escape can disappear during decoding while
 // leaving part of its value visible. In that case hide the enclosing string.
 func (m *secrets) spansJSON(s string) bool {
-	var start, end, next int
-	var escaped bool
+	// decodeAt already validated the document. Walk just the quote and
+	// escape boundaries up to each match, in order.
+	quoted := false
+	i := 0
 	for _, f := range m.find(s, nil, false) {
-		for end <= f.Start {
-			i := strings.IndexByte(s[next:], '"')
-			if i < 0 {
-				return true
+		for i < f.Start {
+			switch s[i] {
+			case '"':
+				quoted = !quoted
+			case '\\':
+				i++
+				if s[i] == 'u' {
+					i += 4
+				}
 			}
-			start = next + i + 1
-			end, next = scanQuoted(s, start, '"', 0)
-			escaped = strings.Contains(s[start:end], "\\")
+			i++
 		}
-		if f.Start < start || f.End > end || escaped {
+		if !quoted || i > f.Start || strings.ContainsAny(s[f.Start:f.End], "\\\"") {
 			return true
 		}
+		i = f.End
 	}
 	return false
 }

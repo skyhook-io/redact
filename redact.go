@@ -54,8 +54,8 @@ func NewWithIDs(c Config) (*Redactor, error) {
 
 // WithSecrets returns a new redactor that also masks exact, case-sensitive
 // occurrences of values, preserving r's rules and ID key. It retains the
-// values in memory. Each must be a single line of at least 3 bytes and
-// must not conflict with a redaction marker. The combined limit is 100
+// values in memory. Each must be a single line of valid UTF-8, at least
+// 3 bytes long, and must not conflict with a redaction marker. The limit is 100
 // distinct values and 64 KiB. Object returns an error on a matching map key.
 func (r *Redactor) WithSecrets(values ...string) (*Redactor, error) {
 	rules, err := r.rules.WithSecrets(values...)

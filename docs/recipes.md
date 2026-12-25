@@ -37,7 +37,7 @@ if err != nil {
 fmt.Println(r.Text("retrying with demo-sparrow now")) // retrying with [REDACTED] now
 ```
 
-`WithSecrets` returns a new redactor with the same rules and ID key. The original is unchanged. Each Go value must be at least **3 bytes**. Both interfaces accept up to **100 distinct values totaling 64 KiB**, including previous calls. Values containing CR or LF or conflicting with a redaction marker are rejected.
+`WithSecrets` returns a new redactor with the same rules and ID key. The original is unchanged. Each Go value must be at least **3 bytes**. Both interfaces accept up to **100 distinct values totaling 64 KiB**, including previous calls. Values must be valid UTF-8. CR, LF and values that conflict with a redaction marker are rejected.
 
 - Matching is case-sensitive, including inside longer words. A short value can hide ordinary text. Touching and overlapping matches share one marker and ID. Matches entirely inside an existing marker are ignored.
 - Text and `-c` match literal bytes on one line. Escaping, encoding, splitting or changing a value can leave it visible. A writer buffers across writes until a line ends or the writer closes.

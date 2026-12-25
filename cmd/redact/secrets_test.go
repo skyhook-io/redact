@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -34,7 +35,11 @@ func TestSecretEnv(t *testing.T) {
 }
 
 func TestSecretEnvRejected(t *testing.T) {
-	for _, v := range []string{"", "small", "demo\nvalue", "demo\rvalue", "REDACTED", strings.Repeat("x", 65537)} {
+	values := []string{"", "small", "demo\nvalue", "demo\rvalue", "REDACTED"}
+	if runtime.GOOS != "windows" { // Windows uses UTF-16 and limits variable size.
+		values = append(values, "demo-\xff-bird", strings.Repeat("x", 65537))
+	}
+	for _, v := range values {
 		t.Setenv("DEMO_VALUE", v)
 		var out, stderr bytes.Buffer
 		in := strings.NewReader("do not read")
