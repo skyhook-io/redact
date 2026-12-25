@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Draws the charts of docs/comparison.md, one SVG for light and one for dark.
 
-The numbers are copied from the tables on that page. When they change, change
-them here too and run: python3 docs/img/charts.py
+Use the comparison report for accuracy and throughput, and the Loghub run
+for public line counts. Regenerate with python3 docs/img/charts.py.
 """
 import pathlib
 
 # Secrets hidden in the other projects' tests (%), lines changed of 32,000 in
 # public logs, harmless test cases changed (%).
 ACCURACY = [
-    ("redact", 91, 5, 2.1),
+    ("redact", 91, 0, 2.1),
     ("PII-Shield", 89, 12833, 45),
     ("flare-redact", 59, 57, 10),
     ("Gitleaks", 41, 0, 1.0),
@@ -23,15 +23,15 @@ LINES = 32000
 
 # MiB of logs per second, in pieces of 64 KiB.
 SPEED = [
-    ("redact", 931),
-    ("goredact", 339),
-    ("mask-go", 93),
-    ("PII-Shield", 20),
-    ("portcullis", 9.2),
-    ("betterleaks", 3.7),
+    ("redact", 906),
+    ("goredact", 335),
+    ("mask-go", 91.4),
+    ("PII-Shield", 20.2),
+    ("portcullis", 9.1),
+    ("betterleaks", 3.71),
     ("Gitleaks", 1.46),
-    ("detect-secrets", 0.4),
-    ("flare-redact", 0.2),
+    ("detect-secrets", 0.378),
+    ("flare-redact", 0.211),
 ]
 
 THEMES = {
@@ -78,7 +78,7 @@ def chart(title, names, panels, theme, width=860):
         out.append(text(x, 33, note, c["dim"], size=13))
         for i, (name, share, label) in enumerate(zip(names, shares, labels)):
             y, me = top + i * ROW, name == "redact"
-            full = each - 62
+            full = each - (62 if track else 92)
             out.append(bar(x, y, full, share, c["accent"] if me else c["bar"], c["track"] if track else None))
             at = x + full + 8 if track else x + max(full * share, 1.5) + 8
             out.append(text(at, y + 12, label, c["ink"], 700 if me else 400))
@@ -96,7 +96,7 @@ def main():
         ], theme), encoding="utf-8")
         fastest = SPEED[0][1]
         (here / f"speed-{theme}.svg").write_text(chart("Logs per second, by tool", [s[0] for s in SPEED], [
-            ("Logs per second on one core", "more is better", [s[1] / fastest for s in SPEED], [f"{s[1]} MiB" for s in SPEED], False),
+            ("Logs per second on one core", "more is better", [s[1] / fastest for s in SPEED], [f"{s[1]} MiB/s" for s in SPEED], False),
         ], theme), encoding="utf-8")
 
 

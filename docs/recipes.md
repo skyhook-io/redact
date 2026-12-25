@@ -1,6 +1,6 @@
 # Recipes: redact secrets in Go loggers, MCP servers, kubectl and CI
 
-Short, complete answers. Each was run as it stands here. To install the command:
+Install the CLI with Homebrew or Go.
 
 ```sh
 brew install skyhook-io/tap/redact
@@ -112,7 +112,7 @@ It also catches secrets that nobody marked as such, for example in an error mess
 
 ## How do I keep secrets out of what my own AI agent or MCP server returns?
 
-Redact at the one place that all tool results pass through, not in each tool. In an MCP server with the [official Go SDK](https://github.com/modelcontextprotocol/go-sdk), that is a middleware:
+Use middleware to filter every tool result in one place. Here’s how with the [official Go SDK](https://github.com/modelcontextprotocol/go-sdk).
 
 ```go
 server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
@@ -133,7 +133,7 @@ server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
 })
 ```
 
-If your tools return `StructuredContent` or your server has resources, redact those too. Where you have the decoded data, use `redact.Object`: it sees which value belongs to which field. [Radar](https://github.com/skyhook-io/radar), a Kubernetes UI with an MCP server, is what `redact` was made for.
+If your tools return `StructuredContent` or your server has resources, redact those too. Use `redact.Object` on decoded maps and slices so the rules can match field names and values together.
 
 ## How do I redact secrets from kubectl output before I share it?
 

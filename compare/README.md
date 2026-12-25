@@ -41,7 +41,8 @@ By default it writes `results.json` and `RESULTS.md` to `compare/results/` (giti
 Examples:
 
 ```sh
-# Include flare-redact's conformance suite from a local clone
+# Include the conformance suite for the pinned flare-redact SDK
+git clone --depth 1 --branch sdk/go/v1.15.2 https://github.com/flare-collection/flare-redact /path/to/flare-redact
 go run ./cmd/compare -src flare-redact=/path/to/flare-redact
 
 # Compare the two Go libraries on all six external sets plus our own
@@ -62,7 +63,46 @@ mkdir /path/to/loghub && cd /path/to/loghub
 for s in Android Apache BGL HDFS HPC Hadoop HealthApp Linux Mac OpenSSH OpenStack Proxifier Spark Thunderbird Windows Zookeeper; do
   curl -fsSO https://raw.githubusercontent.com/logpai/loghub/dd61d0952749ee7963bde24220d1be5ede023033/$s/${s}_2k.log
 done
-cd - && go run ./cmd/compare -logs /path/to/loghub   # redact: 0 lines now, 5 on its first run
+cd - && go run ./cmd/compare -logs /path/to/loghub
+```
+
+### Try the examples
+
+To check the [example table and repeated password](../docs/comparison.md#what-the-tools-mask), save this as `examples.go` outside the repository. From `compare/`, run `go run /path/to/examples.go`. Each line shows one tool's output for one input. No extra checkouts are needed.
+
+```go
+package main
+
+import (
+    "fmt"
+    "strings"
+
+    "github.com/skyhook-io/redact/compare"
+)
+
+func main() {
+    inputs := []string{
+        "using ghp_" + strings.Repeat("A", 30) + "0uCPlr to connect",
+        "DB_PASSWORD=hunter2-prod",
+        "env:\n  - name: DB_PASSWORD\n    value: hunter2-prod\n  - name: LOG_LEVEL\n    value: debug",
+        "apiVersion: v1\nkind: Secret\nstringData:\n  color: bluebird",
+        "password=${DB_PASSWORD}",
+        "retrying with hunter2-prod\nDB_PASSWORD=hunter2-prod",
+    }
+    for _, name := range []string{"redact", "betterleaks", "flare-redact-mask", "goredact", "mask-go", "pii-shield", "portcullis"} {
+        tool, err := compare.SetupOne(name, compare.Options{})
+        if err != nil {
+            panic(err)
+        }
+        for _, input := range inputs {
+            output, err := tool.Text(input)
+            if err != nil {
+                panic(err)
+            }
+            fmt.Printf("%s  %q\n", name, output)
+        }
+    }
+}
 ```
 
 ### Tests
@@ -93,7 +133,7 @@ Set `FLARE_REDACT_DIR=/path/to/flare-redact` to also run the `flare-redact` conf
 
 ## Tools in another language
 
-A tool that is not written in Go runs in a worker: a process that is started once and answers many texts. `detect_secrets_worker.py` is the only one so far. The protocol is one JSON value per line:
+The harness runs `detect_secrets_worker.py` in a separate process and sends it one JSON value per line.
 
 1. The worker loads its tool and then writes `{"ready": true, "version": "1.5.0"}`.
 2. For each line on stdin, a text as a JSON string, it writes one line: `{"out": "the text, redacted", "ns": 12345}`, or `{"err": "what went wrong", "ns": 12345}`.
@@ -101,14 +141,13 @@ A tool that is not written in Go runs in a worker: a process that is started onc
 
 `ns` is the time of the tool's own call, measured by the worker. The speed tables use it, so neither the start nor the pipe counts. Memory use is not measured (`n/a`). In the worst cases the worker is killed at the time limit.
 
-`startWorker` in `worker.go` is the Go side. A worker for [secretlint](https://github.com/secretlint/secretlint) (Node) or [Kingfisher](https://github.com/mongodb/kingfisher) (Python or Node) could use it as it is; neither is included yet.
+`startWorker` in `worker.go` implements the Go side of the protocol.
 
 ## What is fair and what is not
 
 - **Same input, documented settings, no overall score.** Every tool sees the exact same inputs, versions come from `runtime/debug` build info, and settings are recorded in `tools.go` and printed in `RESULTS.md`. Results are never collapsed into a single ranking.
 - **Home-ground bias is real.** Our own `testdata/` cases favor our design choices (keeping secret names, Kubernetes objects, ordinary `password=` assignments). Each peer tool's imported cases favor that tool's rule catalog and conventions (for example, vendor-specific tokens, checksum rules, or multi-language keywords). Treat each table as evidence on that corpus, not an absolute score.
-- **Not a blind test.** We read what `redact` missed in the other tools' cases while we wrote it, and added the formats and names that made sense. The other tools had no such look at ours.
-- **Logs.** We fixed what `redact` got wrong on our own clusters' logs while we wrote it, so they are no fair test for the others. The public logs of [Loghub](https://github.com/logpai/loghub) are: we first ran `redact` on them when its rules were done, and changed none because of what it did there. When a rule is ever changed because of them, say so in docs/comparison.md or take other logs.
+- **Benchmark scope.** The external suites and [Loghub samples](../docs/comparison.md#harmless-text-changed) are tuning data for `redact`. Results measure coverage on these inputs and may differ on unseen logs.
 - **Self-marked spans for `goredact` and `portcullis`.** Their upstream examples do not record exact secret spans, so the marked secrets come from running that tool itself (`goredact` in its deep profile, `portcullis.Find`) on its own examples. Each tool's score on its own set is therefore partly agreement with itself, and any example where the tool found nothing is left out rather than counted as a miss (0 examples left out for `goredact` `v0.5.0` and 0 for `portcullis` `v1.1.7`; the count is printed next to each set in `RESULTS.md`).
 - **Personal data excluded.** This library targets credentials, not personal data. Non-credential rules (email, phone, payment card, IBAN, SSN, national IDs, names, addresses) are excluded by each source's own rule ID (lists live in `compare/corpus/*.go`), and every exclusion is counted and reported. Note that `portcullis` has no option to turn off its card/IBAN/SSN rules, which is noted in its settings.
 - **PII-Shield** runs with its documented defaults. The salt is fixed, so that results repeat; in real use it should be secret.
@@ -119,7 +158,7 @@ A tool that is not written in Go runs in a worker: a process that is started onc
   - Its tests count some values as secrets that others would not (`key=value`, `password=secret.txt`), and some lines as harmless that others would not (`the password is 12345`). They are taken as they are.
 - **Gitleaks** reports findings. Its `--redact` flag masks the report. It does not produce a cleaned copy of the input.
   - We use `detect.NewDetectorDefaultConfig` and `DetectString` with no file path or Git history. The harness replaces each reported secret with `[REDACTED]` inside the reported match only, then grades the result like any other tool. Timing includes that replacement.
-  - We use the same six external sets as before. Gitleaks and betterleaks share many rules, so we keep the betterleaks row visible and give a separate result without it in [the comparison](../docs/comparison.md#secrets-hidden).
+  - The comparison uses six external suites. Gitleaks and betterleaks share many rules, so we keep the betterleaks row visible and give a separate result without it in [the comparison](../docs/comparison.md#secrets-hidden).
 - **detect-secrets** is made to find secrets in source code before a commit, not to clean logs.
   - It reports values and changes no text. The worker replaces every place where a reported value stands with `[REDACTED]`. That step is ours, and a user would have to write it.
   - It runs `scan_file`, as for a file, with its default plugins and filters. Four filters are off, because they only look at a file's name: `common.is_invalid_file`, `heuristic.is_non_text_file`, `heuristic.is_lock_file` and `heuristic.is_swagger_file`. No key is checked with its provider, which is also the default.
@@ -133,15 +172,15 @@ A tool that is not written in Go runs in a worker: a process that is started onc
   - `betterleaks`: `SkipReport` component rules (helper matches that never report on their own), file-path scoped rules such as `kubernetes-secret-yaml` (text input has no file path), rules or test rows built by loops or custom test helpers (`githubLegacyOAuthTests`, `discordWebhookMatch`, `dropboxPair`, `upstashVectorTest`), and examples whose expected secret occurs more than once in the input. Functions never registered with `rulebuilder.Add` are not part of its default rules and are not loaded.
   - `flare-redact`: conformance cases that set custom options or use the reversible vault, and non-credential detectors. Without `-src flare-redact=<dir>`, the set is skipped because the Go module zip omits `spec/conformance/`.
   - `mask-go`: table rows whose expressions cannot be evaluated statically from the AST, rows without a `want` field, duplicate inputs within a rule, and positive rows with no derivable span.
-  - `pii-shield`: tests of its personal data detectors, tests that are not a loop over a table of lines, checks that do not name the secret, checks that need other settings, and two cases that record a known gap. The set is read from tests that cover one past bug each, so it has many lines that differ only a little.
+  - `pii-shield`: tests of its personal data detectors, tests that are not a loop over a table of lines, checks that do not name the secret, checks that need other settings, and two cases that record a known gap. Many of the regression cases differ by only a few characters.
   - `goredact` and `portcullis`: non-credential PII tests, empty or duplicate keep inputs, and cross-rule negatives.
 - **Imported cases are never committed.** Upstream cases are read directly from the pinned Go module cache (or `-src` clone) at run time.
 
 ## TruffleHog
 
-We ran [TruffleHog v3.101.0](https://github.com/trufflesecurity/trufflehog/releases/tag/v3.101.0) separately for the [input counts](../docs/comparison.md#which-inputs-trigger-a-finding). The regular harness grades individual secret spans. A TruffleHog finding can identify a credential pair without giving us a span for each part.
+The [TruffleHog v3.101.0](https://github.com/trufflesecurity/trufflehog/releases/tag/v3.101.0) comparison [counts inputs with findings](../docs/comparison.md#which-inputs-trigger-a-finding). The regular harness grades individual secret spans. A TruffleHog finding can identify a credential pair without giving us a span for each part.
 
-We used `corpus.Load` with the six external sets, including flare-redact. We wrote each text case with a marked secret and each `LabelPlain` case to its own numbered `.txt` file, preserving the original bytes. We disabled deduplication so identical inputs in different files could each count.
+Load the six external suites with `corpus.Load`, including flare-redact. Write each text case with a marked secret and each `LabelPlain` case to its own numbered `.txt` file in `fixtures/`. Preserve the original bytes. Disable deduplication so identical inputs in different files count separately.
 
 ```sh
 trufflehog filesystem fixtures --no-verification --no-update \
@@ -149,7 +188,7 @@ trufflehog filesystem fixtures --no-verification --no-update \
   jq -r '.SourceMetadata.Data.Filesystem.file' | sort -u
 ```
 
-Each distinct file in the output counts once. For Gitleaks and `redact` we counted cases where the existing text adapters changed the input. We used neither case names nor source paths as hints.
+Each distinct file in the output counts once. For Gitleaks and `redact`, count inputs changed by the text adapters. Give each tool only the text, without the case name or source path.
 
 ## Tools that are not here
 
