@@ -202,17 +202,18 @@ func (l *Lines) Next(line string) string {
 // b carries an unfinished block from one call to the next.
 func (x *index) find(text string, b *block, known *secrets) []Finding {
 	plain, cuts := uncolored(text)
-	out := x.findPlain(plain, b, nil)
-	if known == nil {
-		if cuts != nil {
-			restore(out, cuts)
-		}
-		return out
+	if known == nil && cuts == nil {
+		return x.findPlain(text, b, nil)
 	}
+	out := x.findPlain(plain, b, nil)
 	base := len(out)
-	out = known.find(plain, out, false)
+	if known != nil {
+		out = known.find(plain, out, false)
+	}
 	if cuts != nil {
 		restore(out, cuts)
+	}
+	if cuts != nil && known != nil {
 		// Raw literals may include a terminal sequence. Keep --explain
 		// from listing ordinary matches twice when scanning both forms.
 		out = known.find(text, out, false)

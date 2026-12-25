@@ -93,7 +93,7 @@ func TestWithSecretsLimits(t *testing.T) {
 }
 
 func TestWithSecretsObject(t *testing.T) {
-	r, err := new(redact.Redactor).WithSecrets("bluebird", "12345678", "mango", "foo.+", "a:b")
+	r, err := new(redact.Redactor).WithSecrets("bluebird", "12345678", "mango", "foo.+", `{"x":"raw-value"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,9 @@ func TestWithSecretsObject(t *testing.T) {
 		{[]any{float64(12345678), json.Number("123456789"), true, nil}, []any{"[REDACTED]", "[REDACTED]", true, nil}},
 		{`{"x":"blue\u0062ird"}`, `{"x":"[REDACTED]"}`},
 		{`{"blue\u0062ird":"ok"}`, "[REDACTED]"},
-		{`{"x":"bluebird"}`, "[REDACTED]"},
+		{`{"x":"bluebird"}`, `{"x":"[REDACTED]"}`},
+		{`{"password":"bluebird","status":500}`, `{"password":"[REDACTED]","status":500}`},
+		{`{"x":"raw-value"}`, "[REDACTED]"},
 	} {
 		got, err := r.Object(tc.in)
 		if err != nil || !reflect.DeepEqual(got, tc.want) {

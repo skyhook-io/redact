@@ -203,6 +203,15 @@ func runFlags(args []string, in io.Reader, out, errOut io.Writer) int {
 		if i := strings.LastIndex(msg, " -"); i >= 0 && len(msg)-i > len(" -x") {
 			msg = msg[:i] + " -" + msg[i+1:] // as they are in the help text
 		}
+		// A parse error may quote an argument before we have the values
+		// needed to sanitize it, even if --secret-env comes later.
+		for _, arg := range args {
+			name, _, _ := strings.Cut(arg, "=")
+			if name == "--secret-env" || name == "-secret-env" {
+				msg = "invalid flags with --secret-env"
+				break
+			}
+		}
 		fmt.Fprintf(errOut, "redact: %s; redact -h lists the flags\n", msg)
 		return 2
 	}

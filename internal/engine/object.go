@@ -297,7 +297,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 			redacted, changed, werr := w.walk(parsed, walkCtx{depth: ctx.depth})
 			// A literal may span JSON syntax, or occur in an escaped key.
 			// Never fall back to scanning raw bytes after a key error.
-			if m := w.rules.known; m != nil && (werr != nil || m.contains(s)) {
+			if m := w.rules.known; m != nil && (werr != nil || m.spansJSON(s)) {
 				w.findings = w.findings[:nFindings]
 				w.record(knownValue)
 				return w.rules.IDs.marker(s), true
@@ -348,6 +348,29 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 	}
 	out := w.rules.render(s, fs)
 	return out, out != s
+}
+
+// The nested walk covers matches inside ordinary JSON strings. A literal
+// crossing syntax or touching an escape can disappear during decoding while
+// leaving part of its value visible. In that case hide the enclosing string.
+func (m *secrets) spansJSON(s string) bool {
+	var start, end, next int
+	var escaped bool
+	for _, f := range m.find(s, nil, false) {
+		for end <= f.Start {
+			i := strings.IndexByte(s[next:], '"')
+			if i < 0 {
+				return true
+			}
+			start = next + i + 1
+			end, next = scanQuoted(s, start, '"', 0)
+			escaped = strings.Contains(s[start:end], "\\")
+		}
+		if f.Start < start || f.End > end || escaped {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *walkError) {

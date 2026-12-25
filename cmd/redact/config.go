@@ -143,7 +143,7 @@ func secretEnv(names []string) ([]string, error) {
 			return nil, fmt.Errorf("--secret-env #%d: expected a variable name", i+1)
 		}
 		for j, c := range name {
-			if c != '_' && !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || j > 0 && c >= '0' && c <= '9') {
+			if c != '_' && !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || j > 0 && (c >= '0' && c <= '9' || c == '-' || c == '.')) {
 				return nil, fmt.Errorf("--secret-env #%d: expected a variable name", i+1)
 			}
 		}

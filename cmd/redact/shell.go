@@ -28,7 +28,7 @@ const drainTime = time.Second
 // has exited, and still has its output redacted.
 func runCommand(command string, stdin, out, errOut *os.File, cfg configuration) int {
 	fail := func(err error) int {
-		fmt.Fprintf(errOut, "redact: %v\n", err)
+		fmt.Fprintf(errOut, "redact: %s\n", cfg.rules.Diagnostic(err.Error()))
 		return 1
 	}
 	self, err := os.Executable()

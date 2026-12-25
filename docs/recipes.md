@@ -24,7 +24,7 @@ $ printf 'retrying with demo-sparrow now\n' | DEMO=demo-sparrow redact --secret-
 retrying with [REDACTED] now
 ```
 
-Repeat `--secret-env NAME` for each variable. The CLI reads those variables once. It exits 2 before reading input or starting a command if a name is invalid, a variable is missing or a value fails validation. Each value must be at least **6 bytes**. The flag works with `--check`, `--explain`, `--ids`, `--json`, `--jsonl` and `-c`. It applies only to that invocation. Agent hooks and rules files don't discover environment variables.
+Repeat `--secret-env NAME` for each variable. Names start with an ASCII letter or underscore and may also contain digits, dots and hyphens. The CLI reads those variables once. It exits 2 before reading input or starting a command if a name is invalid, a variable is missing or a value fails validation. Each value must be at least **6 bytes**. The flag works with `--check`, `--explain`, `--ids`, `--json`, `--jsonl` and `-c`. It applies only to that invocation. Agent hooks and rules files don't discover environment variables.
 
 In Go, pass values directly. A zero-value redactor is ready to use.
 

@@ -11,7 +11,7 @@ import (
 func TestSecretEnv(t *testing.T) {
 	rulesFile(t, exampleRules)
 	t.Setenv("DEMO_A", "bluebird")
-	t.Setenv("DEMO_B", "12345678")
+	t.Setenv("INPUT_API-KEY.2", "12345678")
 	for _, tc := range []struct {
 		args     []string
 		in, want string
@@ -26,7 +26,7 @@ func TestSecretEnv(t *testing.T) {
 		{[]string{"--jsonl", "--explain"}, "{}\n{\"a\":\"bluebird\"}", "2:a known-value\n", 0},
 	} {
 		var out, stderr bytes.Buffer
-		args := append([]string{"--secret-env", "DEMO_A", "--secret-env=DEMO_B", "--secret-env=DEMO_A"}, tc.args...)
+		args := append([]string{"--secret-env", "DEMO_A", "--secret-env=INPUT_API-KEY.2", "--secret-env=DEMO_A"}, tc.args...)
 		if code := run(args, strings.NewReader(tc.in), &out, &stderr); code != tc.code || out.String() != tc.want || stderr.Len() != 0 {
 			t.Errorf("%v: exit %d stdout %q stderr %q", args, code, &out, &stderr)
 		}
@@ -42,7 +42,7 @@ func TestSecretEnvRejected(t *testing.T) {
 			t.Errorf("len %d: exit %d stdout %q stderr %q", len(v), code, &out, &stderr)
 		}
 	}
-	for _, name := range []string{"", "bad.name", "1wrong", "UNSET_REDACT_TEST_DEMO"} {
+	for _, name := range []string{"", "bad name", "1wrong", "UNSET_REDACT_TEST_DEMO"} {
 		var out, stderr bytes.Buffer
 		if code := run([]string{"--secret-env=" + name}, strings.NewReader("hidden"), &out, &stderr); code != 2 || out.Len() != 0 || name != "" && strings.Contains(stderr.String(), name) {
 			t.Errorf("exit %d stdout %q stderr %q", code, &out, &stderr)
@@ -53,11 +53,14 @@ func TestSecretEnvRejected(t *testing.T) {
 func TestSecretEnvDiagnostics(t *testing.T) {
 	t.Setenv("DEMO_VALUE", "bluebird")
 	rulesFile(t, `{"patterns":{"bluebird":"example_[0-9]+"}}`)
-	for _, args := range [][]string{{"--jsonl"}, {"--jsonl", "--explain"}, {"--jsonl", "--check"}, {"--json", "--explain"}, {"--config", "bluebird"}, {"bluebird"}} {
+	for _, args := range [][]string{{"--jsonl"}, {"--jsonl", "--explain"}, {"--jsonl", "--check"}, {"--json", "--explain"}, {"--config", "bluebird"}, {"--ids=bluebird"}, {"bluebird"}} {
 		var out, stderr bytes.Buffer
 		in := strings.NewReader("{}\n{\"blue\\u0062ird\":1}\n42\n")
+		if args[0] == "--json" {
+			in.Reset(`{"blue\u0062ird":1}`)
+		}
 		code := run(append([]string{"--secret-env", "DEMO_VALUE"}, args...), in, &out, &stderr)
-		if code == 0 || strings.Contains(stderr.String()+out.String(), "bluebird") || stderr.Len() == 0 || out.Len() != 0 && out.String() != "{}\n" {
+		if code == 0 || strings.Contains(stderr.String(), "---") || strings.Contains(stderr.String()+out.String(), "bluebird") || stderr.Len() == 0 || out.Len() != 0 && out.String() != "{}\n" {
 			t.Errorf("%v: exit %d stdout %q stderr %q", args, code, &out, &stderr)
 		}
 	}
