@@ -22,6 +22,7 @@ func contextDetectors() []detector {
 		{id: "curl-credentials", anchors: []string{"curl ", "-u ", "--user", "--proxy-user", "--oauth2-bearer"}, match: matchCurl},
 		{id: "mysql-dsn", anchors: []string{"@tcp(", "@tcp6(", "@unix("}, match: matchMySQLDSN},
 		{id: "secret-url", anchors: secretURLHosts(), match: matchSecretURL},
+		{id: "password-share-link", anchors: shareHosts, fold: true, match: matchShareLink},
 		{id: "link-token", anchors: []string{"password/", "password-reset/", "password_reset/", "hooks/", "hook/"}, fold: true, match: matchLinkToken},
 		{id: "signed-url", anchors: []string{"signature=", "x-amz-security-token=", "sig="}, fold: true, match: matchSignedURL},
 		{id: "encoded-url-password", anchors: []string{"%3a%2f%2f", "%253a%252f%252f"}, fold: true, match: matchEncodedURL},
@@ -427,22 +428,27 @@ func isURLPath(before string) bool {
 	return strings.HasPrefix(word, "/") || strings.Contains(word, "://") || len(word) == maxHarmlessLen
 }
 
+// afterURLPath matches a literal path, including JSON-escaped slashes.
+func afterURLPath(line string, i int, path string) int {
+	for j := range len(path) {
+		if path[j] == '/' {
+			i += countBackslashesForward(line, i)
+		}
+		if i >= len(line) || line[i] != path[j] {
+			return -1
+		}
+		i++
+	}
+	return i
+}
+
 func matchSecretURL(line string, from, at int, out []Finding) ([]Finding, int) {
 	for _, w := range secretURLs {
 		i := at + len(w.host)
 		if !strings.HasPrefix(line[at:], w.host) || w.host[0] != '.' && !startsAt(line, at) {
 			continue
 		}
-		for j := 0; j < len(w.path) && i >= 0; j++ {
-			if w.path[j] == '/' {
-				i += countBackslashesForward(line, i)
-			}
-			if i >= len(line) || line[i] != w.path[j] {
-				i = -1
-				break
-			}
-			i++
-		}
+		i = afterURLPath(line, i, w.path)
 		if i < 0 {
 			continue
 		}

@@ -390,3 +390,32 @@ https://example.com/change-password/{{alnum 32}}
 POST https://n8n.example.com/webhook/«{{alnum 32}}» 200
 https://api.github.com/repos/acme/app/hooks/{{digits 9}}/deliveries
 /src/hooks/useResourceList.ts and packages/hooks/{{hex 40}}
+
+# password-share-link
+https://share.1password.com/s#«{{url64 43}}»
+[open](https://share.1password.com/s#«{{alnum 20}}+/{{alnum 21}}=»).
+{"msg":"https:\/\/share.1password.com\/s#«{{alnum 20}}\/{{alnum 22}}=»"}
+Send https://send.bitwarden.com/#abc-DEF_01/«{{url64 22}}» to the team
+HTTPS://SEND.BITWARDEN.EU/#abc/«{{url64 22}}==»
+https://vault.bitwarden.com/#/send/xyz/«{{url64 22}}»
+{"msg":"https:\/\/vault.bitwarden.eu\/#\/send\/abc\/«{{url64 22}}»"}
+https://pass.proton.me/s/a-b_c#«{{url64 43}}».
+**https://pass.proton.me/s/id#«{{url64 22}}»**
+https://pass.proton.me/s/id#«{{url64 25}}_»
+https://send.bitwarden.com/#abc/short https://send.bitwarden.com/#xyz/«{{url64 30}}»,https://pass.proton.me/s/abc#«{{url64 22}}»
+https://share.1password.com/s#{{url64 42}}
+https://share.1password.com/s#{{url64 42}}=
+https://send.bitwarden.com/#abc/{{url64 21}}
+https://send.bitwarden.com/#abc/xxxxxxxxxxxxxxxxxxxxxx
+https://send.bitwarden.com/#abc/YOUR_ENCRYPTION_KEY_HERE
+https://send.bitwarden.com/#/{{url64 22}}
+https://vault.bitwarden.com/#/login/id/{{url64 22}}
+https://pass.proton.me/s/id#{{url64 21}}
+https://pass.proton.me/s/abc#[REDACTED]
+https://pass.proton.me/s/abc#${LINK_KEY}
+https://pass.proton.me/S/abc#{{url64 43}}
+https://pass.proton.me/s/#{{url64 43}}
+https://pass.proton.me.evil.example/s/abc#{{url64 43}}
+https://sub.share.1password.com/s#{{url64 43}}
+https://example.com/share.1password.com/s#{{url64 43}}
+https://other.example/s/abc#{{url64 43}}
