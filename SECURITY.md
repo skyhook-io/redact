@@ -12,11 +12,11 @@ The Go library and CLI redact locally, with no third-party dependencies, network
 
 `redact.Object` returns a redacted copy on success and `nil` with an error on failure. The original stays untouched in both cases. `redact.Text` returns a string and has no error return.
 
-Redaction does not erase the original data from memory, files or logs.
+Redaction does not erase the original data from memory, files or logs. [Known values](docs/recipes.md#how-do-i-hide-a-known-value) stay in memory while the redactor or its streams are in use. Anyone who can submit guesses and see the output can learn whether a value matches.
 
 ## Commands and agents
 
-`redact -c` filters standard output and standard error. The command keeps your permissions, including file and network access.
+`redact -c` filters standard output and standard error. The command keeps your permissions, including file and network access. It inherits environment variables even when their values are masked in output with `--secret-env`.
 
 `redact install` changes [agent settings](docs/agents.md). Claude Code uses a shell wrapper and a hook. The Codex hook filters completed results for the model. Local Codex session files can still contain the original output.
 

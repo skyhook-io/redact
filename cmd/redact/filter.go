@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -53,10 +54,11 @@ func withoutMark() []string {
 	return kept
 }
 
-// The parent writes the config and optional fixed-size ID key before
+// The parent writes the config, optional ID key and secret values before
 // handing this pipe to the shell. Both filters get the same snapshot.
-// Only the size and presence of a key are public.
+// Only the config size and presence of optional sections are public.
 func runFilter(size string) error {
+	size, values := strings.CutPrefix(size, "values:")
 	size, ids := strings.CutPrefix(size, "ids:")
 	n, err := strconv.Atoi(size)
 	if err != nil || n < 0 || n > maxConfigBytes {
@@ -78,6 +80,24 @@ func runFilter(size string) error {
 			return err
 		}
 	}
+	if values {
+		var header [4]byte
+		if _, err := io.ReadFull(os.Stdin, header[:]); err != nil {
+			return err
+		}
+		n := binary.LittleEndian.Uint32(header[:])
+		if n == 0 || n > engine.MaxSecretBytes+engine.MaxSecrets-1 {
+			return errors.New("invalid filter secret payload size")
+		}
+		data := make([]byte, n)
+		if _, err := io.ReadFull(os.Stdin, data); err != nil {
+			return err
+		}
+		cfg.rules, err = cfg.rules.WithSecrets(strings.Split(string(data), "\x00")...)
+		if err != nil {
+			return err
+		}
+	}
 	var in io.Reader = os.Stdin
 	if mark := os.Getenv(markName); mark != "" {
 		in = &filterInput{in: in, mark: []byte("\x00" + mark + "\x00"), to: os.NewFile(3, "report")}
@@ -94,6 +114,9 @@ func startFilter(self string, to *os.File, cfg configuration) (*filter, error) {
 	size := strconv.Itoa(len(cfg.raw))
 	if cfg.rules.IDs != nil {
 		size = "ids:" + size
+	}
+	if cfg.secretData != nil {
+		size = "values:" + size
 	}
 	cmd := exec.Command(self, filterFlag, size)
 	cmd.Env = withoutMark()
@@ -136,6 +159,16 @@ func startFilter(self string, to *os.File, cfg configuration) (*filter, error) {
 	}
 	if cfg.rules.IDs != nil {
 		if _, err := w.Write(cfg.rules.IDs[:]); err != nil {
+			w.Close()
+			return nil, err
+		}
+	}
+	if data := cfg.secretData; data != nil {
+		if _, err := w.Write(binary.LittleEndian.AppendUint32(nil, uint32(len(*data)))); err != nil {
+			w.Close()
+			return nil, err
+		}
+		if _, err := w.WriteString(*data); err != nil {
 			w.Close()
 			return nil, err
 		}

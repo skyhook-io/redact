@@ -8,6 +8,8 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 ## No format and no telling name
 
+[Known values](recipes.md#how-do-i-hide-a-known-value) can cover these cases when your application or CI job already has the exact secret.
+
 - **A random-looking string on its own**, such as `deepgram = 3f9a…`. It has the same shape as a request id or a commit hash.
 - **A readable value after a bare `secret`, `token:` or `key`**, such as `secret=Sommerberlin42`. There it is often a name or a word. After `DB_SECRET=` it is hidden.
 - **A session id that is short or only digits**, such as `sid=abc123`, and the value of other names that end in `id`.

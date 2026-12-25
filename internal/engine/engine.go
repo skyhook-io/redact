@@ -79,7 +79,7 @@ func Text(text string) string { return Rules{}.Text(text) }
 
 func (r Rules) Text(text string) string {
 	var b block
-	return r.render(text, r.index().find(text, &b, nil))
+	return r.render(text, r.index().find(text, &b, r.known))
 }
 
 // Find returns what Text hides, sorted by position. Findings may overlap.
@@ -87,7 +87,7 @@ func Find(text string) []Finding { return Rules{}.Find(text) }
 
 func (r Rules) Find(text string) []Finding {
 	var b block
-	fs := r.index().find(text, &b, nil)
+	fs := r.index().find(text, &b, r.known)
 	sortFindings(fs)
 	return fs
 }
@@ -179,7 +179,9 @@ func (s *Stream) Rest() string {
 func (s *Stream) Text(lines string) string { return s.Rules.render(lines, s.Find(lines)) }
 
 // Find returns what Text hides. Use one of the two.
-func (s *Stream) Find(lines string) []Finding { return s.Rules.index().find(lines, &s.b, nil) }
+func (s *Stream) Find(lines string) []Finding {
+	return s.Rules.index().find(lines, &s.b, s.Rules.known)
+}
 
 // Lines redacts the lines of one text one at a time. The zero value is ready.
 type Lines struct {
@@ -189,23 +191,35 @@ type Lines struct {
 
 // Next returns a line, without its line break, with the secrets in it replaced.
 func (l *Lines) Next(line string) string {
-	out := l.Rules.render(line+"\n", l.Rules.index().find(line+"\n", &l.b, nil))
+	out := l.Rules.render(line+"\n", l.Rules.index().find(line+"\n", &l.b, l.Rules.known))
 	if out == "" && line != "" {
 		return Marker // a line in the middle of a secret
 	}
 	return strings.TrimSuffix(out, "\n")
 }
 
-// find appends the findings of text, which starts at a line's start, to out.
+// find runs all detectors on the original text before any replacements.
 // b carries an unfinished block from one call to the next.
-func (x *index) find(text string, b *block, out []Finding) []Finding {
-	if plain, cuts := uncolored(text); cuts != nil {
-		n := len(out)
-		out = x.findPlain(plain, b, out)
-		restore(out[n:], cuts)
+func (x *index) find(text string, b *block, known *secrets) []Finding {
+	plain, cuts := uncolored(text)
+	out := x.findPlain(plain, b, nil)
+	if known == nil {
+		if cuts != nil {
+			restore(out, cuts)
+		}
 		return out
 	}
-	return x.findPlain(text, b, out)
+	base := len(out)
+	out = known.find(plain, out, false)
+	if cuts != nil {
+		restore(out, cuts)
+		// Raw literals may include a terminal sequence. Keep --explain
+		// from listing ordinary matches twice when scanning both forms.
+		out = known.find(text, out, false)
+		sortFindings(out[base:])
+		out = out[:base+len(slices.Compact(out[base:]))]
+	}
+	return out
 }
 
 // findPlain is find for a text without terminal sequences.

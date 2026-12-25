@@ -17,8 +17,9 @@ type Config struct {
 
 // Rules is immutable. The zero value uses the built-in index.
 type Rules struct {
-	idx *index
-	IDs *IDKey
+	idx   *index
+	known *secrets
+	IDs   *IDKey
 }
 
 func (r Rules) index() *index {
@@ -108,14 +109,8 @@ func validName(s string, minLen, maxLen int) bool {
 func patternMatcher(re *regexp.Regexp) func(string, int, int, []Finding) ([]Finding, int) {
 	return func(line string, _, _ int, out []Finding) ([]Finding, int) {
 		for _, m := range re.FindAllStringIndex(line, -1) {
-			// A user pattern can match any part of a generated ID.
-			// Ignore only matches contained in one complete marker.
-			lo := max(0, m[0]-idSize+1)
-			if i := strings.LastIndexByte(line[lo:m[0]+1], '['); i >= 0 {
-				start := lo + i
-				if m[1] <= start+markerLen(line[start:]) {
-					continue
-				}
+			if inMarker(line, m[0], m[1]) {
+				continue
 			}
 			out = append(out, Finding{Start: m[0], End: m[1]})
 		}
@@ -133,4 +128,16 @@ func (x *index) hasField(s string) bool {
 	}
 	_, ok := x.fields[string(buf[:len(s)])]
 	return ok
+}
+
+// A pattern or a known value can match part of a generated ID.
+func inMarker(line string, start, end int) bool {
+	if end-start > idSize {
+		return false
+	}
+	lo := max(0, start-idSize+1)
+	if i := strings.LastIndexByte(line[lo:start+1], '['); i >= 0 {
+		return end <= lo+i+markerLen(line[lo+i:])
+	}
+	return false
 }
