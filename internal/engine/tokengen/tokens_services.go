@@ -1,6 +1,4 @@
-package engine
-
-import "strings"
+package tokengen
 
 // Messaging, payments and other online services.
 var serviceTokens = []*token{
@@ -224,27 +222,4 @@ var serviceTokens = []*token{
 	{id: "yandex-smartcaptcha-server-key", pattern: `ysc2_[A-Za-z0-9_-]{20,}`},
 	// https://www.zoho.com/accounts/protocol/oauth/web-apps/access-token.html
 	{id: "zoho-oauth-token", pattern: `1000\.[0-9a-f]{32}\.[0-9a-f]{32}`},
-}
-
-// telegramDetector finds the tokens of Telegram bots: 123456789:A and 34 more.
-// https://core.telegram.org/bots/api#authorizing-your-bot
-func telegramDetector() detector {
-	return detector{
-		id:      "telegram-bot-token",
-		anchors: prefixes(":A[A-Za-z0-9_-]"),
-		match: func(line string, from, at int, out []Finding) ([]Finding, int) {
-			start, end := at, at+1
-			for start > from && isDigit(line[start-1]) {
-				start--
-			}
-			for end < len(line) && isBase64URL(line[end]) {
-				end++
-			}
-			body := line[at+1 : end]
-			if at-start < 5 || at-start > 12 || !startsAt(line, start) && !strings.HasSuffix(line[:start], "bot") || len(body) < 34 || len(body) > 45 || isName(body) || !contentOf(body).digit && !isMixedCase(body) {
-				return out, at + 1
-			}
-			return append(out, Finding{Start: start, End: end}), end
-		},
-	}
 }

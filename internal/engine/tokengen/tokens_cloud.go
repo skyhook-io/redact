@@ -1,4 +1,4 @@
-package engine
+package tokengen
 
 // Cloud providers, infrastructure and databases.
 var cloudTokens = []*token{
