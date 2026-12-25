@@ -199,7 +199,7 @@ Service counts and rule counts measure different things. We grouped betterleaks 
 
 <sub>On one core of an Apple M-series laptop. goredact with its default profile, flare-redact with its default mask.</sub>
 
-We also timed deliberately repetitive inputs such as `key=` thousands of times in a row. On these inputs goredact and mask-go had a lower worst-case time than `redact`.
+We also timed deliberately repetitive inputs such as `key=` thousands of times in a row. On these inputs goredact, mask-go and PII-Shield had a lower worst-case time than `redact`.
 
 ## Dependencies and size
 
@@ -241,13 +241,13 @@ These examples use the built-in rules. You can supply an otherwise unrecognizabl
 
 ## Reproduce the results
 
-The [comparison harness](../compare/README.md) tests your checkout. For the version behind the charts, use a checkout of [`22f61cb`](https://github.com/skyhook-io/redact/tree/22f61cbc600d9d2f5bf5a43f170ace479cddb2c9). Run from the repository root with Go 1.27.4 or later.
+The [comparison harness](../compare/README.md) tests your checkout. For the version behind the charts, use a checkout of [`22f61cb`](https://github.com/skyhook-io/redact/tree/22f61cbc600d9d2f5bf5a43f170ace479cddb2c9). For all six external suites, [clone the pinned flare-redact release](../compare/README.md#running-the-harness) first. Its Go module omits the fixtures for 162 of the 3,457 secrets. Then run from the repository root with Go 1.27.4 or later.
 
 ```sh
 cd compare
-go run ./cmd/compare
+go run ./cmd/compare -src flare-redact=/path/to/flare-redact
 ```
 
 The harness writes per-suite counts and timings to `results/RESULTS.md` and `results/results.json`. To get the headline detection rate, sum the hidden counts and divide by the total secrets across the included suites. Exclude our suite and the tool's own suite. We measured binary sizes separately. [Run the six examples](../compare/README.md#try-the-examples) on v0.4.0 to check the examples table.
 
-The default run skips detect-secrets and flare-redact's test cases. For those two checkouts, the public logs and the [separate TruffleHog run](../compare/README.md#trufflehog), see the [setup instructions](../compare/README.md#running-the-harness).
+See the [setup instructions](../compare/README.md#running-the-harness) to include the detect-secrets scanner or run against public logs. [TruffleHog runs separately](../compare/README.md#trufflehog).

@@ -69,7 +69,11 @@ redact doctor                 # check local settings with a sample
 
 The hooks filter shell output, including failed commands, and successful MCP results before the model reads them. The first interactive install also asks about **typed and pasted prompts**. The recommended setting masks matches and continues in Claude Code, and blocks the prompt for editing in Codex.
 
-**What can still reach the model?** Files the agent reads directly, errors from failed MCP calls, secrets the rules miss and, in Codex, output from commands that are still running. [How to restrict file access](docs/agents.md#hide-secrets-from-coding-agents)
+**What can still reach the model?**
+
+- [Files the agent reads directly](docs/agents.md#hide-secrets-from-coding-agents), failed MCP calls and secrets the rules miss.
+- In Codex, output from commands that are still running.
+- Prompts when protection is off. A fresh non-interactive install leaves it off unless you [choose a mode](docs/agents.md#prompt-protection) with `--prompts`. Even with protection on, [attachments and hook timeouts](docs/agents.md#limits) can let secrets through.
 
 To remove the hooks, run `redact uninstall claude-code` or `redact uninstall codex` before removing the binary.
 
