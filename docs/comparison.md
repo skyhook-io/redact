@@ -13,11 +13,11 @@ We compared the Go API in `redact` v0.4.0 with six other libraries. [See the exa
 | Go library | Known values | Go objects | Custom rules | Replacements |
 |---|:---:|:---:|---|---|
 | **[redact](../README.md#custom-rules)** | ✅ | ✅ | Fields and regexes with a fixed prefix | Fixed marker or per-run IDs |
+| [PII-Shield](https://github.com/pii-shield/pii-shield/blob/v3.0.0/pkg/scanner/scanner.go) | – | – | Key patterns and regexes | Keyed hashes with optional type labels |
 | [betterleaks](https://github.com/betterleaks/betterleaks/blob/v2.0.3/redact/redact.go) | – | – | Rule config | Custom text or numbered markers |
 | [flare-redact](https://github.com/flare-collection/flare-redact/blob/sdk/go/v1.15.2/sdk/go/engine.go#L53-L93) | ✅ | ✅ | Replace key names or detector pack | Masks, labels, hashes, pseudonyms, surrogates or a custom function |
 | [goredact](https://github.com/baum-ai/goredact/blob/v0.5.0/api.go) | – | – | Triggers and a Go validator | Fixed, length or format preserving |
 | [mask-go](https://github.com/koki-develop/mask-go/blob/v0.7.0/README.md) | – | – | Regexes or Go functions | Fixed, length preserving or custom function |
-| [PII-Shield](https://github.com/pii-shield/pii-shield/blob/v3.0.0/pkg/scanner/scanner.go) | – | – | Key patterns and regexes | Keyed hashes with optional type labels |
 | [portcullis](https://github.com/docker/portcullis/blob/v1.1.7/portcullis.go) | – | – | – | Fixed marker |
 
 <sub>✅ Supported &nbsp;&nbsp;&nbsp; – No dedicated option in the Go API</sub>
@@ -34,11 +34,11 @@ We passed [six examples](../compare/README.md#try-the-examples) to each library 
 | Tool | GitHub token | Password | Pod env | K8s Secret | Kept reference | Hid both copies |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | **redact** | ✅ | ✅ | ✅ | ✅ | ✅ | – |
+| PII-Shield | ✅ | ✅ | – | – | – | – |
 | betterleaks | – | ✅ | – | – | ✅ | ✅ |
 | flare-redact | ✅ | ✅ | – | – | – | – |
 | goredact | ✅ | – | – | – | ✅ | – |
 | mask-go | ✅ | – | – | – | ✅ | – |
-| PII-Shield | ✅ | ✅ | – | – | – | – |
 | portcullis | ✅ | – | – | – | ✅ | – |
 
 <sub>✅ Passed &nbsp;&nbsp;&nbsp; – Failed on this input</sub>
@@ -114,25 +114,29 @@ The accuracy chart and summary use goredact's deep profile and a fixed mask for 
 
 ## Secrets hidden
 
-| Cases from | Secrets | redact | PII-Shield | betterleaks | flare-redact¹ | portcullis | goredact² | mask-go | detect-secrets | Gitleaks |
+Read across a row to see how many secrets each tool hid in that suite. The **bold diagonal** shows each tool on its own tests. We exclude those cells and the entire `redact` row from the headline percentages.
+
+| Cases from | Secrets | redact | PII-Shield | betterleaks | flare-redact¹ | goredact² | mask-go | portcullis | detect-secrets | Gitleaks |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| this project | 1,584 | **1,584** | 1,276 | 413 | 528 | 233 | 218 | 216 | 246 | 242 |
-| betterleaks | 1,164 | 1,069 | 1,082 | **1,164** | 831 | 379 | 435 | 249 | 498 | 860 |
-| goredact | 192 | 184 | 181 | 154 | 170 | 70 | **192** | 82 | 98 | 146 |
-| mask-go | 1,387 | 1,308 | 1,338 | 318 | 686 | 490 | 42 | **1,387** | 204 | 357 |
-| portcullis | 211 | 183 | 54 | 10 | 115 | **211** | 11 | 68 | 39 | 13 |
-| flare-redact | 162 | 135 | 133 | 64 | **162** | 49 | 14 | 46 | 48 | 28 |
-| PII-Shield | 341 | 250 | **341** | 82 | 154 | 17 | 49 | 28 | 74 | 26 |
+| redact | 1,584 | **1,584** | 1,276 | 413 | 528 | 218 | 216 | 233 | 246 | 242 |
+| PII-Shield | 341 | 250 | **341** | 82 | 154 | 49 | 28 | 17 | 74 | 26 |
+| betterleaks | 1,164 | 1,069 | 1,082 | **1,164** | 831 | 435 | 249 | 379 | 498 | 860 |
+| flare-redact | 162 | 135 | 133 | 64 | **162** | 14 | 46 | 49 | 48 | 28 |
+| goredact | 192 | 184 | 181 | 154 | 170 | **192** | 82 | 70 | 98 | 146 |
+| mask-go | 1,387 | 1,308 | 1,338 | 318 | 686 | 42 | **1,387** | 490 | 204 | 357 |
+| portcullis | 211 | 183 | 54 | 10 | 115 | 11 | 68 | **211** | 39 | 13 |
 
-<sub>A secret counts as hidden if fewer than four consecutive characters survive. For secrets shorter than 16 characters, the threshold is a quarter of the length, rounded up. [Grading rules](../compare/README.md#how-grading-works) ¹ With a fixed mask. By default it shows the start of a token, and the numbers are lower. ² Its deep profile, which finds more than the default. goredact and portcullis don't say where the secret is in their own cases, so we count what the library itself finds there, and it can only get all of them.</sub>
+<sub>A secret counts as hidden if fewer than four consecutive characters survive. For secrets shorter than 16 characters, the threshold is a quarter of the length, rounded up. [Grading rules](../compare/README.md#how-grading-works)<br>¹ flare-redact uses a fixed mask. Its default mask leaves the start of the token visible.<br>² goredact uses its deep profile, which finds more than the default.</sub>
 
-The [1,584 cases from this project](https://github.com/skyhook-io/redact/pull/23) include 13 added after the chart was published. We exclude that row from every headline percentage.
+The goredact and portcullis tests don't mark the exact secret. We use each library's own matches as the answer key for its suite, so both get full marks on the diagonal.
+
+The [1,584 secrets in our suite](https://github.com/skyhook-io/redact/pull/23) include 13 added after the chart was published.
 
 **Gitleaks and betterleaks share many rules.** With all six external sets, masking Gitleaks findings hid 1,430 of 3,457 secrets (41%). Of those, 860 came from betterleaks. Without that set, Gitleaks covered 570 of 2,293 (25%) and `redact` hid 2,060 (90%). This second comparison uses the same cases as the 27% for betterleaks.
 
 PII-Shield hid more secrets on the betterleaks and mask-go sets. Without the portcullis cases it would lead on the combined total. The bigger difference is [how often the tools change harmless text](#harmless-text-changed).
 
-Each tool's headline percentage excludes its own cases. On the same five sets excluding PII-Shield's own, `redact` hid 92% and PII-Shield hid 89%. Giving each of those projects equal weight yields 90% and 78% respectively.
+On the same five sets excluding PII-Shield's own, `redact` hid 92% and PII-Shield hid 89%. Giving each of those projects equal weight yields 90% and 78% respectively.
 
 **What favors `redact`?** We tuned it on these suites. We excluded [one PII-Shield file](../compare/README.md#what-is-fair-and-what-is-not) that labels 1,381 generated strings as secrets. In isolation, PII-Shield hid 1,167 and `redact` hid none. We usually want to keep strings like these in logs because they often identify requests or commits. After `password=`, `redact` hid all 1,381.
 
@@ -154,12 +158,12 @@ All three saw the same text from six external test suites. We tuned `redact` on 
 
 ## Harmless text changed
 
-| | redact | goredact | mask-go | betterleaks | flare-redact | detect-secrets | portcullis | PII-Shield | Gitleaks |
+| | redact | PII-Shield | betterleaks | flare-redact | goredact | mask-go | portcullis | detect-secrets | Gitleaks |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Lines changed, of 32,000 in public logs | 5 | 2 | **0** | **0** | 57 | 1 | 238 | 12,833 | **0** |
-| Harmless test cases changed, of 1,197 | 2.1% | **0.2%** | 1.2% | 0.7% | 10% | 6.2% | 2.6% | 45% | 1.0% |
-| _Tuned on by us:_ lines changed, of 56,162 in our own logs | 0 | 0 | 0 | 0 | 2 | 6 | 1,194 | 19,042 | – |
-| _Mostly look like a secret:_ all 3,611 harmless test cases | 19% | **2.0%** | 7.8% | 4.4% | 19% | 12% | 7.1% | 79% | 2.8% |
+| Lines changed, of 32,000 in public logs | 5 | 12,833 | **0** | 57 | 2 | **0** | 238 | 1 | **0** |
+| Harmless test cases changed, of 1,197 | 2.1% | 45% | 0.7% | 10% | **0.2%** | 1.2% | 2.6% | 6.2% | 1.0% |
+| _Tuned on by us:_ lines changed, of 56,162 in our own logs | 0 | 19,042 | 0 | 2 | 0 | 0 | 1,194 | 6 | – |
+| _Mostly look like a secret:_ all 3,611 harmless test cases | 19% | 79% | 4.4% | 19% | **2.0%** | 7.8% | 7.1% | 12% | 2.8% |
 
 <sub>goredact with its default profile. The deep one changes 5 public log lines, 1.4% of the test cases and 119 lines of our logs.</sub>
 
