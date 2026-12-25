@@ -401,7 +401,11 @@ https://vault.bitwarden.com/#/send/xyz/«{{url64 22}}»
 {"msg":"https:\/\/vault.bitwarden.eu\/#\/send\/abc\/«{{url64 22}}»"}
 https://pass.proton.me/s/a-b_c#«{{url64 43}}».
 **https://pass.proton.me/s/id#«{{url64 22}}»**
-https://pass.proton.me/s/id#«{{url64 25}}_»
+_https://pass.proton.me/s/id#«{{url64 25}}_»
+\nhttps://pass.proton.me/s/abc#«{{url64 22}}»
+https:\\/\\/share.1password.com\\/s#«{{alnum 20}}\\/{{alnum 22}}=»
+http://pass.proton.me/s/id#{{url64 22}}
+https:/pass.proton.me/s/id#{{url64 22}}
 https://send.bitwarden.com/#abc/short https://send.bitwarden.com/#xyz/«{{url64 30}}»,https://pass.proton.me/s/abc#«{{url64 22}}»
 https://share.1password.com/s#{{url64 42}}
 https://share.1password.com/s#{{url64 42}}=

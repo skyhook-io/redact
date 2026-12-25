@@ -144,6 +144,8 @@ The names of the rules are what `redact --explain` prints. Services that use the
 
 ### Code, builds and secrets
 
+The `password-share-link` rule hides decryption keys in [share links](docs/limits.md#password-sharing-links) from 1Password, Bitwarden Send and Proton Pass.
+
 | Service | Rules |
 |---|---|
 | 1Password | `1password-secret-key`, `1password-service-account-token` |

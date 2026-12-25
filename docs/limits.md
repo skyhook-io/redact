@@ -33,7 +33,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 ## Password sharing links
 
-For HTTPS links from 1Password, Bitwarden Send and Proton Pass, `redact` hides the decryption key after `#` and keeps the item ID. It recognizes `share.1password.com/s#`, `pass.proton.me/s/`, and the US and EU Bitwarden hosts (`send` and `vault`). Self-hosted links and percent-encoded URLs can pass through. A trailing underscore is part of the key alphabet, so it can disappear along with the key in italic Markdown.
+For HTTPS links from 1Password, Bitwarden Send and Proton Pass, `redact` hides the decryption key. Bitwarden and Proton item IDs stay visible. It recognizes `share.1password.com/s#`, `pass.proton.me/s/`, and the US and EU Bitwarden hosts (`send` and `vault`). Self-hosted links and percent-encoded URLs can pass through. A trailing underscore is part of the key alphabet, so it can disappear along with the key in italic Markdown.
 
 ## Values in several parts
 

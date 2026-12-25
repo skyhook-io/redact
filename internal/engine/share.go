@@ -13,13 +13,16 @@ var shareHosts = []string{
 // https://proton.me/support/pass-secure-link-security
 // https://bitwarden.com/blog/bitwarden-send-how-it-works/
 func matchShareLink(line string, _, at int, out []Finding) ([]Finding, int) {
-	scheme := at - len("https://")
-	if hasSuffixFold(line[:at], `https:\/\/`) {
-		scheme = at - len(`https:\/\/`)
-	} else if !hasSuffixFold(line[:at], "https://") {
-		return out, at + 1
+	// Each slash may be escaped independently in nested JSON. A link
+	// can start right after an escaped newline or Markdown underscore.
+	before := line[:at]
+	for range 2 {
+		if !strings.HasSuffix(before, "/") {
+			return out, at + 1
+		}
+		before = strings.TrimRight(before[:len(before)-1], "\\")
 	}
-	if !startsAt(line, scheme) {
+	if !hasSuffixFold(before, "https:") {
 		return out, at + 1
 	}
 	for _, host := range shareHosts {
@@ -42,24 +45,24 @@ func matchShareLink(line string, _, at int, out []Finding) ([]Finding, int) {
 		if i < 0 {
 			break
 		}
+		// 1Password also uses standard base64, including escaped slashes.
+		standard := host == "share.1password.com"
 		end, chars := i, 0
 		for end < len(line) {
-			c := line[end]
-			if !isBase64URL(c) {
-				if host != "share.1password.com" {
+			if isBase64URL(line[end]) || standard && line[end] == '+' {
+				end++
+			} else if standard {
+				slash := afterURLPath(line, end, "/")
+				if slash < 0 {
 					break
 				}
-				// Also accept standard base64, including an escaped slash.
-				if strings.HasPrefix(line[end:], `\/`) {
-					end++
-				} else if c != '+' && c != '/' {
-					break
-				}
+				end = slash
+			} else {
+				break
 			}
-			end++
 			chars++
 		}
-		if chars < minChars || isMask(line[i:end]) || isExampleID(line[i:end]) {
+		if chars < minChars || isMask(line[i:end]) || chars <= maxHarmlessLen && isExampleID(line[i:end]) {
 			break
 		}
 		for end < len(line) && line[end] == '=' {
