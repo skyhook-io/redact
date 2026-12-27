@@ -1496,3 +1496,36 @@ ipsec=/etc/ipsec.d/Profiles/Site2Site/IKEv2-AES256.conf
 appsec="${APPSEC:-«{{alnum 40}}»}"
 appsec=${APPSEC:-«{{alnum 40}}»}
 {"args":["awk -v appsec=\"«{{alnum 42}}»\" -v mode=ready"]}
+
+# credential-field
+grant_type=authorization_code&code_verifier=«{{url64 64}}»&client_id=demo
+{"client_assertion":"«{{base64 100}}»","client_assertion_type":"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"}
+device_code: «{{url64 42}}»
+code_challenge={{url64 64}} client_assertion_type=jwt-bearer device_code_url=https://example.org
+code_verifier=$VERIFIER client_assertion=${ASSERTION} device_code=${DEVICE_CODE}
+{"client_sec":"«{{alnum 40}}»","request_id":"{{alnum 40}}"}
+app_sec: «{{alnum 40}}»
+clientSec = "«{{alnum 40}}»"
+access_tok=«{{alnum 40}}» auth_tok="«{{alnum 40}}»" refresh_tok='«{{url64 48}}»'
+API_TOK=«{{alnum 40}}» bearerTok: «{{alnum 40}}»
+{"name":"CLIENT_SEC","value":"«{{alnum 44}}»"}
+{"timeout_sec":"{{alnum 40}}","sec":"{{alnum 40}}","tok":"{{alnum 40}}","next_tok":"{{alnum 40}}"}
+CLIENT_SEC={{hex 40}} AUTH_TOK={{hex 64}} client_sec=60 auth_tok=enabled refresh_tok=$REFRESH
+{"name":"CLIENT_SEC","value":"{{hex 40}}"}
+code_verifier=1234567
+code_verifier=«abcdefghijklmnopqrstuvwxyzabcdefghijklmnopq»
+code_verifier=«{{url64 128}}»
+CLIENT_ASSERTION_TYPE=jwt-bearer&DEVICE_CODE=SM-G991B
+{"codeVerifier":"«{{url64 48}}»","clientAssertion":"«{{alnum 48}}»","deviceCode":"«{{hex 40}}»"}
+client_assertion=self.client_assertion
+{"code_verifier":"The code verifier must be 43 to 128 characters long"}
+codeVerifier: this.authenticationService.storage.pkceCodeVerifier
+code_verifier=self.authenticationService.storage.pkceCodeVerifier
+code_verifier="«this.authenticationService.storage.pkceCodeVerifier»"
+device-code=«{{alnum 40}}» device.code=«{{hex 40}}»
+# named-value
+"AppSec password": "«hunter2»"
+app-security token: «maple7river»
+"Security token": "«hunter2»"
+"Secondary password": "«hunter2»"
+Security token: «maple7river»

@@ -11,6 +11,7 @@ import (
 func contextDetectors() []detector {
 	return []detector{
 		{id: "named-value", anchors: nameAnchors, fold: true, match: matchNamedValue},
+		{id: "credential-field", anchors: credentialAnchors, fold: true, match: matchCredentialField},
 		{id: "one-time-code", anchors: codeAnchors, fold: true, match: matchNamedValue},
 		{id: "one-time-code-in-text", anchors: []string{"code is"}, fold: true, match: matchCodeSentence},
 		{id: "foreign-name", anchors: foreignNames, match: matchForeignName},
@@ -213,9 +214,14 @@ func matchCurl(line string, from, at int, out []Finding) ([]Finding, int) {
 // argumentEnd returns the end of the shell argument at i, which can have quoted
 // parts. A quote that closes what the command itself is in ends it.
 func argumentEnd(line string, i int) int {
-	for i < len(line) && !isSpace(line[i]) {
-		if i = scanTemplatePrefix(line, i); i == len(line) {
-			break
+	return argumentEndUntil(line, i, "")
+}
+
+func argumentEndUntil(line string, i int, stops string) int {
+	for i < len(line) && !isSpace(line[i]) && strings.IndexByte(stops, line[i]) < 0 {
+		if j := scanTemplatePrefix(line, i); j > i {
+			i = j
+			continue
 		}
 		if v, after, ok := quoted(line, i); ok {
 			if v.start == len(line) || isSpace(line[v.start]) || strings.IndexByte(",;)}]\\", line[v.start]) >= 0 {
@@ -230,7 +236,7 @@ func argumentEnd(line string, i int) int {
 			if i += k; i == len(line) || line[i] == 'n' || line[i] == 'r' {
 				return i - 1 // a line break, also when escaped
 			}
-			if k%2 == 1 && line[i] == ' ' && i+1 < len(line) && isWord(line[i+1]) {
+			if k%2 == 1 && (strings.IndexByte(stops, line[i]) >= 0 || line[i] == ' ' && i+1 < len(line) && isWord(line[i+1])) {
 				i++
 			}
 			continue

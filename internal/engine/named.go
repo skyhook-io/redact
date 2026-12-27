@@ -22,6 +22,18 @@ const (
 	formSpace        // name value
 )
 
+func matchCredentialField(line string, from, at int, out []Finding) ([]Finding, int) {
+	// The original detector already handles "secret", "token" and "sec=".
+	// Avoid a second finding on those common names.
+	switch lowerASCII(line[at]) {
+	case 's', 't':
+		if end := at + 3; end < len(line) && (isAlpha(line[end]) || line[end] == '=' && lowerASCII(line[at]) == 's') {
+			return out, end
+		}
+	}
+	return matchNamedValue(line, from, at, out)
+}
+
 // matchNamedValue hides the value beside a name that says it is a secret.
 func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) {
 	start, end := at, at
@@ -84,7 +96,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	}
 	if f == formNone || val >= len(line) || (f == formColon || f == formField) && isComment(line, val) {
 		outer, after := n.outer()
-		if startsLine(line, outer) && flagHidesNext(line[start:end]) {
+		if startsLine(line, outer) && flagHidesValue(line[start:end], "") {
 			rest := strings.TrimRight(line[after:], " \t")
 			if rest == "" && strings.HasSuffix(line[:outer], "- ") || rest == "," && n.quote != 0 {
 				return append(out, Finding{Start: end, End: end, opens: opensItem}), next // - --password
@@ -1023,7 +1035,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if (f == formAssign && isVariable(line, at, end, n) || f == formColon && isKeyPage(line, at, end)) && !saysPassword(line[n.start:n.end]) {
 		return out, next
 	}
-	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && (isKeyName(v) || strings.HasSuffix(line[:n.start], "- ")) {
+	if n.keeps(v, f) || isExpression(line, at, end, f, n.class) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && (isKeyName(v) || strings.HasSuffix(line[:n.start], "- ")) {
 		return out, next
 	}
 	if f == formColon && messageWords.has(v) && end+1 < len(line) && line[end] == ' ' && (isLower(line[end+1]) || isDigit(line[end+1])) {
@@ -1118,7 +1130,7 @@ func (n *name) keeps(v string, f form) bool {
 	if n.long && len(v) > maxHarmlessLen/4 {
 		return false
 	}
-	if n.weak && !n.class.fits(v) && !(n.env && isGenerated(v)) || n.unsure && !n.weak && !isCredential(v) && !n.class.fits(v) {
+	if n.weak && !n.class.fitsValue(v, n.env) || n.unsure && !n.weak && !isCredential(v) && !n.class.fits(v) {
 		return true
 	}
 	if len(v) > maxHarmlessLen {
@@ -1138,10 +1150,31 @@ func isPublicToken(v string) bool {
 	return ok && 0 < len(window) && len(window) <= 8 && isHex(window)
 }
 
+// Only the general weak names and one-time codes use the more permissive
+// environment check. Abbreviations and OAuth codes keep their own constraints.
+func (c class) fitsValue(v string, env bool) bool {
+	return c.fits(v) || env && (c == classCode || c >= classWeak) && isGenerated(v)
+}
+
 // fits reports whether v, beside a name that only may hold a secret, can hardly
 // be anything else.
 func (c class) fits(v string) bool {
 	switch {
+	case c == classDeviceCode:
+		return len(v) >= 20 && isGenerated(v)
+	case c == classVerifier:
+		// RFC 7636 section 4.1 permits letters alone. No digit or case mix required.
+		if len(v) < 43 {
+			return false
+		}
+		for i := 0; i < min(len(v), 128); i++ {
+			if !isBase64URL(v[i]) && v[i] != '.' && v[i] != '~' {
+				return false
+			}
+		}
+		return !harmless(v)
+	case c == classAbbrev:
+		return len(v) >= minAbbrevLen && !isHex(v) && !isUUID(v) && isRandom(v, true)
 	case c == classPass:
 		return isPassword(v)
 	case c == classCode:
@@ -1300,12 +1333,13 @@ func isObjectPath(v string) bool {
 	return true
 }
 
+const minAbbrevLen = 32
+
 // A name ending in "sec" can mean secret or seconds. Only treat it as
 // a hint in an assignment with a long, random-looking value. Inspect a
 // bounded prefix here and let hideValue handle the full value and quotes.
 func isSecretAssignment(rest string) bool {
-	const minLength = 32
-	if len(rest) <= minLength || rest[0] != '=' {
+	if len(rest) <= minAbbrevLen || rest[0] != '=' {
 		return false
 	}
 	rhs := rest[1:min(len(rest), 1+maxHarmlessLen)]
@@ -1315,7 +1349,7 @@ func isSecretAssignment(rest string) bool {
 	}
 	start, end := inDefault(rhs, value.start, value.end)
 	v := rhs[start:end]
-	return len(v) >= minLength && !isHex(v) && !isUUID(v) && isRandom(v, true)
+	return classAbbrev.fits(v)
 }
 
 // isGenerated reports whether v, in an environment variable that may hold a
@@ -1376,7 +1410,7 @@ func isCall(line string, at int) bool {
 
 // isExpression reports whether the unquoted value is a field or a variable in
 // source code, such as cfg.Password.
-func isExpression(line string, at, end int, f form) bool {
+func isExpression(line string, at, end int, f form, field class) bool {
 	i := at
 	for i < end && (isWord(line[i]) || line[i] == '.') {
 		i++
@@ -1387,8 +1421,9 @@ func isExpression(line string, at, end int, f form) bool {
 	if f == formAssign && line[at-1] == ' ' && strings.Count(line[at:end], ".") > 1 && strings.Trim(line[at:end], "._abcdefghijklmnopqrstuvwxyz") == "" {
 		return true // password = random_password.db.result
 	}
-	c, _ := classify(line[at:end])
-	return c == classStrong
+	v := line[at:end]
+	c, _ := classify(v)
+	return c == classStrong || field == classVerifier && c == classVerifier && (strings.HasPrefix(v, "this.") || strings.HasPrefix(v, "self."))
 }
 
 // isLogger reports whether line[start:end] is the dotted name of a logger, as

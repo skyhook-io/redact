@@ -57,6 +57,11 @@ func commandDetectors() []detector {
 			},
 		},
 		{
+			id:      "httpie-credentials",
+			anchors: []string{"http ", "https ", "http\t", "https\t"},
+			match:   matchHTTPie,
+		},
+		{
 			id:      "sql-password",
 			anchors: []string{"identified by ", "identified with "},
 			fold:    true,
@@ -114,7 +119,7 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 		v := unquote(line, i, end)
 		switch arg := line[v.start:v.end]; {
 		case !inSub:
-			if isKnownCommand(arg) && line[end:min(end+1, len(line))] == " " || strings.IndexByte(arg, ' ') > 0 {
+			if nestedCommandName(commandName(arg)) && line[end:min(end+1, len(line))] == " " || strings.IndexByte(arg, ' ') > 0 {
 				return out, i // docker run redis redis-cli -a …, or sh -c "redis-cli -a …"
 			}
 			inSub = arg == c.sub
@@ -144,11 +149,12 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 
 // commandArguments returns what to hide in the arguments of a command given as a
 // list, such as ["mysql", "-psecret"], by position in the list.
-func commandArguments(args []string) map[int][]Finding {
+func commandArguments(args []string, argsOnly bool) map[int][]Finding {
 	found := map[int][]Finding{}
 	left := 4
 	for i, arg := range args {
-		if left > 0 && isKnownCommand(arg) { // docker run redis redis-cli -a …
+		// Look for nested commands such as docker run redis redis-cli -a …
+		if left > 0 && (i == 0 && !argsOnly && isKnownCommand(arg) || nestedCommandName(commandName(arg))) {
 			left--
 			for j, fs := range argumentsOf(args, i) {
 				if found[j] == nil {
@@ -165,6 +171,37 @@ func commandArguments(args []string) map[int][]Finding {
 // argumentsOf is commandArguments for the command at args[first].
 func argumentsOf(args []string, first int) map[int][]Finding {
 	switch commandName(args[first]) {
+	case "http", "https":
+		var auth httpieAuth
+		for i, arg := range args[1:] {
+			if arg == "--" {
+				break
+			}
+			auth.read(arg, i+1)
+		}
+		found := map[int][]Finding{}
+		for _, v := range auth.values {
+			found[v.pos] = auth.hide(args[v.pos], v.span, false, nil)
+		}
+		return found
+	case "jq":
+		found := map[int][]Finding{}
+		for i := first + 1; i+2 < len(args); i++ {
+			if args[i] == "--" {
+				break
+			}
+			if args[i] != "--arg" {
+				continue
+			}
+			c, plural := classify(args[i+1])
+			i += 2
+			value := args[i]
+			v, keep := literal(value, span{0, len(value)})
+			if !keep && !(plural && isPlainNumber(value)) && (c.likely() || c.maybe() && c.fits(value[v.start:v.end])) {
+				found[i] = []Finding{{Start: v.start, End: v.end}}
+			}
+		}
+		return found
 	case "curl":
 		return curlArguments(args, first+1)
 	case "kubectl":
@@ -244,6 +281,12 @@ func isOption(s string) bool {
 
 func isKnownCommand(arg string) bool {
 	name := commandName(arg)
+	return name == "http" || name == "https" || name == "jq" || nestedCommandName(name)
+}
+
+// Only recognize HTTPie and jq at the start. For example, the http in
+// --scheme http -a host:port is an option value.
+func nestedCommandName(name string) bool {
 	return name == "curl" || name == "kubectl" || slices.ContainsFunc(commands, func(c command) bool { return c.name == name })
 }
 
@@ -269,6 +312,137 @@ func literalArguments(args []string, i int) map[int][]Finding {
 		}
 	}
 	return found
+}
+
+// HTTPie accepts -a user:password or -A bearer -a token. The auth type
+// can follow the credentials, so collect the values before masking them.
+type httpieAuth struct {
+	pending string
+	bearer  bool
+	values  []httpieValue
+}
+
+type httpieValue struct {
+	pos int // argument index or byte offset in the command
+	span
+}
+
+func (a *httpieAuth) read(arg string, pos int) {
+	flag, start := a.pending, 0
+	a.pending = ""
+	if flag == "" {
+		switch {
+		case strings.HasPrefix(arg, "-a"), strings.HasPrefix(arg, "-A"):
+			flag = arg[:2]
+		case arg == "--auth" || strings.HasPrefix(arg, "--auth="):
+			flag = "--auth"
+		case arg == "--auth-type" || strings.HasPrefix(arg, "--auth-type="):
+			flag = "--auth-type"
+		default:
+			return
+		}
+		start = len(flag)
+		if start == len(arg) {
+			a.pending = flag
+			return
+		}
+		if arg[start] == '=' {
+			start++
+		}
+	}
+	if flag == "-A" || flag == "--auth-type" {
+		v := unquote(arg, start, len(arg))
+		a.bearer = arg[v.start:v.end] == "bearer"
+	} else {
+		a.values = append(a.values, httpieValue{pos, span{start, len(arg)}})
+	}
+}
+
+func (a *httpieAuth) hide(line string, v span, quotedFlag bool, out []Finding) []Finding {
+	whole := unquote(line, v.start, v.end)
+	single := quotedFlag || whole.start > v.start && line[whole.start-1] == '\''
+	// Shell variables inside single quotes are literal, even when the
+	// quotes surround the entire option ('--auth=$TOKEN').
+	value := line[whole.start:whole.end]
+	if !a.bearer {
+		_, pass, _ := strings.Cut(value, ":")
+		if pass == "" {
+			return out // username alone or empty password
+		}
+		if single && pass[0] == '$' {
+			return append(out, Finding{Start: whole.end - len(pass), End: whole.end})
+		}
+		return hideUser(line, v.start, v.end, false, out)
+	}
+	if single && strings.HasPrefix(value, "$") {
+		return append(out, Finding{Start: whole.start, End: whole.end})
+	}
+	if secret, keep := literal(line, whole); !keep {
+		out = append(out, Finding{Start: secret.start, End: secret.end})
+	}
+	return out
+}
+
+// Do not treat the value in --scheme http -a host:port as a command.
+func httpieStart(line string, at int) bool {
+	if at > 0 && line[at-1] == '/' {
+		start := strings.LastIndexAny(line[:at], " \t|;&(\"'") + 1
+		path := line[start:at]
+		if !strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "./") && !strings.HasPrefix(path, "../") {
+			return false // URL or image path
+		}
+		at = start
+	}
+	before := strings.TrimRight(line[:at], " \t")
+	if before == "" || strings.IndexByte("$|;&>+(`", before[len(before)-1]) >= 0 {
+		return true
+	}
+	if len(before) == at {
+		// An opening quote in "http ..." is adjacent. A closing quote
+		// in tool --name "x" http -a host:port is not.
+		return strings.IndexByte(`\"'`, before[len(before)-1]) >= 0
+	}
+	before = before[max(0, len(before)-maxHarmlessLen):]
+	word := before[strings.LastIndexAny(before, " \t")+1:]
+	switch word {
+	case "-", "run:", "sudo", "time", "env", "xargs", "RUN", "do", "then", "exec":
+		return true
+	}
+	key, _, ok := strings.Cut(word, "=")
+	return ok && len(key) > 0 && !isDigit(key[0]) && strings.Trim(key, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == ""
+}
+
+func matchHTTPie(line string, from, at int, out []Finding) ([]Finding, int) {
+	if !httpieStart(line, at) {
+		return out, at + 4
+	}
+	var auth httpieAuth
+	i := at + strings.IndexAny(line[at:], " \t")
+	for {
+		i = skipHSpace(line, i)
+		if i >= len(line) || strings.IndexByte("|;&)`#", line[i]) >= 0 {
+			break
+		}
+		end := argumentEndUntil(line, i, "|;&)`")
+		if end == i {
+			break
+		}
+		arg := span{i, end}
+		if auth.pending == "" {
+			arg = unquote(line, i, end)
+		}
+		if line[arg.start:arg.end] == "--" {
+			break
+		}
+		auth.read(line[arg.start:arg.end], arg.start)
+		i = end
+	}
+	for _, v := range auth.values {
+		value := span{v.pos + v.start, v.pos + v.end}
+		single := v.start > 0 && v.pos > 0 && line[v.pos-1] == '\''
+		out = auth.hide(line, value, single, out)
+	}
+	return out, i
 }
 
 // curlArguments is commandArguments for curl, whose arguments start at i.

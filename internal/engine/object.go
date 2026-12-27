@@ -87,8 +87,9 @@ type walkCtx struct {
 	// inList says that the value is an element of a list, all of which is one
 	// argument or variable.
 	inList bool
-	// command is the prefix of a known command that an args list belongs to.
-	command []string
+	// A container's command and args form one list, split at offset.
+	arguments map[int][]Finding
+	offset    int
 	// weak is the class of a name that only may hold a secret, or classNone.
 	weak class
 	// env says that such a name is in capitals, as in an environment.
@@ -102,8 +103,9 @@ type walkCtx struct {
 	inSecretList bool
 	// strong says that the name of a list tells for sure that it holds secrets.
 	strong bool
-	// flagHidesFirst says the preceding command list ends with a secret flag.
-	flagHidesFirst bool
+	// Carry flag context across the command/args boundary.
+	flags    argumentFlags
+	argsOnly bool // container uses the entrypoint from its image
 }
 
 const cycleDepth = 32
@@ -286,7 +288,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		}
 		return w.rules.render(s, append(fs, ctx.hide...)), true
 	}
-	if ctx.weak.maybe() && (ctx.weak.fits(s) || ctx.env && isGenerated(s)) {
+	if ctx.weak.maybe() && ctx.weak.fitsValue(s, ctx.env) {
 		w.record("named-value")
 		return w.rules.IDs.marker(s), true
 	}
@@ -406,6 +408,18 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		out = make(map[string]any, len(m))
 	}
 	changed := false
+	// An option in args can determine how to read a value in command
+	// (http -a TOKEN followed by -A bearer), and vice versa.
+	var arguments map[int][]Finding
+	var cmd []string
+	if m["command"] != nil && m["args"] != nil {
+		cmd = commandList(m["command"])
+		if len(cmd) > 0 {
+			if args := commandList(m["args"]); len(args) > 0 {
+				arguments = commandArguments(slices.Concat(cmd, args), false)
+			}
+		}
+	}
 	var pair fieldPair
 	for k, val := range m {
 		if m := w.rules.known; m != nil && m.contains(k) {
@@ -417,10 +431,14 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		}
 		s, _ := val.(string)
 		child := mapFieldCtx(in, k, isSecret, isSecretList, pairNameAny(m, k), s)
-		if k == "args" {
-			if cmd, ok := m["command"]; ok {
-				child.command = knownCommandList(cmd) // as in a container
-				child.flagHidesFirst = flagHidesNext(lastString(cmd))
+		if k == "command" || k == "args" {
+			child.arguments = arguments
+			child.argsOnly = k == "args" && len(cmd) == 0 && m["image"] != nil
+			if k == "args" && len(cmd) > 0 {
+				child.offset = len(cmd)
+				for _, arg := range cmd {
+					child.flags.advance(arg)
+				}
 			}
 		}
 		for _, f := range pairNames(k) {
@@ -634,21 +652,22 @@ func (w *walker) walkSlice(s []any, ctx walkCtx) ([]any, bool, *walkError) {
 		out = make([]any, len(s))
 	}
 	changed := false
-	hideNextFlag := ctx.flagHidesFirst
-	arguments := anyCommandArguments(ctx.command, s)
+	flags := ctx.flags
+	arguments := ctx.arguments
+	if arguments == nil && len(s) >= 2 && slices.ContainsFunc(s, func(e any) bool { arg, ok := e.(string); return ok && isKnownCommand(arg) }) {
+		arguments = commandArguments(anyStrings(s), ctx.argsOnly)
+	}
 	for i, elem := range s {
 		elemCtx := ctx.element(elem)
-		if arguments != nil {
-			elemCtx.hide = arguments[len(ctx.command)+i]
-		}
+		var handled bool
+		elemCtx.hide, handled = arguments[ctx.offset+i]
 		str, ok := elem.(string)
-		if hideNextFlag && (ok && !isOption(str) || isNumber(elem)) {
+		if flags.hides(str, handled) && (ok && !isOption(str) || isNumber(elem)) {
 			elemCtx.directHide, elemCtx.directNoNum = true, false
 			if elemCtx.directRule == "" {
 				elemCtx.directRule = "named-value"
 			}
 		}
-		hideNextFlag = flagHidesNext(str)
 		if w.collect {
 			w.path = append(w.path, pathStep{index: i})
 		}
@@ -685,20 +704,21 @@ func (w *walker) walkStringSlice(s []string, ctx walkCtx) ([]string, bool, *walk
 		out = make([]string, len(s))
 	}
 	changed := false
-	hideNextFlag := ctx.flagHidesFirst
-	arguments := stringCommandArguments(ctx.command, s)
+	flags := ctx.flags
+	arguments := ctx.arguments
+	if arguments == nil && len(s) >= 2 && slices.ContainsFunc(s, isKnownCommand) {
+		arguments = commandArguments(s, ctx.argsOnly)
+	}
 	for i, elem := range s {
 		elemCtx := ctx.element(elem)
-		if arguments != nil {
-			elemCtx.hide = arguments[len(ctx.command)+i]
-		}
-		if hideNextFlag && !isOption(elem) {
+		var handled bool
+		elemCtx.hide, handled = arguments[ctx.offset+i]
+		if flags.hides(elem, handled) && !isOption(elem) {
 			elemCtx.directHide = true
 			if elemCtx.directRule == "" {
 				elemCtx.directRule = "named-value"
 			}
 		}
-		hideNextFlag = flagHidesNext(elem)
 		if w.collect {
 			w.path = append(w.path, pathStep{index: i})
 		}
@@ -788,33 +808,18 @@ func (ctx walkCtx) element(elem any) walkCtx {
 	return e
 }
 
-func knownCommandList(v any) []string {
+func commandList(v any) []string {
 	switch v := v.(type) {
+	case string:
+		if v != "" {
+			return []string{v}
+		}
 	case []string:
-		if slices.ContainsFunc(v, isKnownCommand) {
-			return v
-		}
+		return v
 	case []any:
-		if list := anyStrings(v); slices.ContainsFunc(list, isKnownCommand) {
-			return list
-		}
+		return anyStrings(v)
 	}
 	return nil
-}
-
-func lastString(v any) string {
-	switch v := v.(type) {
-	case []string:
-		if len(v) > 0 {
-			return v[len(v)-1]
-		}
-	case []any:
-		if len(v) > 0 {
-			s, _ := v[len(v)-1].(string)
-			return s
-		}
-	}
-	return ""
 }
 
 func anyStrings(s []any) []string {
@@ -823,43 +828,6 @@ func anyStrings(s []any) []string {
 		list[i], _ = s[i].(string)
 	}
 	return list
-}
-
-func anyCommandArguments(cmd []string, s []any) map[int][]Finding {
-	if len(s) == 0 {
-		return nil
-	}
-	if len(cmd) == 0 {
-		if len(s) < 2 || !slices.ContainsFunc(s, func(e any) bool { arg, ok := e.(string); return ok && isKnownCommand(arg) }) {
-			return nil
-		}
-		return commandArguments(anyStrings(s))
-	}
-	if !slices.ContainsFunc(s, func(e any) bool { _, ok := e.(string); return ok }) {
-		return nil
-	}
-	all := make([]string, len(cmd)+len(s))
-	copy(all, cmd)
-	for i, e := range s {
-		all[len(cmd)+i], _ = e.(string)
-	}
-	return commandArguments(all)
-}
-
-func stringCommandArguments(cmd, s []string) map[int][]Finding {
-	if len(s) == 0 {
-		return nil
-	}
-	if len(cmd) == 0 {
-		if len(s) < 2 || !slices.ContainsFunc(s, isKnownCommand) {
-			return nil
-		}
-		return commandArguments(s)
-	}
-	all := make([]string, len(cmd)+len(s))
-	copy(all, cmd)
-	copy(all[len(cmd):], s)
-	return commandArguments(all)
 }
 
 func isMap(v any) bool {
@@ -989,7 +957,44 @@ func pairNameString(m map[string]string, valKey string) string {
 	return ""
 }
 
-func flagHidesNext(arg string) bool {
+type argumentFlags struct {
+	prev    string
+	stopped bool
+	wrapper bool
+}
+
+func (f *argumentFlags) advance(value string) {
+	if f.prev == "" {
+		switch commandName(value) {
+		case "tini", "dumb-init", "env":
+			f.wrapper = true
+		}
+	}
+	if value == "--" {
+		// For an init wrapper, the first separator introduces the child.
+		f.stopped, f.wrapper = !f.wrapper, false
+	}
+	f.prev = value
+}
+
+func (f *argumentFlags) hides(value string, handled bool) bool {
+	arg := f.prev
+	f.advance(value)
+	// Weak flags yield to the command parser (HTTPie --auth can be
+	// just a username). Keep strong flags protected in nested commands.
+	if (arg == "--auth" || arg == "--bearer") && (f.stopped || handled) {
+		return false
+	}
+	if arg == "--bearer" {
+		return len(value) >= 16 && looksRandom(value)
+	}
+	if arg == "--auth" {
+		return classWeak.fits(value)
+	}
+	return flagHidesValue(arg, value)
+}
+
+func flagHidesValue(arg, value string) bool {
 	if !strings.HasPrefix(arg, "-") {
 		return false
 	}
@@ -1001,6 +1006,10 @@ func flagHidesNext(arg string) bool {
 		return false
 	}
 	c, _ := classify(name)
+	switch c {
+	case classAbbrev, classVerifier, classDeviceCode:
+		return c.fits(value)
+	}
 	return c.likely() || c == classCode || name == "pw"
 }
 
