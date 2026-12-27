@@ -9,6 +9,8 @@ seen «-----BEGIN PRIVATE KEY-----{{base64 64}}-----END PRIVATE KEY-----» here
 seen «-----BEGIN PRIVATE KEY----- {{base64 40}}» trailing text
 {"v":"«-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,{{hex 32}}\n\n{{base64 64}}\n-----END RSA PRIVATE KEY-----»"}
 seen «-----BEGIN PGP PRIVATE KEY BLOCK-----\n{{base64 64}}\n-----END PGP PRIVATE KEY BLOCK-----» done
+-----BEGIN PRIVATE KEY----------END PRIVATE KEY-----
+sample -----BEGIN EC PRIVATE KEY----- -----END EC PRIVATE KEY----- then «-----BEGIN EC PRIVATE KEY-----{{base64 40}}-----END EC PRIVATE KEY-----»
 expected -----BEGIN PRIVATE KEY----- at the start
 files begin with -----BEGIN PRIVATE KEY----- and end with -----END PRIVATE KEY-----
 {"hint":"-----BEGIN PRIVATE KEY-----"}
