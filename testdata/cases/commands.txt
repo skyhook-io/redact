@@ -160,3 +160,12 @@ http -a 'alice:' example.org
 SCHEME=http ./server -a localhost:8080
 tool -http -a localhost:8080
 {"cmd":"http -a \"alice:«mapleRiver99»\" example.org"}
+http "-a" "alice:«mapleRiver99»" example.org
+http "--auth=alice:«mapleRiver99»" example.org
+http '--auth=alice:«$9maple!River»' example.org
+http "-A" bearer -a «{{alnum 40}}» example.org
+http -A	bearer -a«{{alnum 40}}» example.org
+http -A  bearer --auth=«{{alnum 40}}» example.org
+http "--" -a localhost:8080
+tool --name "x" http -a localhost:8080
+tool --name 'x' https -a localhost:8080

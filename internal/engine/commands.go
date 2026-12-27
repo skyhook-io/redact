@@ -187,6 +187,9 @@ func argumentsOf(args []string, first int) map[int][]Finding {
 	case "jq":
 		found := map[int][]Finding{}
 		for i := first + 1; i+2 < len(args); i++ {
+			if args[i] == "--" {
+				break
+			}
 			if args[i] != "--arg" {
 				continue
 			}
@@ -372,11 +375,13 @@ func (a *httpieAuth) hide(line string, v span, out []Finding) []Finding {
 // Do not treat the value in --scheme http -a host:port as a command.
 func httpieStart(line string, at int) bool {
 	before := strings.TrimRight(line[:at], " \t")
-	if before == "" || strings.IndexByte("$|;&>+(`\\\"'", before[len(before)-1]) >= 0 {
+	if before == "" || strings.IndexByte("$|;&>+(`", before[len(before)-1]) >= 0 {
 		return true
 	}
 	if len(before) == at {
-		return false // SCHEME=http or -http
+		// An opening quote in "http ..." is adjacent. A closing quote
+		// in tool --name "x" http -a host:port is not.
+		return strings.IndexByte(`\"'`, before[len(before)-1]) >= 0
 	}
 	before = before[max(0, len(before)-maxHarmlessLen):]
 	word := before[strings.LastIndexAny(before, " \t")+1:]
@@ -400,14 +405,27 @@ func matchHTTPie(line string, from, at int, out []Finding) ([]Finding, int) {
 			break
 		}
 		end := argumentEndUntil(line, i, "|;&)`")
-		if end == i || line[i:end] == "--" {
+		if end == i {
 			break
 		}
-		auth.read(line[i:end], i)
+		arg := span{i, end}
+		if auth.pending == "" {
+			arg = unquote(line, i, end)
+		}
+		if line[arg.start:arg.end] == "--" {
+			break
+		}
+		auth.read(line[arg.start:arg.end], arg.start)
 		i = end
 	}
 	for _, v := range auth.values {
-		out = auth.hide(line, span{v.pos + v.start, v.pos + v.end}, out)
+		value := span{v.pos + v.start, v.pos + v.end}
+		// Keep the outer single quotes for hideUser: in
+		// '--auth=alice:$pass' the dollar sign is literal.
+		if !auth.bearer && v.start > 0 && v.pos > 0 && line[v.pos-1] == '\'' && value.end < len(line) && line[value.end] == '\'' {
+			value = span{v.pos - 1, value.end + 1}
+		}
+		out = auth.hide(line, value, out)
 	}
 	return out, i
 }

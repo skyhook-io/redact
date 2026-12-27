@@ -676,6 +676,51 @@ func TestObjectCommandArgsFlags(t *testing.T) {
 			want: map[string]any{"command": []string{"https", "-Abearer"}, "args": []any{"-a" + Marker, "example.org"}},
 		},
 		{
+			name: "string_command_proxy",
+			in:   map[string]any{"command": "proxy", "args": []any{"http", "-a", "localhost:8080"}},
+			want: map[string]any{"command": "proxy", "args": []any{"http", "-a", "localhost:8080"}},
+		},
+		{
+			name: "string_command_httpie",
+			in:   map[string]any{"command": "http", "args": []string{"-a", "bob:mapleRiver99"}},
+			want: map[string]any{"command": "http", "args": []string{"-a", "bob:" + Marker}},
+		},
+		{
+			name: "string_command_curl",
+			in:   map[string]any{"command": "/usr/bin/curl", "args": []any{"-u", "bob:mapleRiver99"}},
+			want: map[string]any{"command": "/usr/bin/curl", "args": []any{"-u", "bob:" + Marker}},
+		},
+		{
+			name: "httpie_username",
+			in:   map[string]any{"command": []string{"http", "--auth"}, "args": []string{opaque, "example.org"}},
+			want: map[string]any{"command": []string{"http", "--auth"}, "args": []string{opaque, "example.org"}},
+		},
+		{
+			name: "httpie_long_bearer",
+			in:   map[string]any{"command": []string{"http", "--auth"}, "args": []string{opaque, "-A", "bearer"}},
+			want: map[string]any{"command": []string{"http", "--auth"}, "args": []string{Marker, "-A", "bearer"}},
+		},
+		{
+			name: "httpie_end_of_options",
+			in:   map[string]any{"command": []any{"http"}, "args": []any{"--", "--auth", opaque, "--bearer", opaque}},
+			want: map[string]any{"command": []any{"http"}, "args": []any{"--", "--auth", opaque, "--bearer", opaque}},
+		},
+		{
+			name: "end_of_options_across_boundary",
+			in:   map[string]any{"command": []string{"http", "--", "--auth"}, "args": []string{opaque}},
+			want: map[string]any{"command": []string{"http", "--", "--auth"}, "args": []string{opaque}},
+		},
+		{
+			name: "jq_end_of_options",
+			in:   map[string]any{"command": "jq", "args": []string{"--", "--arg", "client_secret", opaque}},
+			want: map[string]any{"command": "jq", "args": []string{"--", "--arg", "client_secret", opaque}},
+		},
+		{
+			name: "jq_literal_separator",
+			in:   map[string]any{"command": "jq", "args": []string{"--arg", "sep", "--", "--arg", "client_secret", opaque}},
+			want: map[string]any{"command": "jq", "args": []string{"--arg", "sep", "--", "--arg", "client_secret", Marker}},
+		},
+		{
 			name: "any_slices_flag_across_boundary",
 			in: map[string]any{
 				"command": []any{"docker", "login", "--password"},
