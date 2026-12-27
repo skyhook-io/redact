@@ -116,3 +116,18 @@ Authorization:
 Accept:
 - text/html
 --- end
+
+# authorization-header
+Authorization: Bearer {access-token}
+Authorization: Bearer {access_token}
+Authorization: bearer {AccessToken}
+Authorization: Bearer {TOKEN}
+{"Authorization": "Bearer {token}"}
+curl -H 'Authorization: Bearer {access-token}' https://api.example.com
+map[Authorization:[Bearer {token} Basic «YTpi»]]
+Authorization: Basic «{token»}
+Authorization: Bearer «{other»}
+Authorization: Bearer «{access-token»
+Authorization: Bearer «{token}suffix»
+Authorization: Bearer «{token»}-prod
+Authorization: Bearer «{token»}.prod

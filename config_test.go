@@ -61,22 +61,33 @@ func TestCustomRedactor(t *testing.T) {
 }
 
 func TestExplicitRulesMaskExamples(t *testing.T) {
-	fields, err := redact.New(redact.Config{Fields: []string{"api_key", "apiKey"}})
+	custom, err := redact.New(redact.Config{
+		Fields:   []string{"api_key", "apiKey", "OPENAI_API_KEY"},
+		Patterns: map[string]string{"example": "access-token"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var defaults redact.Redactor
-	known, err := defaults.WithSecrets("your_api_key", "process.env.TOKEN")
+	known, err := defaults.WithSecrets("your_api_key", "process.env.TOKEN", "your_openai_api_key", "var.billing_key", "access-token")
 	if err != nil {
 		t.Fatal(err)
 	}
-	const input = "api_key=your_api_key\nconst apiKey = process.env.TOKEN;"
-	const want = "api_key=[REDACTED]\nconst apiKey = [REDACTED];"
+	const input = `api_key=your_api_key
+const apiKey = process.env.TOKEN;
+OPENAI_API_KEY=your_openai_api_key
+api_key = var.billing_key
+Authorization: Bearer {access-token}`
+	const want = `api_key=[REDACTED]
+const apiKey = [REDACTED];
+OPENAI_API_KEY=[REDACTED]
+api_key = [REDACTED]
+Authorization: Bearer {[REDACTED]}`
 	if defaults.Contains(input) {
 		t.Fatal("built-ins flagged a placeholder or environment lookup")
 	}
-	if got := fields.Text(input); got != want {
-		t.Errorf("custom fields: %q", got)
+	if got := custom.Text(input); got != want {
+		t.Errorf("custom rules: %q", got)
 	}
 	if got := known.Text(input); got != want {
 		t.Errorf("known values: %q", got)

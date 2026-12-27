@@ -180,5 +180,20 @@
     "name": "pass_of_other_commands",
     "input": {"args": ["ffmpeg", "-i", "in.mp4", "-pass", "2", "out.mp4"]},
     "want": {"args": ["ffmpeg", "-i", "in.mp4", "-pass", "2", "out.mp4"]}
+  },
+  {
+    "name": "bearer_template_and_literal_fields",
+    "input": {
+      "Authorization": "Bearer {access-token}",
+      "Proxy-Authorization": "Bearer actual-token-123",
+      "OPENAI_API_KEY": "your_api_key",
+      "api_key": "var.billing_key"
+    },
+    "want": {
+      "Authorization": "Bearer {access-token}",
+      "Proxy-Authorization": "Bearer [REDACTED]",
+      "OPENAI_API_KEY": "[REDACTED]",
+      "api_key": "[REDACTED]"
+    }
   }
 ]

@@ -173,7 +173,8 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			strings.HasPrefix(line[val:], "import.meta.env.")) && jsEnvDeclaration.MatchString(line) {
 			return out, next
 		}
-		if isExampleAssignment(line[n.start:n.end], line[val:]) {
+		field, rhs := line[n.start:n.end], line[val:]
+		if isExampleAssignment(field, rhs) || isTerraformReference(line, field, rhs) {
 			return out, next
 		}
 	}
@@ -1418,6 +1419,23 @@ func isPublicKey(name, v string) bool {
 // in an ordinary assignment can be the credential itself.
 var jsEnvDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*(?:process\.env|import\.meta\.env)\.[A-Z][A-Z0-9_]*[ \t]*(?:;[ \t]*)?$`)
 
+// Require a standalone assignment with spaces around the equals sign.
+// A compact API_KEY=var.billing_key can be a literal environment value.
+var terraformAssignment = regexp.MustCompile(`^[ \t]*[A-Za-z_]\w*[ \t]+=[ \t]+(?:var|local)\.[a-z_][a-z_0-9]*[ \t]*$`)
+
+func isTerraformReference(line, field, rhs string) bool {
+	if len(line) > maxHarmlessLen || !(strings.HasPrefix(rhs, "var.") || strings.HasPrefix(rhs, "local.")) {
+		return false
+	}
+	v := strings.TrimRight(rhs, " \t")
+	for _, noun := range []string{"key", "token", "secret"} {
+		if strings.HasSuffix(v, "_"+noun) && hasSuffixFold(field, noun) {
+			return !saysPassword(line) && terraformAssignment.MatchString(line)
+		}
+	}
+	return false
+}
+
 var exampleFields = wordSet{"api_key", "api_token", "access_token", "auth_token", "refresh_token", "token", "client_secret", "api_secret", "secret_key"}
 
 // isExampleAssignment recognizes documentation like apiKey = "your_api_key".
@@ -1459,15 +1477,42 @@ func isExampleAssignment(field, rhs string) bool {
 		return false
 	}
 	rest = bytes.TrimSuffix(rest, []byte("_here"))
-	if len(rest) > len("refresh_token") {
+	if len(rest) <= len("refresh_token") {
+		key := string(rest)
+		if exampleFields.has(key) {
+			left, right, split := strings.Cut(key, "_")
+			if eqFold(field, key) || split && (eqFold(field, left+right) || eqFold(field, left+"-"+right)) {
+				return true
+			}
+		}
+	}
+	return isProviderExample(field, rest)
+}
+
+// OPENAI_API_KEY admits your_api_key and your_openai_api_key, never
+// another provider or a generic suffix like your_key or your_token.
+func isProviderExample(field string, key []byte) bool {
+	var buf [maxNameLen]byte
+	if len(field) == 0 || len(field) > len(buf) || !isAlpha(field[0]) || saysPassword(field) {
 		return false
 	}
-	key := string(rest)
-	if !exampleFields.has(key) {
-		return false
+	for i := 0; i < len(field); i++ {
+		c := lowerASCII(field[i])
+		if c == '-' {
+			c = '_'
+		}
+		if !isWord(c) || i > 0 && c == '_' && buf[i-1] == '_' {
+			return false
+		}
+		buf[i] = c
 	}
-	left, right, split := strings.Cut(key, "_")
-	return eqFold(field, key) || split && (eqFold(field, left+right) || eqFold(field, left+"-"+right))
+	name := buf[:len(field)]
+	for _, family := range exampleFields {
+		if family != "token" && len(name) > len(family)+1 && bytes.HasSuffix(name, []byte("_"+family)) {
+			return bytes.Equal(key, []byte(family)) || bytes.Equal(key, name) && !strings.ContainsAny(field, "0123456789")
+		}
+	}
+	return false
 }
 
 // Match only complete expressions. A dotted credential or a plain identifier

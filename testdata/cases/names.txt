@@ -1418,3 +1418,32 @@ Password: **hunter2
 **Password:** example123 password=«hunter2»
 **Username:** hunter2
 **Password policy:** 12chars
+
+# named-value
+OPENAI_API_KEY=your_api_key
+OPENAI_API_KEY=your_openai_api_key
+X-API-KEY='insert-your-api-key-here'
+billing_client_secret=your_client_secret
+OPENAI_API_KEY=«your_other_api_key»
+OPENAI_API_KEY=«your_api_key_123»
+OPENAI_API_KEY=«your_api_key» extra
+OPENAI_API_TOKEN=«your_api_key»
+MY_TOKEN=«your_token»
+MY_PASSWORD_API_KEY=«your_api_key»
+api_key = var.billing_key
+api_key = local.billing_key
+access_token = local.billing_token
+client_secret = var.billing_secret
+api_key = «var.billing_token»
+api_key=«var.billing_key»
+password = «var.billing_key»
+api_key = "«var.billing_key»"
+api_key = «var.billing_key»;
+api_key = «var.password_key»
+api_key = «var.example_key_123»
+api_key = «data.billing_key»
+INFO api_key = «var.billing_key»
+OPENAI_API_KEY="your_openai_api_key";
+OPENAI_API_KEY=«your_key»
+OPENAI_API_KEY=«your_api_token»
+api_key = «var.billing_key» || other
