@@ -144,3 +144,13 @@ RESULT=$(http -a alice:«mapleRiver99» example.org)
 run: http -a alice:«mapleRiver99» example.org
   - http -a alice:«mapleRiver99» example.org
 sudo http -a alice:«mapleRiver99» example.org
+http -aalice:«mapleRiver99» example.org
+https -Abearer -a«{{alnum 40}}» example.org
+http -A bearer -a«{{alnum 40}}» example.org
+http	-a bob:«mapleRiver99» example.org
+https	-a bob:«mapleRiver99» example.org
+env MODE=test http -a alice:«mapleRiver99» example.org
+time http -a alice:«mapleRiver99» example.org
+xargs https -a alice:«mapleRiver99» example.org
+$(http -A bearer -a ${TOKEN})
+http ${URL}|grep -a user:pattern

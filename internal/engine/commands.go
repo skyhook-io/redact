@@ -58,7 +58,7 @@ func commandDetectors() []detector {
 		},
 		{
 			id:      "httpie-credentials",
-			anchors: []string{"http ", "https "},
+			anchors: []string{"http ", "https ", "http\t", "https\t"},
 			match:   matchHTTPie,
 		},
 		{
@@ -328,18 +328,24 @@ func (a *httpieAuth) read(arg string, pos int) {
 	flag, start := a.pending, 0
 	a.pending = ""
 	if flag == "" {
-		var joined bool
-		flag, _, joined = strings.Cut(arg, "=")
-		switch flag {
-		case "-A", "--auth-type", "-a", "--auth":
+		switch {
+		case strings.HasPrefix(arg, "-a"), strings.HasPrefix(arg, "-A"):
+			flag = arg[:2]
+		case arg == "--auth" || strings.HasPrefix(arg, "--auth="):
+			flag = "--auth"
+		case arg == "--auth-type" || strings.HasPrefix(arg, "--auth-type="):
+			flag = "--auth-type"
 		default:
 			return
 		}
-		if !joined {
+		start = len(flag)
+		if start == len(arg) {
 			a.pending = flag
 			return
 		}
-		start = len(flag) + 1
+		if arg[start] == '=' {
+			start++
+		}
 	}
 	v := unquote(arg, start, len(arg))
 	if flag == "-A" || flag == "--auth-type" {
@@ -362,14 +368,28 @@ func (a *httpieAuth) hide(line string, v span, out []Finding) []Finding {
 	return out
 }
 
-func matchHTTPie(line string, from, at int, out []Finding) ([]Finding, int) {
+// Do not treat the value in --scheme http -a host:port as a command.
+func httpieStart(line string, at int) bool {
 	before := strings.TrimRight(line[:at], " \t")
-	wrapped := len(before) >= 4 && (strings.HasSuffix(before, "sudo") || strings.HasSuffix(before, "run:")) && startsLine(before, len(before)-4)
-	if !wrapped && !startsLine(line, at) && strings.IndexByte("$|;&>+(`\\\"'", before[len(before)-1]) < 0 {
+	if before == "" || strings.IndexByte("$|;&>+(`\\\"'", before[len(before)-1]) >= 0 {
+		return true
+	}
+	before = before[max(0, len(before)-maxHarmlessLen):]
+	word := before[strings.LastIndexAny(before, " \t")+1:]
+	switch word {
+	case "-", "run:", "sudo", "time", "env", "xargs":
+		return true
+	}
+	key, _, ok := strings.Cut(word, "=")
+	return ok && len(key) > 0 && !isDigit(key[0]) && strings.Trim(key, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == ""
+}
+
+func matchHTTPie(line string, from, at int, out []Finding) ([]Finding, int) {
+	if !httpieStart(line, at) {
 		return out, at + 4
 	}
 	var auth httpieAuth
-	i := at + strings.IndexByte(line[at:], ' ')
+	i := at + strings.IndexAny(line[at:], " \t")
 	for {
 		i = skipHSpace(line, i)
 		if i >= len(line) || strings.IndexByte("|;&)`#\\", line[i]) >= 0 {

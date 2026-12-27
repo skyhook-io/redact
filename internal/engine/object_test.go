@@ -671,6 +671,11 @@ func TestObjectCommandArgsFlags(t *testing.T) {
 			want: map[string]any{"image": "proxy", "args": []any{"http", "-a", "0.0.0.0:8080"}},
 		},
 		{
+			name: "attached_httpie_flags",
+			in:   map[string]any{"command": []string{"https", "-Abearer"}, "args": []any{"-a" + opaque, "example.org"}},
+			want: map[string]any{"command": []string{"https", "-Abearer"}, "args": []any{"-a" + Marker, "example.org"}},
+		},
+		{
 			name: "any_slices_flag_across_boundary",
 			in: map[string]any{
 				"command": []any{"docker", "login", "--password"},

@@ -218,8 +218,9 @@ func argumentEnd(line string, i int) int {
 
 func argumentEndUntil(line string, i int, stops string) int {
 	for i < len(line) && !isSpace(line[i]) && strings.IndexByte(stops, line[i]) < 0 {
-		if i = scanTemplatePrefix(line, i); i == len(line) {
-			break
+		if j := scanTemplatePrefix(line, i); j > i {
+			i = j
+			continue
 		}
 		if v, after, ok := quoted(line, i); ok {
 			if v.start == len(line) || isSpace(line[v.start]) || strings.IndexByte(",;)}]\\", line[v.start]) >= 0 {

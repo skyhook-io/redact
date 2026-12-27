@@ -35,7 +35,15 @@ func (c class) likely() bool { return c >= classToken }
 
 // nameAnchors are the literals, in lower case, one of which every name that
 // classify calls weak or strong contains. TestNameAnchors checks that.
-var nameAnchors = []string{"pass", "pwd", "pw=", "pw:", "pw ", `pw"`, "sec", "tok", "key", "auth", "bearer", "rifier", "assertion", "ce_code", "ce-code", "cecode", "ce.code", "cred", "phrase", "_pw", "-pw", "psw", "psk", "rootpw", "bindpw", "_pat", "-pat", "bw_session", "otp", "sonar.login", "sonar_login"}
+var nameAnchors = []string{"pass", "pwd", "pw=", "pw:", "pw ", `pw"`, "secret", "token", "key", "auth", "bearer", "sec=", "cred", "phrase", "_pw", "-pw", "psw", "psk", "rootpw", "bindpw", "_pat", "-pat", "bw_session", "otp", "sonar.login", "sonar_login",
+	// Avoid bare "sec", which consumes "Security" before the scanner reads
+	// "Security token". Match the separator or end of the preceding word.
+	"_sec", "-sec", ".sec", "tsec", "ppsec",
+	"_tok", "-tok", ".tok", "sstok", "pitok", "shtok", // auth and bearer are covered above
+	"e_verifier", "e-verifier", "e.verifier", "deverifier",
+	"t_assertion", "t-assertion", "t.assertion", "tassertion",
+	"ce_code", "ce-code", "ce.code", "cecode",
+}
 
 // codeAnchors are the same for names of one-time codes. They are a detector of
 // their own because all anchors of one are looked up at the same place in them,

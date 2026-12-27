@@ -24,8 +24,16 @@ func matchStandaloneBearer(line string, from, at int, out []Finding) ([]Finding,
 		return out, end
 	}
 	// In HTTPie, "bearer" names the scheme. Keep the next flag visible.
-	if (strings.HasSuffix(line[:at], "--auth-type=") || strings.HasSuffix(line[:at], "--auth-type ") || strings.HasSuffix(line[:at], "-A ")) && strings.HasPrefix(line[valStart:], "--auth=") {
-		valStart += len("--auth=")
+	if strings.HasSuffix(line[:at], "--auth-type=") || strings.HasSuffix(line[:at], "--auth-type ") || strings.HasSuffix(line[:at], "-A ") {
+		switch {
+		case strings.HasPrefix(line[valStart:], "--auth="):
+			valStart += len("--auth=")
+		case strings.HasPrefix(line[valStart:], "-a"):
+			valStart += 2
+			if valStart < len(line) && line[valStart] == '=' {
+				valStart++
+			}
+		}
 		if valStart < len(line) && line[valStart] == '\'' {
 			valStart++
 		}
