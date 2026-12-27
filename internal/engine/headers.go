@@ -160,6 +160,15 @@ func parseAuthValue(line string, pos int, out []Finding) ([]Finding, int) {
 	return parseCredentials(line, pos, out)
 }
 
+var bearerTemplates = wordSet{"{token}", "{access-token}", "{access_token}", "{accesstoken}"}
+
+func isBearerTemplate(line string, start, end int) bool {
+	if end >= len(line) || line[end] != '}' || !bearerTemplates.has(line[start:end+1]) {
+		return false
+	}
+	return end+1 == len(line) || isSpace(line[end+1]) || strings.IndexByte("\"'`],;)", line[end+1]) >= 0
+}
+
 func parseCredentials(line string, pos int, out []Finding) ([]Finding, int) {
 	end := scanHeaderCred(line, pos)
 	scheme := line[pos:end]
@@ -176,6 +185,11 @@ func parseCredentials(line string, pos int, out []Finding) ([]Finding, int) {
 		credEnd := scanHeaderCred(line, start)
 		if v, after, ok := quoted(line, start); ok && v.end < after {
 			start, credEnd = v.start, v.end
+		}
+		// scanHeaderCred stops before the closing brace. Consume it as part
+		// of the template so a list can continue with another credential.
+		if line[start] == '{' && eqFold(scheme, "bearer") && isBearerTemplate(line, start, credEnd) {
+			return out, credEnd + 1
 		}
 		if eqFold(scheme, "oauth") && strings.HasPrefix(line[start:], "oauth_") {
 			return scanAuthParams(line, end, len(line), "oauth_signature", out) // OAuth 1.0
