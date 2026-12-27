@@ -16,6 +16,7 @@ func contextDetectors() []detector {
 		{id: "one-time-code-in-text", anchors: []string{"code is"}, fold: true, match: matchCodeSentence},
 		{id: "foreign-name", anchors: foreignNames, match: matchForeignName},
 		{id: "authorization-header", anchors: []string{"authorization", "bearer"}, fold: true, match: matchAuthorizationHeader},
+		{id: "query-code", anchors: []string{"?code=", "&code=", "&amp;code=", `\u0026code=`}, fold: true, match: matchQueryCode},
 		{id: "url-password", anchors: []string{"://", `:\/\/`}, match: matchURLPassword},
 		{id: "cookie", anchors: []string{"cookie"}, fold: true, match: matchCookie},
 		{id: "session-id", anchors: []string{"session", "sid=", "sid:", `sid"`}, fold: true, match: matchSessionID},
@@ -30,6 +31,23 @@ func contextDetectors() []detector {
 		{id: "encoded-secret", anchors: []string{"ZXlK", "LS0tLS1CRUdJTi", "BEGIN%20", "BEGIN+"}, match: matchEncoded},
 		{id: "putty-key", anchors: []string{"Private-Lines:", "Private-MAC:"}, match: matchPuTTY},
 	}
+}
+
+// matchQueryCode only looks at query parameters. A plain code field
+// could just as easily be a status or error code.
+func matchQueryCode(line string, from, at int, out []Finding) ([]Finding, int) {
+	// All anchors end with '='.
+	start := at + strings.IndexByte(line[at:], '=') + 1
+	size := opaqueLength(line[start:])
+	if size == 0 {
+		return out, start
+	}
+	end := start + size
+	// Don't mask just the start of a longer or percent-encoded value.
+	if !opaqueBoundary(line, end) {
+		return out, start
+	}
+	return append(out, Finding{Start: start, End: end}), end
 }
 
 // matchCookie reads Cookie: and Set-Cookie: headers, also as a JSON field or as
