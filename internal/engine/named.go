@@ -155,20 +155,9 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if f == formColon && (isURLUser(line, start) || val == end+1 && start > 1 && line[start-1] == '/' && isWord(line[start-2])) {
 		return out, next // https://x-access-token:…@host, image: example/access-token:v1
 	}
-	if !n.holdsSecret(line, f, val) {
-		// "API key: …": the words before it complete the name.
-		if n.quote == 0 && f != formFlag && (f != formSpace || isAlpha(line[n.start])) && n.joined(line, from) {
-			n.unsure = true
-			if n.weak = f == formSpace; n.weak {
-				n.class = classToken
-			}
-		} else if f != formSpace {
-			n.unsure = true
-			n.weak = true
-			n.env = n.start < n.end-4 && isAllUpperName(line[n.start:n.end])
-		} else {
-			return out, next
-		}
+	original := n
+	if !n.classifyValue(line, from, f, val) {
+		return out, next
 	}
 	if outer, _ := n.outer(); line[val] == '[' && c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) && isBlank(line[val+1:]) {
 		return append(out, Finding{Start: end, End: end, opens: opensValue}), next
@@ -201,7 +190,34 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			}
 		}
 	}
-	return hideValue(line, val, f, n, out, next)
+	before := len(out)
+	out, next = hideValue(line, val, f, n, out, next)
+	// Keep the normal resume position. A name inside the fallback can
+	// protect a second value beyond the closing quote.
+	if f == formAssign || f == formColon || f == formField {
+		out = original.hideFallback(line, from, val, f, out, before)
+	}
+	return out, next
+}
+
+// classifyValue applies the field's confidence rules at a particular value.
+func (n *name) classifyValue(line string, from int, f form, val int) bool {
+	if !n.holdsSecret(line, f, val) {
+		// "API key: …": the words before it complete the name.
+		if n.quote == 0 && f != formFlag && (f != formSpace || isAlpha(line[n.start])) && n.joined(line, from) {
+			n.unsure = true
+			if n.weak = f == formSpace; n.weak {
+				n.class = classToken
+			}
+		} else if f != formSpace {
+			n.unsure = true
+			n.weak = true
+			n.env = n.start < n.end-4 && isAllUpperName(line[n.start:n.end])
+		} else {
+			return false
+		}
+	}
+	return true
 }
 
 // hideList hides what is in the list that starts at line[at:], as JSON, YAML or
@@ -1479,6 +1495,46 @@ func isPublicKey(name, v string) bool {
 	return strings.HasPrefix(v, "FLWPUBK") && (eqFold(name, "api_key") || eqFold(name, "apikey") || eqFold(name, "api-key")) && flutterwavePublicKey.MatchString(v)
 }
 
+// Only consider one literal after a JS environment lookup or a PHP lookup.
+// Keep this separate from hideValue, which can run on a truncated prefix.
+var fallbackStart = regexp.MustCompile(`^(?:(?:process\.env|import\.meta\.env)\.[A-Za-z_]\w*[ \t]*(?:\|\||\?\?)|` + phpAccess + `[ \t]*\?\?)[ \t]*["']`)
+
+func (n name) hideFallback(line string, from, val int, f form, out []Finding, before int) []Finding {
+	limit := min(len(line), val+maxHarmlessLen)
+	val = skipHSpace(line[:limit], val)
+	rhs := line[val:limit]
+	if !strings.HasPrefix(rhs, "process.env.") && !strings.HasPrefix(rhs, "import.meta.env.") && !strings.HasPrefix(rhs, "$") {
+		return out
+	}
+	prefix := fallbackStart.FindString(rhs)
+	if prefix == "" {
+		return out
+	}
+	start := val + len(prefix)
+	end, after := scanQuoted(line, start, line[start-1], 0)
+	if end == start || end == after || strings.Contains(line[start:end], "\\") {
+		return out
+	}
+	// The unquoted value scan can end inside $cfg['key'] or inside
+	// the fallback in X||'two words'. Finish the part it already hid.
+	for i := before; i < len(out); i++ {
+		m := &out[i]
+		if m.Start <= val && m.End >= start {
+			m.End = max(m.End, after)
+			return out
+		}
+		if rhs[0] == '$' && m.Start == val && m.End > val {
+			lookup, _, _ := strings.Cut(prefix, "??")
+			m.End = max(m.End, val+len(strings.TrimRight(lookup, " \t")))
+		}
+	}
+	v := line[start:end]
+	if !n.classifyValue(line, from, f, start-1) || n.publicKeyValue(line, f, v, after) || IsMarker(v) || isEncrypted(v) || n.keeps(v, f) {
+		return out
+	}
+	return append(out, Finding{Start: start, End: end})
+}
+
 // An unquoted environment lookup in a declaration is code. The same bytes
 // in an ordinary assignment can be the credential itself.
 var jsEnvDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*(?:process\.env|import\.meta\.env)\.[A-Z][A-Z0-9_]*[ \t]*(?:;[ \t]*)?$`)
@@ -1500,9 +1556,11 @@ func isTerraformReference(line, field, rhs string) bool {
 	return false
 }
 
+const phpAccess = `\$[A-Za-z_]\w*(?:->[A-Za-z_]+|\['[A-Za-z_]+'\]|\["[A-Za-z_]+"\])`
+
 // A PHP variable assignment or associative array entry, with one lookup.
 // A plain API_KEY=$foo in a log may itself be the credential.
-var phpLookup = regexp.MustCompile(`^\$[A-Za-z_]\w*(?:->[A-Za-z_]+|\['[A-Za-z_]+'\]|\["[A-Za-z_]+"\])[ \t]*(?:[,;)\]]+(?:[ \t]|$)|$)`)
+var phpLookup = regexp.MustCompile(`^` + phpAccess + `[ \t]*(?:[,;)\]]+(?:[ \t]|$)|$)`)
 
 func isPHPReference(line string, n name, val int) bool {
 	if line[val] != '$' || len(line) > maxHarmlessLen {

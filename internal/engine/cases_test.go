@@ -484,3 +484,24 @@ func TestReferenceLength(t *testing.T) {
 		}
 	}
 }
+
+func TestFallbackBoundaries(t *testing.T) {
+	const prefix = "const apiKey = "
+	const lookup = "process.env.API_KEY || "
+	for _, width := range []int{127, 128, 129, 255, 256, 257} {
+		start := prefix + lookup + strings.Repeat(" ", width-len(lookup)-1) + "'"
+		value := strings.Repeat("blueSky41", 1024)
+		in, want := start+value+"'", start+Marker+"'"
+		if width > maxHarmlessLen {
+			want = in
+		}
+		if Text(in) != want || stream(in) != want {
+			t.Errorf("wrong fallback at byte %d", width)
+		}
+	}
+	// The inner token= also protects the concatenated string.
+	in := prefix + lookup + "'token=' + 'Abc12345xyz'"
+	if got := Text(in); strings.Contains(got, "Abc12345xyz") || strings.Contains(got, "token=") || !strings.HasPrefix(got, prefix+lookup) {
+		t.Errorf("nested finding lost: %q", got)
+	}
+}

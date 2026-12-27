@@ -1529,3 +1529,33 @@ app-security token: «maple7river»
 "Security token": "«hunter2»"
 "Secondary password": "«hunter2»"
 Security token: «maple7river»
+
+# named-value
+const apiKey = process.env.API_KEY || "«demo-9876»"
+const apiKey = «process.env.TOKEN» || "«demo-9876»"
+dbPassword= process.env.PASS ?? '«hunter234»'
+"apiKey": import.meta.env.API_KEY ?? '«mapleRiver99»'
+  token: process.env.TOKEN || '«hunter2»'
+$api_key = «$this->api_key» ?? '«mapleRiver99»';
+'api_key' => «$cfg['api_key']» ?? '«mapleRiver99»',
+$password = «$_ENV['PASSWORD']» ?? "«mapleRiver99»";
+const apiKey = process.env.API_KEY || '«example1234»'; password=«blueHorse887»
+const password = process.env.DB_PASSWORD || "«x»"
+const stripeKey = process.env.STRIPE_KEY ?? '«{{alnum 40}}»'
+secret = process.env.SECRET || '«{{alnum 40}}»'
+const apiKey = process.env.API_KEY || 'undefined'
+const apiKey = process.env.API_KEY || '[MASKED]'
+const apiKey = process.env.API_KEY || ''
+const mode = process.env.MODE || 'debug'
+{"message":"const apiKey = process.env.API_KEY || 'abc","next":"don't touch"}
+const apiKey=«process.env.API_KEY||'correct horse'»
+const apiKey=«process.env.API_KEY??'mapleRiver99'»
++ const apiKey = process.env.API_KEY || "«MapleRiver234»"; // fallback
+const apiKey = process.env.API_KEY || "unclosed
+const password = process.env.DB_PASSWORD || "«admin»"
+apiKey = process.env.API_KEY || 'ENC[opaque]'
+$api_key = «$cfg["api_key"]» ?? '«mapleRiver99»';
+const apiKey = process.env.API_KEY || "«demo-9876»"; apiKey = process.env.API_KEY || "«other-123»"
+const apiKey = process.env.API_KEY || "a\"quote"
+const apiKey = process.env.API_KEY || '[REDACTED]'
+const apiKey = process.env.API_KEY || "«correct horse»"
