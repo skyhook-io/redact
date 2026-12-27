@@ -156,3 +156,16 @@ func TestCompoundFields(t *testing.T) {
 		}
 	}
 }
+
+func TestQueryCodeObject(t *testing.T) {
+	code := strings.Repeat("aG8y", 8)
+	obj := map[string]any{"url": "/cb?code=" + code + "&state=keep", "code": code}
+	got, err := Object(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := got.(map[string]any)
+	if m["url"] != "/cb?code="+Marker+"&state=keep" || m["code"] != code {
+		t.Errorf("got %v", m)
+	}
+}
