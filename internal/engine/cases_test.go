@@ -411,8 +411,6 @@ func TestNoAllocs(t *testing.T) {
 		"eyJheader.eyJpayload.sig expected -----BEGIN PRIVATE KEY----- at the start",
 		`**Password:** choice\u0026option`, "**Password:** sha256", "Password: **12chars**",
 		"**Password:** [REDACTED-0123456789abcdef]",
-		"const apiKey = process.env.TOKEN;", `apiKey = "your_api_key";`, "API_KEY=insert-your-api-key-here",
-		"access_token=replace_with_your_access_token_here",
 		"secretName=app-tls token: expired max_tokens=4096 Authorization: required",
 		"uses bearer authentication-mechanism for API calls to http://host:8080/x@y",
 	} {

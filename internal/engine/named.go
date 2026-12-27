@@ -169,7 +169,8 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	}
 	// Check the complete assignment before hideValue can probe a shortened line.
 	if f == formAssign && n.class.likely() && !n.unsure && !n.weak {
-		if len(line) <= maxHarmlessLen && (line[val] == 'p' || line[val] == 'i') && jsEnvDeclaration.MatchString(line) {
+		if len(line) <= maxHarmlessLen && (strings.HasPrefix(line[val:], "process.env.") ||
+			strings.HasPrefix(line[val:], "import.meta.env.")) && jsEnvDeclaration.MatchString(line) {
 			return out, next
 		}
 		if isExampleAssignment(line[n.start:n.end], line[val:]) {
@@ -1415,7 +1416,7 @@ func isPublicKey(name, v string) bool {
 
 // An unquoted environment lookup in a declaration is code. The same bytes
 // in an ordinary assignment can be the credential itself.
-var jsEnvDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*(?:process\.env|import\.meta\.env)\.[A-Z][A-Z0-9_]*[ \t]*;?[ \t]*$`)
+var jsEnvDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*(?:process\.env|import\.meta\.env)\.[A-Z][A-Z0-9_]*[ \t]*(?:;[ \t]*)?$`)
 
 var exampleFields = wordSet{"api_key", "api_token", "access_token", "auth_token", "refresh_token", "token", "client_secret", "api_secret", "secret_key"}
 

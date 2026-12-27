@@ -618,6 +618,7 @@ api_key=«replace_with_your_token»
 api_key=«your_api_key_here_123»
 api_key: «your_api_key»
 access_token=enter_your_access_token
+access_token=replace_with_your_access_token_here
 clientSecret=replace-your-client-secret
 password=«your_api_key»
 DB_PASSWORD=«your_password»
