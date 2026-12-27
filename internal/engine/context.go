@@ -213,7 +213,11 @@ func matchCurl(line string, from, at int, out []Finding) ([]Finding, int) {
 // argumentEnd returns the end of the shell argument at i, which can have quoted
 // parts. A quote that closes what the command itself is in ends it.
 func argumentEnd(line string, i int) int {
-	for i < len(line) && !isSpace(line[i]) {
+	return argumentEndUntil(line, i, "")
+}
+
+func argumentEndUntil(line string, i int, stops string) int {
+	for i < len(line) && !isSpace(line[i]) && strings.IndexByte(stops, line[i]) < 0 {
 		if i = scanTemplatePrefix(line, i); i == len(line) {
 			break
 		}

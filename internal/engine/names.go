@@ -12,14 +12,17 @@ import (
 type class uint8
 
 const (
-	classNone      class = iota // says nothing: MAX_TOKENS, publicKey, replicas
-	classReference              // says where a secret is: secretName, tokenSecretRef, PASSWORD_FILE
-	classCode                   // a one-time code: otp, verification_code
-	classWeak                   // may hold a secret: a bare key, pass, auth or credentials
-	classPass                   // a bare pass or pwd: a password, a test that passed, a directory
-	classSecret                 // a bare secret, which is often the name of a Kubernetes Secret
-	classToken                  // a bare token
-	classStrong                 // holds a secret: password, clientSecret, API_KEY
+	classNone       class = iota // says nothing: MAX_TOKENS, publicKey, replicas
+	classReference               // says where a secret is: secretName, tokenSecretRef, PASSWORD_FILE
+	classCode                    // a one-time code: otp, verification_code
+	classDeviceCode              // OAuth device_code or a hardware model
+	classVerifier                // PKCE code_verifier
+	classAbbrev                  // abbreviated secret or token, only with a generated value
+	classWeak                    // may hold a secret: a bare key, pass, auth or credentials
+	classPass                    // a bare pass or pwd: a password, a test that passed, a directory
+	classSecret                  // a bare secret, which is often the name of a Kubernetes Secret
+	classToken                   // a bare token
+	classStrong                  // holds a secret: password, clientSecret, API_KEY
 )
 
 // maybe reports whether the value may be a secret: enough for an environment
@@ -32,7 +35,7 @@ func (c class) likely() bool { return c >= classToken }
 
 // nameAnchors are the literals, in lower case, one of which every name that
 // classify calls weak or strong contains. TestNameAnchors checks that.
-var nameAnchors = []string{"pass", "pwd", "pw=", "pw:", "pw ", `pw"`, "secret", "token", "key", "auth", "bearer", "sec=", "cred", "phrase", "_pw", "-pw", "psw", "psk", "rootpw", "bindpw", "_pat", "-pat", "bw_session", "otp", "sonar.login", "sonar_login"}
+var nameAnchors = []string{"pass", "pwd", "pw=", "pw:", "pw ", `pw"`, "sec", "tok", "key", "auth", "bearer", "rifier", "assertion", "ce_code", "ce-code", "cecode", "ce.code", "cred", "phrase", "_pw", "-pw", "psw", "psk", "rootpw", "bindpw", "_pat", "-pat", "bw_session", "otp", "sonar.login", "sonar_login"}
 
 // codeAnchors are the same for names of one-time codes. They are a detector of
 // their own because all anchors of one are looked up at the same place in them,
@@ -182,6 +185,15 @@ func classify(name string) (c class, plural bool) {
 			return classStrong, plural
 		}
 		return classWeak, plural
+	case eqFold(last, "verifier") && eqFold(prev, "code"):
+		return classVerifier, plural
+	case eqFold(last, "assertion") && eqFold(prev, "client"):
+		return classStrong, plural
+	case eqFold(last, "code") && eqFold(prev, "device"):
+		return classDeviceCode, plural
+	case eqFold(last, "sec") && (eqFold(prev, "client") || eqFold(prev, "app")),
+		eqFold(last, "tok") && abbreviatedTokens.has(prev):
+		return classAbbrev, plural
 	}
 	return classNone, false
 }
@@ -229,7 +241,8 @@ var (
 	referenceSecrets = wordSet{"existing", "pull", "tls", "image", "from", "target", "source", "cert", "certificate"}
 	strongSecrets    = wordSet{"client", "app", "shared", "consumer", "webhook", "signing", "jwt", "hmac", "api", "cookie",
 		"session", "oauth", "oauth2", "oidc", "token", "access", "auth", "hook", "bot", "master", "encryption", "admin"}
-	strongTokens = wordSet{"access", "api", "auth", "bearer", "refresh", "session", "id", "csrf", "xsrf", "security", "secret",
+	abbreviatedTokens = wordSet{"access", "api", "auth", "bearer", "refresh"}
+	strongTokens      = wordSet{"access", "api", "auth", "bearer", "refresh", "session", "id", "csrf", "xsrf", "security", "secret",
 		"bot", "app", "user", "admin", "personal", "deploy", "registry", "github", "gitlab", "slack", "vault", "npm", "oauth",
 		"oauth2", "service", "webhook", "registration", "join", "bootstrap", "login", "identity", "private"}
 	strongKeys = wordSet{"api", "private", "secret", "access", "encryption", "signing", "license", "master", "account",

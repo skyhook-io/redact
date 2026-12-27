@@ -120,3 +120,24 @@ kubectl create configmap cfg --from-literal=host=abc && kubectl create secret ge
 redis-cli --pass=«my-redis-pass» PING
 # kubectl-secret
 kubectl create configmap cfg --from-literal=url='http://a?x=1&y=2' --from-literal=host=abc
+
+# httpie-credentials
+http -a alice:«mapleRiver99» example.org
+https -A bearer -a «{{alnum 40}}» example.org
+http --auth 'alice:«a long password!»' example.org
+http --auth-type=bearer --auth=«{{alnum 40}}» example.org
+http -a alice example.org
+http -a alice:$PASSWORD example.org
+http -A bearer -a "$TOKEN" example.org
+http GET example.org && grep -a user:pattern
+somehttp -a alice:query example.org
+http -a alice: example.org
+http -a alice:«mapleRiver99:» example.org
+http -a «my-test-token» -A bearer example.org
+http -- --auth bob:thing
+tool --scheme http -a localhost:8080
+http --auth-type=bearer --auth='«{{alnum 40}}»' example.org
+http -a alice:«mapleRiver99»;http -a bob:«blueRiver99»
+http -a 'alice:«red;blue&green»' example.org
+RESULT=$(http -a alice:«mapleRiver99» example.org)
+{"cmd":"http -a alice:«mapleRiver99» example.org"}

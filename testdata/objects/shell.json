@@ -17,5 +17,20 @@
       "Authorization":"Bearer [REDACTED]",
       "client_secret":"[REDACTED]"
     }
+  },
+  {
+    "name": "oauth_fields_and_abbreviated_credentials",
+    "input": {
+      "env": [{"name":"CLIENT_SEC","value":"{{alnum 40}}"},{"name":"AUTH_TOK","value":"0123456789abcdef0123456789abcdef01234567"}],
+      "access_tok":"{{alnum 40}}","app_sec":"{{alnum 40}}","timeout_sec":60,
+      "code_verifier":"{{url64 64}}","client_assertion":"{{base64 64}}","device_code":"{{alnum 40}}",
+      "hardware":{"device_code":"SM-G991B"},"device":{"device_code":7}
+    },
+    "want": {
+      "env": [{"name":"CLIENT_SEC","value":"[REDACTED]"},{"name":"AUTH_TOK","value":"0123456789abcdef0123456789abcdef01234567"}],
+      "access_tok":"[REDACTED]","app_sec":"[REDACTED]","timeout_sec":60,
+      "code_verifier":"[REDACTED]","client_assertion":"[REDACTED]","device_code":"[REDACTED]",
+      "hardware":{"device_code":"SM-G991B"},"device":{"device_code":7}
+    }
   }
 ]

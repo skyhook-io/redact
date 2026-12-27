@@ -12,6 +12,8 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 - **A random-looking string on its own**, such as `deepgram = 3f9a…`. It has the same shape as a request id or a commit hash.
 - **A readable value after a bare `secret`, `token:` or `key`**, such as `secret=Sommerberlin42`. There it is often a name or a word. After `DB_SECRET=` it is hidden.
+- **Abbreviated names** such as `client_sec`, `app_sec`, `access_tok` and `refresh_tok` only trigger masking for generated-looking values of at least 32 characters. A short value, hex string or UUID can pass through.
+- **OAuth codes.** The `code_verifier` rule looks for at least 43 characters, the [PKCE minimum](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.1). The `device_code` rule looks for generated values of at least 20 characters so hardware model numbers stay readable.
 - **A session id that is short or only digits**, such as `sid=abc123`, and the value of other names that end in `id`.
 - **A value after `pw`,** unless it has at least 8 characters, with letters and digits. The name also stands for a pulse width or a `PrintWriter`.
 - **A value that starts with `=`**, as in `password==a3J8…`: it looks like a comparison. After a name in all caps, where `env` and `docker inspect` print one, it is hidden if it is clearly a password. With characters such as `-`, `_` or `#` in it, it stays.
@@ -28,7 +30,7 @@ Use `Object` or `--json` for JSON and parsed manifests. They check structured fi
 - **Terraform references.** On a line by itself, `api_key = var.billing_key` stays readable. The same rule applies to `local.` references. It requires spaces around `=` and matching endings like `_key`, `_token` or `_secret`. It excludes password fields.
 - **JavaScript environment lookups.** A declaration like `const apiKey = process.env.TOKEN;` stays readable. A fallback like `|| "demo-9876"` can contain a literal that text mode misses.
 - **Custom fields with a colon** can have multiword values, so `pin: 1 status=500` may hide the status too. Text mode can miss fields in nested lists and later lines of a multiline assignment such as `internal_ref = [`. For change records, it can miss the second value in multiline YAML or after a long inline container. If the first container repeats the field name, the scan of a second list is bounded and may miss later items. Use `Object` or `--json` for structured data.
-- **A command written as a list**, such as `["redis-cli", "-a", "…"]`.
+- **A command written as a list**, such as `["redis-cli", "-a", "…"]`. Use `--json` for a Pod’s `command` and `args`. It also understands split flags like `--bearer`, `jq --arg client_secret` and HTTPie’s `-a user:password`. For jq and HTTPie, put the executable first in the list.
 - **A value before its name:** `{"value": "…", "name": "DB_PASSWORD"}`.
 - **Some forms of a Kubernetes Secret:**
   - YAML on one line with braces, `{kind: Secret, data: {…}}`, or with its `data` in braces above its `kind`

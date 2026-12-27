@@ -609,11 +609,62 @@ func mutateContainers(v any) {
 }
 
 func TestObjectCommandArgsFlags(t *testing.T) {
+	const opaque = "rJ7qW3kL0mn56fTA8zcDhUjPR7cT2XdYfV2MGz6s"
 	tests := []struct {
 		name string
 		in   map[string]any
 		want map[string]any
 	}{
+		{
+			name: "bearer_and_auth_flags",
+			in:   map[string]any{"command": []any{"tool", "--bearer"}, "args": []any{opaque, "--auth", opaque, "--auth", "basic"}},
+			want: map[string]any{"command": []any{"tool", "--bearer"}, "args": []any{Marker, "--auth", Marker, "--auth", "basic"}},
+		},
+		{
+			name: "weak_flag_controls",
+			in:   map[string]any{"args": []string{"--bearer", opaque, "--key", opaque, "--bearer", "--verbose"}},
+			want: map[string]any{"args": []string{"--bearer", Marker, "--key", opaque, "--bearer", "--verbose"}},
+		},
+		{
+			name: "jq_named_arguments",
+			in:   map[string]any{"command": []string{"/bin/jq", "-n", "--arg", "client_secret"}, "args": []string{opaque, "--arg", "request_id", opaque, "--arg", "bearer", opaque, "$bearer"}},
+			want: map[string]any{"command": []string{"/bin/jq", "-n", "--arg", "client_secret"}, "args": []string{Marker, "--arg", "request_id", opaque, "--arg", "bearer", Marker, "$bearer"}},
+		},
+		{
+			name: "httpie_password",
+			in:   map[string]any{"command": []any{"http"}, "args": []any{"-a", "bob:mapleRiver99", "example.org"}},
+			want: map[string]any{"command": []any{"http"}, "args": []any{"-a", "bob:" + Marker, "example.org"}},
+		},
+		{
+			name: "httpie_bearer",
+			in:   map[string]any{"command": []string{"https", "-A", "bearer"}, "args": []string{"-a", opaque, "example.org"}},
+			want: map[string]any{"command": []string{"https", "-A", "bearer"}, "args": []string{"-a", Marker, "example.org"}},
+		},
+		{
+			name: "scheme_is_not_a_command",
+			in:   map[string]any{"args": []any{"--scheme", "http", "-a", "localhost:8080"}},
+			want: map[string]any{"args": []any{"--scheme", "http", "-a", "localhost:8080"}},
+		},
+		{
+			name: "auth_type_after_value",
+			in:   map[string]any{"command": []string{"http", "-a", opaque}, "args": []any{"-A", "bearer", "example.org"}},
+			want: map[string]any{"command": []string{"http", "-a", Marker}, "args": []any{"-A", "bearer", "example.org"}},
+		},
+		{
+			name: "scheme_after_proxy",
+			in:   map[string]any{"command": []string{"proxy"}, "args": []any{"http", "-a", "localhost:8080"}},
+			want: map[string]any{"command": []string{"proxy"}, "args": []any{"http", "-a", "localhost:8080"}},
+		},
+		{
+			name: "jq_plural",
+			in:   map[string]any{"command": []string{"jq", "--arg", "tokens", "4096", "--arg", "client_secret", "$ENV"}},
+			want: map[string]any{"command": []string{"jq", "--arg", "tokens", "4096", "--arg", "client_secret", "$ENV"}},
+		},
+		{
+			name: "hex_bearer",
+			in:   map[string]any{"args": []string{"--bearer", "0123456789abcdef0123456789abcdef01234567"}},
+			want: map[string]any{"args": []string{"--bearer", Marker}},
+		},
 		{
 			name: "any_slices_flag_across_boundary",
 			in: map[string]any{

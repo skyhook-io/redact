@@ -1118,7 +1118,7 @@ func (n *name) keeps(v string, f form) bool {
 	if n.long && len(v) > maxHarmlessLen/4 {
 		return false
 	}
-	if n.weak && !n.class.fits(v) && !(n.env && isGenerated(v)) || n.unsure && !n.weak && !isCredential(v) && !n.class.fits(v) {
+	if n.weak && !n.class.fitsValue(v, n.env) || n.unsure && !n.weak && !isCredential(v) && !n.class.fits(v) {
 		return true
 	}
 	if len(v) > maxHarmlessLen {
@@ -1138,10 +1138,31 @@ func isPublicToken(v string) bool {
 	return ok && 0 < len(window) && len(window) <= 8 && isHex(window)
 }
 
+// Only the general weak names and one-time codes use the more permissive
+// environment check. Abbreviations and OAuth codes keep their own constraints.
+func (c class) fitsValue(v string, env bool) bool {
+	return c.fits(v) || env && (c == classCode || c >= classWeak) && isGenerated(v)
+}
+
 // fits reports whether v, beside a name that only may hold a secret, can hardly
 // be anything else.
 func (c class) fits(v string) bool {
 	switch {
+	case c == classDeviceCode:
+		return len(v) >= 20 && isGenerated(v)
+	case c == classVerifier:
+		// RFC 7636 section 4.1 permits letters alone. No digit or case mix required.
+		if len(v) < 43 {
+			return false
+		}
+		for i := 0; i < min(len(v), 128); i++ {
+			if !isBase64URL(v[i]) && v[i] != '.' && v[i] != '~' {
+				return false
+			}
+		}
+		return !harmless(v)
+	case c == classAbbrev:
+		return len(v) >= minAbbrevLen && !isHex(v) && !isUUID(v) && isRandom(v, true)
 	case c == classPass:
 		return isPassword(v)
 	case c == classCode:
@@ -1300,12 +1321,13 @@ func isObjectPath(v string) bool {
 	return true
 }
 
+const minAbbrevLen = 32
+
 // A name ending in "sec" can mean secret or seconds. Only treat it as
 // a hint in an assignment with a long, random-looking value. Inspect a
 // bounded prefix here and let hideValue handle the full value and quotes.
 func isSecretAssignment(rest string) bool {
-	const minLength = 32
-	if len(rest) <= minLength || rest[0] != '=' {
+	if len(rest) <= minAbbrevLen || rest[0] != '=' {
 		return false
 	}
 	rhs := rest[1:min(len(rest), 1+maxHarmlessLen)]
@@ -1315,7 +1337,7 @@ func isSecretAssignment(rest string) bool {
 	}
 	start, end := inDefault(rhs, value.start, value.end)
 	v := rhs[start:end]
-	return len(v) >= minLength && !isHex(v) && !isUUID(v) && isRandom(v, true)
+	return classAbbrev.fits(v)
 }
 
 // isGenerated reports whether v, in an environment variable that may hold a

@@ -8,13 +8,16 @@ import (
 
 func TestClassify(t *testing.T) {
 	for want, names := range map[class]string{
-		classStrong: `password Password DB_PASSWORD dbPassword db-password config.db.password dbpassword passwd passphrase
+		classDeviceCode: `device_code deviceCode device-code device.code`,
+		classVerifier:   `code_verifier codeVerifier`,
+		classStrong: `client_assertion clientAssertion password Password DB_PASSWORD dbPassword db-password config.db.password dbpassword passwd passphrase
 			PASSWORD_2 password1 MYSQL_ROOT_PASSWORD DB_PASS DB_PWD client_secret clientSecret client-secret CLIENT_SECRET
 			apiKey api_key API_KEY APIKey x-api-key X-Api-Key STRIPE_API_KEY apikey private_key privateKey secretKey
 			SECRET_KEY_BASE BW_SESSION ingestion-key setup-key AWS_SECRET_ACCESS_KEY access_token accessToken auth_token refreshToken SLACK_TOKEN
 			API_KEY_PROD MJ_APIKEY_PRIVATE webhookSecret passwords API_KEYS access_tokens sharedAccessKey AccountKey`,
 		classPass:   `pass PWD pwd`,
 		classCode:   `otp OTP otp_code totp mfa_code verificationCode verification_code one_time_code oneTimeCode sms_code reset_code 2FA_CODE 2fa_code`,
+		classAbbrev: `client_sec appSec ACCESS_TOK refreshTok api_tok bearer-tok auth_tok`,
 		classWeak:   `key auth bearer API_BEARER credentials creds keys REDIS_AUTH STRIPE_KEY GITHUB_PAT github-pat DUO_SKEY skey`,
 		classSecret: `secret SECRET secrets db.secrets MY_SECRET`,
 		classToken:  `token TOKEN tokens build_token`,
@@ -24,7 +27,7 @@ func TestClassify(t *testing.T) {
 			tokenExpirationSeconds allowEmptyPassword hasPassword requirePassword passwordPolicy publicKey public_key publicToken MAPBOX_PUBLIC_TOKEN
 			cacheKey partition_key sortKey s3.key foreign_key compass bypass monkey keyboard tokenizer author authority
 			authorization bearerType replicas pat file-pattern DISPATCH automountServiceAccountToken passed keys_total secretsCount use_token
-			status_code error_code country_code`,
+			status_code error_code country_code client_assertion_type code_challenge timeout_sec tok sec next_tok`,
 	} {
 		for _, n := range strings.Fields(names) {
 			if got, _ := classify(n); got != want {
