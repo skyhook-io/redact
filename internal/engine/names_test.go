@@ -15,15 +15,15 @@ func TestClassify(t *testing.T) {
 			API_KEY_PROD MJ_APIKEY_PRIVATE webhookSecret passwords API_KEYS access_tokens sharedAccessKey AccountKey`,
 		classPass:   `pass PWD pwd`,
 		classCode:   `otp OTP otp_code totp mfa_code verificationCode verification_code one_time_code oneTimeCode sms_code reset_code 2FA_CODE 2fa_code`,
-		classWeak:   `key auth credentials creds keys REDIS_AUTH STRIPE_KEY GITHUB_PAT github-pat DUO_SKEY skey`,
+		classWeak:   `key auth bearer API_BEARER credentials creds keys REDIS_AUTH STRIPE_KEY GITHUB_PAT github-pat DUO_SKEY skey`,
 		classSecret: `secret SECRET secrets db.secrets MY_SECRET`,
 		classToken:  `token TOKEN tokens build_token`,
-		classReference: `secretName secret_name tokenSecretRef passwordFile PASSWORD_FILE secretKeyRef.name token-file
+		classReference: `bearerName secretName secret_name tokenSecretRef passwordFile PASSWORD_FILE secretKeyRef.name token-file
 			existingSecret tls.secret imagePullSecret imagePullSecrets passwordRef api_key_id AWS_ACCESS_KEY_ID privateKeyPath otp_version`,
 		classNone: `MAX_TOKENS max_tokens prompt_tokens nextPageToken next-page-token continue_token cancellationToken
 			tokenExpirationSeconds allowEmptyPassword hasPassword requirePassword passwordPolicy publicKey public_key publicToken MAPBOX_PUBLIC_TOKEN
 			cacheKey partition_key sortKey s3.key foreign_key compass bypass monkey keyboard tokenizer author authority
-			authorization replicas pat file-pattern DISPATCH automountServiceAccountToken passed keys_total secretsCount use_token
+			authorization bearerType replicas pat file-pattern DISPATCH automountServiceAccountToken passed keys_total secretsCount use_token
 			status_code error_code country_code`,
 	} {
 		for _, n := range strings.Fields(names) {

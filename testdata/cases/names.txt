@@ -1447,3 +1447,25 @@ OPENAI_API_KEY="your_openai_api_key";
 OPENAI_API_KEY=«your_key»
 OPENAI_API_KEY=«your_api_token»
 api_key = «var.billing_key» || other
+
+# named-value
+bearer=«{{alnum 40}}»
+export BEARER='«{{url64 48}}»'
+awk -v bearer="«{{alnum 36}}»" -v appsec='«{{base64 42}}»' -v request_id="{{alnum 36}}" 'BEGIN { print 1 }'
+client_sec=«{{alnum 48}}» run --region eu
+run -v oauthSec="«{{base64 48}}»" -v id="{{base64 48}}"
+appsec='«{{alnum 320}}»' report=enabled
+appsec="{{alnum 31}}"
+appsec='«{{alnum 32}}»'
+--APP_SEC={{hex 40}} build={{hex 64}}
+sec=60 time_msec=1720000000000 timeout_sec=300
+request_id="{{base64 44}}" trace_id={{hex 32}} hash={{hex 64}} uid={{hex 32}}
+client_sec=$CLIENT_SECRET bearer="${BEARER}" appsec={{ .Values.clientSecret }}
+appsec=worker-production-74638f84b6-2pq9h client_sec=/var/run/secrets/billing/token
+appsec=PaymentGatewayClientConfiguration2Factory
+appsec={{hex 64}} appsec={{hex 8}}-{{hex 4}}-{{hex 4}}-{{hex 4}}-{{hex 12}}
+image=registry.example.com/team/checkout:rc7-{{hex 16}} arn=arn:aws:iam::123456789012:role/Reporting
+ipsec=/etc/ipsec.d/Profiles/Site2Site/IKEv2-AES256.conf
+appsec="${APPSEC:-«{{alnum 40}}»}"
+appsec=${APPSEC:-«{{alnum 40}}»}
+{"args":["awk -v appsec=\"«{{alnum 42}}»\" -v mode=ready"]}

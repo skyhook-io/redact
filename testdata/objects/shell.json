@@ -1,0 +1,21 @@
+[
+  {
+    "name": "credentials_in_multiline_shell_args",
+    "input": {
+      "spec": {"template":{"spec":{"containers":[{
+        "command": ["sh", "-c"],
+        "args": ["set -eu\nawk -v bearer=\"{{alnum 40}}\" -v url=\"https://storage.example/file?expires=123&signature={{alnum 40}}\" -v appsec='{{base64 44}}' 'BEGIN { print 1 }'\nexec sleep 60"]
+      }]}}},
+      "Authorization":"Bearer {{alnum 33}}",
+      "client_secret":"{{base64 40}}"
+    },
+    "want": {
+      "spec": {"template":{"spec":{"containers":[{
+        "command": ["sh", "-c"],
+        "args": ["set -eu\nawk -v bearer=\"[REDACTED]\" -v url=\"https://storage.example/file?expires=123&signature=[REDACTED]\" -v appsec='[REDACTED]' 'BEGIN { print 1 }'\nexec sleep 60"]
+      }]}}},
+      "Authorization":"Bearer [REDACTED]",
+      "client_secret":"[REDACTED]"
+    }
+  }
+]

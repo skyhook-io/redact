@@ -32,7 +32,7 @@ func (c class) likely() bool { return c >= classToken }
 
 // nameAnchors are the literals, in lower case, one of which every name that
 // classify calls weak or strong contains. TestNameAnchors checks that.
-var nameAnchors = []string{"pass", "pwd", "pw=", "pw:", "pw ", `pw"`, "secret", "token", "key", "auth", "cred", "phrase", "_pw", "-pw", "psw", "psk", "rootpw", "bindpw", "_pat", "-pat", "bw_session", "otp", "sonar.login", "sonar_login"}
+var nameAnchors = []string{"pass", "pwd", "pw=", "pw:", "pw ", `pw"`, "secret", "token", "key", "auth", "bearer", "sec=", "cred", "phrase", "_pw", "-pw", "psw", "psk", "rootpw", "bindpw", "_pat", "-pat", "bw_session", "otp", "sonar.login", "sonar_login"}
 
 // codeAnchors are the same for names of one-time codes. They are a detector of
 // their own because all anchors of one are looked up at the same place in them,
@@ -174,7 +174,7 @@ func classify(name string) (c class, plural bool) {
 		return classWeak, plural
 	case eqFold(last, "otp"), eqFold(last, "totp"), eqFold(last, "code") && (codeWords.has(prev) || len(before) > 1 && eqFold(prev, "time") && eqFold(before[len(before)-2], "one")):
 		return classCode, plural
-	case eqFold(last, "auth"), eqFold(last, "credential"), eqFold(last, "cred"):
+	case eqFold(last, "bearer"), eqFold(last, "auth"), eqFold(last, "credential"), eqFold(last, "cred"):
 		if settingWords.has(prev) {
 			return classNone, false
 		}
