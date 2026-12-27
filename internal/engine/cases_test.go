@@ -411,6 +411,8 @@ func TestNoAllocs(t *testing.T) {
 		"eyJheader.eyJpayload.sig expected -----BEGIN PRIVATE KEY----- at the start",
 		`**Password:** choice\u0026option`, "**Password:** sha256", "Password: **12chars**",
 		"**Password:** [REDACTED-0123456789abcdef]",
+		"const apiKey = process.env.TOKEN;", `apiKey = "your_api_key";`, "API_KEY=insert-your-api-key-here",
+		"access_token=replace_with_your_access_token_here",
 		"secretName=app-tls token: expired max_tokens=4096 Authorization: required",
 		"uses bearer authentication-mechanism for API calls to http://host:8080/x@y",
 	} {
@@ -463,6 +465,20 @@ func checkText(t *testing.T, s string) {
 	for _, f := range Find(s) {
 		if f.Start < 0 || f.Start >= f.End || f.End > len(s) {
 			t.Errorf("%q: bad finding %+v", s, f)
+		}
+	}
+}
+
+func TestEnvDeclarationLength(t *testing.T) {
+	const declaration = "const apiKey = process.env.TOKEN;"
+	for _, size := range []int{maxHarmlessLen - 1, maxHarmlessLen, maxHarmlessLen + 1} {
+		in := strings.Repeat(" ", size-len(declaration)) + declaration
+		want := in
+		if size > maxHarmlessLen {
+			want = strings.Replace(in, "process.env.TOKEN", Marker, 1)
+		}
+		if Text(in) != want || stream(in) != want {
+			t.Errorf("unexpected redaction at %d bytes", size)
 		}
 	}
 }

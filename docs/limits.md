@@ -20,8 +20,10 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 ## Text mode
 
-`Object`, or `--json` on the command line, doesn't have the limits in this part. Use it for what is JSON or a parsed manifest.
+Use `Object` or `--json` for JSON and parsed manifests. They check structured fields directly, so `{"api_key":"your_api_key"}` gets masked. The limits below still apply to text inside strings, like `{"message":"api_key=your_api_key"}`.
 
+- **Example values in assignments.** Text mode leaves matching examples like `api_key=your_api_key` and `apiKey="insert-your-api-key-here"` readable. It still masks `api_key=your_token` and `password=your_api_key`. If you actually use an example as a credential, register it with `--secret-env` or `WithSecrets`, or add the field to your custom rules.
+- **JavaScript environment lookups.** A declaration like `const apiKey = process.env.TOKEN;` stays readable. A fallback like `|| "demo-9876"` can contain a literal that text mode misses.
 - **Custom fields with a colon** can have multiword values, so `pin: 1 status=500` may hide the status too. Text mode can miss fields in nested lists and later lines of a multiline assignment such as `internal_ref = [`. For change records, it can miss the second value in multiline YAML or after a long inline container. If the first container repeats the field name, the scan of a second list is bounded and may miss later items. Use `Object` or `--json` for structured data.
 - **A command written as a list**, such as `["redis-cli", "-a", "…"]`.
 - **A value before its name:** `{"value": "…", "name": "DB_PASSWORD"}`.

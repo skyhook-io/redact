@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/base64"
 	"regexp"
 	"slices"
@@ -164,6 +165,15 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		if f == formField { // a list of tokens may be one of words
 			n.weak = true
 			return hideList(line, val, f, n, out, next)
+		}
+	}
+	// Check the complete assignment before hideValue can probe a shortened line.
+	if f == formAssign && n.class.likely() && !n.unsure && !n.weak {
+		if len(line) <= maxHarmlessLen && (line[val] == 'p' || line[val] == 'i') && jsEnvDeclaration.MatchString(line) {
+			return out, next
+		}
+		if isExampleAssignment(line[n.start:n.end], line[val:]) {
+			return out, next
 		}
 	}
 	return hideValue(line, val, f, n, out, next)
@@ -1401,6 +1411,62 @@ func isPublicKey(name, v string) bool {
 		return peerKeyLabel.MatchString(v)
 	}
 	return strings.HasPrefix(v, "FLWPUBK") && (eqFold(name, "api_key") || eqFold(name, "apikey") || eqFold(name, "api-key")) && flutterwavePublicKey.MatchString(v)
+}
+
+// An unquoted environment lookup in a declaration is code. The same bytes
+// in an ordinary assignment can be the credential itself.
+var jsEnvDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*(?:process\.env|import\.meta\.env)\.[A-Z][A-Z0-9_]*[ \t]*;?[ \t]*$`)
+
+var exampleFields = wordSet{"api_key", "api_token", "access_token", "auth_token", "refresh_token", "token", "client_secret", "api_secret", "secret_key"}
+
+// isExampleAssignment recognizes documentation like apiKey = "your_api_key".
+// Require the entire value and a matching field. Never infer a placeholder
+// from a prefix alone or accept a password that looks like an example.
+func isExampleAssignment(field, rhs string) bool {
+	var buf [48]byte
+	if len(rhs) < len("put_token") || len(rhs) > len(buf) {
+		return false
+	}
+	v := strings.TrimRight(rhs, " \t")
+	v = strings.TrimRight(strings.TrimSuffix(v, ";"), " \t")
+	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
+		v = v[1 : len(v)-1]
+	}
+	if len(v) < len("put_token") {
+		return false
+	}
+	switch lowerASCII(v[0]) {
+	case 'y', 'i', 'e', 'r', 'p':
+	default:
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		buf[i] = lowerASCII(v[i])
+		if buf[i] == '-' {
+			buf[i] = '_'
+		}
+	}
+	prefix, rest, _ := bytes.Cut(buf[:len(v)], []byte("_"))
+	switch string(prefix) {
+	case "your":
+	case "replace":
+		rest = bytes.TrimPrefix(rest, []byte("with_"))
+		fallthrough
+	case "insert", "enter", "put":
+		rest = bytes.TrimPrefix(rest, []byte("your_"))
+	default:
+		return false
+	}
+	rest = bytes.TrimSuffix(rest, []byte("_here"))
+	if len(rest) > len("refresh_token") {
+		return false
+	}
+	key := string(rest)
+	if !exampleFields.has(key) {
+		return false
+	}
+	left, right, split := strings.Cut(key, "_")
+	return eqFold(field, key) || split && (eqFold(field, left+right) || eqFold(field, left+"-"+right))
 }
 
 // Match only complete expressions. A dotted credential or a plain identifier

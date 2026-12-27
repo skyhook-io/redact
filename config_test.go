@@ -59,3 +59,26 @@ func TestCustomRedactor(t *testing.T) {
 		})
 	}
 }
+
+func TestExplicitRulesMaskExamples(t *testing.T) {
+	fields, err := redact.New(redact.Config{Fields: []string{"api_key", "apiKey"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var defaults redact.Redactor
+	known, err := defaults.WithSecrets("your_api_key", "process.env.TOKEN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const input = "api_key=your_api_key\nconst apiKey = process.env.TOKEN;"
+	const want = "api_key=[REDACTED]\nconst apiKey = [REDACTED];"
+	if defaults.Contains(input) {
+		t.Fatal("built-ins flagged a placeholder or environment lookup")
+	}
+	if got := fields.Text(input); got != want {
+		t.Errorf("custom fields: %q", got)
+	}
+	if got := known.Text(input); got != want {
+		t.Errorf("known values: %q", got)
+	}
+}
