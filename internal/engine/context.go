@@ -43,6 +43,10 @@ func matchCookie(line string, from, at int, out []Finding) ([]Finding, int) {
 	if !startsAt(line, n.start) || n.start > 0 && line[n.start-1] == '-' || n.end < len(line) && isNameByte(line[n.end]) {
 		return matchNamedValue(line, from, at, out) // sgcookie, cookie2
 	}
+	// A dotted cookie field can also contain a full Cookie header.
+	if !set && at > from && line[at-1] == '.' {
+		out, _ = matchNamedValue(line, from, at, out)
+	}
 	n.readQuote(line)
 	if i, ok := n.pairValue(line); ok {
 		if i == len(line) {

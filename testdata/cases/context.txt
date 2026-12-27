@@ -423,3 +423,18 @@ https://pass.proton.me.evil.example/s/abc#{{url64 43}}
 https://sub.share.1password.com/s#{{url64 43}}
 https://example.com/share.1password.com/s#{{url64 43}}
 https://other.example/s/abc#{{url64 43}}
+
+# cookie
+sessionCookie=«{{alnum 48}}»
+"CSRF_COOKIE": "«{{alnum 64}}»"
+vendor-cookie: «{{alnum 48}}»
+vendor.cookie=«{{alnum 48}}»
+vendor.cookie: sid=«{{alnum 24}}»; theme=dark
+sessionCookie: AWSELBAuthSessionCookie-0
+sessionCookie: MyCompany.Auth.Session.V2
+themeCookie={{alnum 44}}
+consent_cookie={{alnum 44}}
+Set-Cookie: theme=dark; Path=/
+{"msg":"sessionCookie=«{{alnum 48}}»\n"}
+'sessionCookie' => '«{{alnum 48}}»'
+cookies["csrfCookie"] = "«{{alnum 48}}»"

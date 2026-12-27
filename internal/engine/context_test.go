@@ -124,3 +124,35 @@ func TestShareLinkObject(t *testing.T) {
 		t.Fatalf("Object: %v, %v", got, err)
 	}
 }
+
+func TestCompoundFields(t *testing.T) {
+	value := strings.Repeat("xA8n", 6)
+	for _, sep := range []string{"\x00", `\&`, `\;`, `\|`} {
+		in := "SESSION_COOKIE=" + value + sep + "PATH=/bin"
+		if got := Text(in); got != strings.Replace(in, value, Marker, 1) {
+			t.Errorf("separator %q: %q", sep, got)
+		}
+	}
+	for _, key := range []string{"vendortoken", "accounttoken", "developertoken", "sessionCookie", "CSRF_COOKIE", "vendor.cookie", "NEXT_AUTH_SESSION_COOKIE", "INPUT_SESSION_COOKIE", "example.com/vendortoken"} {
+		for _, v := range []string{value, strings.Repeat("xA8n", 64) + "=="} {
+			in := `{"` + key + `":"` + v + `","n":42}`
+			if got := Text(in); got != strings.Replace(in, v, Marker, 1) {
+				t.Errorf("%s (%d): %s", key, len(v), got)
+			}
+			out, err := Object(map[string]any{key: v})
+			if err != nil || out.(map[string]any)[key] != Marker {
+				t.Errorf("%s (%d): %v %v", key, len(v), out, err)
+			}
+		}
+	}
+	for _, key := range strings.Fields("checksum/vendortoken awsnexttoken paginationtoken deltatoken resumetoken plaidpublictoken nexttoken pagetoken nextpagetoken continuationtoken nextcontinuationtoken synctoken nextsynctoken cursortoken cancellationtoken publictoken publishabletoken aws.nexttoken nextPageToken tokenSecretRef hasToken token_file themeCookie Set-Cookie") {
+		in := key + "=" + value
+		if Text(in) != in {
+			t.Errorf("changed %s", key)
+		}
+		out, err := Object(map[string]string{key: value})
+		if err != nil || out.(map[string]string)[key] != value {
+			t.Errorf("changed object %s", key)
+		}
+	}
+}

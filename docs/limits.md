@@ -13,6 +13,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 - **A random-looking string on its own**, such as `deepgram = 3f9a…`. It has the same shape as a request id or a commit hash.
 - **A readable value after a bare `secret`, `token:` or `key`**, such as `secret=Sommerberlin42`. There it is often a name or a word. After `DB_SECRET=` it is hidden.
 - **Abbreviated names** such as `client_sec`, `app_sec`, `access_tok` and `refresh_tok` only trigger masking for generated-looking values of at least 32 characters. A short value, hex string or UUID can pass through.
+- **Compound fields** like `csrfmiddlewaretoken` and `sessionCookie` need a generated-looking value of 24–256 characters before any trailing `=` padding, with mixed case and at least three switches between letters and digits. Short values, hex IDs and UUIDs can pass through. A random preference ID in a cookie field can get masked too. This rule applies to direct assignments and fields on one line.
 - **OAuth codes.** The `code_verifier` rule looks for at least 43 characters, the [PKCE minimum](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.1). The `device_code` rule looks for generated values of at least 20 characters so hardware model numbers stay readable.
 - **A session id that is short or only digits**, such as `sid=abc123`, and the value of other names that end in `id`.
 - **A value after `pw`,** unless it has at least 8 characters, with letters and digits. The name also stands for a pulse width or a `PrintWriter`.
