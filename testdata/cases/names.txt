@@ -1519,3 +1519,6 @@ CLIENT_ASSERTION_TYPE=jwt-bearer&DEVICE_CODE=SM-G991B
 {"codeVerifier":"«{{url64 48}}»","clientAssertion":"«{{alnum 48}}»","deviceCode":"«{{hex 40}}»"}
 client_assertion=self.client_assertion
 {"code_verifier":"The code verifier must be 43 to 128 characters long"}
+codeVerifier: this.authenticationService.storage.pkceCodeVerifier
+code_verifier=self.authenticationService.storage.pkceCodeVerifier
+code_verifier="«this.authenticationService.storage.pkceCodeVerifier»"

@@ -666,6 +666,11 @@ func TestObjectCommandArgsFlags(t *testing.T) {
 			want: map[string]any{"args": []string{"--bearer", Marker}},
 		},
 		{
+			name: "image_entrypoint",
+			in:   map[string]any{"image": "proxy", "args": []any{"http", "-a", "0.0.0.0:8080"}},
+			want: map[string]any{"image": "proxy", "args": []any{"http", "-a", "0.0.0.0:8080"}},
+		},
+		{
 			name: "any_slices_flag_across_boundary",
 			in: map[string]any{
 				"command": []any{"docker", "login", "--password"},

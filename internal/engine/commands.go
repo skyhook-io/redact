@@ -149,12 +149,12 @@ func matchCommand(line string, i int, c command, out []Finding) ([]Finding, int)
 
 // commandArguments returns what to hide in the arguments of a command given as a
 // list, such as ["mysql", "-psecret"], by position in the list.
-func commandArguments(args []string) map[int][]Finding {
+func commandArguments(args []string, argsOnly bool) map[int][]Finding {
 	found := map[int][]Finding{}
 	left := 4
 	for i, arg := range args {
 		// Look for nested commands such as docker run redis redis-cli -a …
-		if left > 0 && (i == 0 && isKnownCommand(arg) || i > 0 && nestedCommandName(commandName(arg))) {
+		if left > 0 && (i == 0 && !argsOnly && isKnownCommand(arg) || nestedCommandName(commandName(arg))) {
 			left--
 			for j, fs := range argumentsOf(args, i) {
 				if found[j] == nil {
@@ -364,7 +364,8 @@ func (a *httpieAuth) hide(line string, v span, out []Finding) []Finding {
 
 func matchHTTPie(line string, from, at int, out []Finding) ([]Finding, int) {
 	before := strings.TrimRight(line[:at], " \t")
-	if before != "" && strings.IndexByte("$|;&>+(`\\\"'", before[len(before)-1]) < 0 {
+	wrapped := len(before) >= 4 && (strings.HasSuffix(before, "sudo") || strings.HasSuffix(before, "run:")) && startsLine(before, len(before)-4)
+	if !wrapped && !startsLine(line, at) && strings.IndexByte("$|;&>+(`\\\"'", before[len(before)-1]) < 0 {
 		return out, at + 4
 	}
 	var auth httpieAuth

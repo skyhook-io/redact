@@ -105,6 +105,7 @@ type walkCtx struct {
 	strong bool
 	// lastFlag carries a flag across the command/args boundary.
 	lastFlag string
+	argsOnly bool // container uses the entrypoint from its image
 }
 
 const cycleDepth = 32
@@ -415,7 +416,7 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		cmd = commandList(m["command"])
 		if len(cmd) > 0 {
 			if args := commandList(m["args"]); len(args) > 0 {
-				arguments = commandArguments(slices.Concat(cmd, args))
+				arguments = commandArguments(slices.Concat(cmd, args), false)
 			}
 		}
 	}
@@ -432,6 +433,7 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 		child := mapFieldCtx(in, k, isSecret, isSecretList, pairNameAny(m, k), s)
 		if k == "command" || k == "args" {
 			child.arguments = arguments
+			child.argsOnly = k == "args" && len(cmd) == 0 && m["image"] != nil
 			if k == "args" && len(cmd) > 0 {
 				child.offset = len(cmd)
 				child.lastFlag = cmd[len(cmd)-1]
@@ -651,7 +653,7 @@ func (w *walker) walkSlice(s []any, ctx walkCtx) ([]any, bool, *walkError) {
 	prev := ctx.lastFlag
 	arguments := ctx.arguments
 	if arguments == nil && len(s) >= 2 && slices.ContainsFunc(s, func(e any) bool { arg, ok := e.(string); return ok && isKnownCommand(arg) }) {
-		arguments = commandArguments(anyStrings(s))
+		arguments = commandArguments(anyStrings(s), ctx.argsOnly)
 	}
 	for i, elem := range s {
 		elemCtx := ctx.element(elem)
@@ -705,7 +707,7 @@ func (w *walker) walkStringSlice(s []string, ctx walkCtx) ([]string, bool, *walk
 	prev := ctx.lastFlag
 	arguments := ctx.arguments
 	if arguments == nil && len(s) >= 2 && slices.ContainsFunc(s, isKnownCommand) {
-		arguments = commandArguments(s)
+		arguments = commandArguments(s, ctx.argsOnly)
 	}
 	for i, elem := range s {
 		elemCtx := ctx.element(elem)

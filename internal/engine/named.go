@@ -1023,7 +1023,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if (f == formAssign && isVariable(line, at, end, n) || f == formColon && isKeyPage(line, at, end)) && !saysPassword(line[n.start:n.end]) {
 		return out, next
 	}
-	if n.keeps(v, f) || isExpression(line, at, end, f) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && (isKeyName(v) || strings.HasSuffix(line[:n.start], "- ")) {
+	if n.keeps(v, f) || isExpression(line, at, end, f, n.class) || f == formColon && line[n.start:n.end] == "secretKey" && isLowerWords(v) && (isKeyName(v) || strings.HasSuffix(line[:n.start], "- ")) {
 		return out, next
 	}
 	if f == formColon && messageWords.has(v) && end+1 < len(line) && line[end] == ' ' && (isLower(line[end+1]) || isDigit(line[end+1])) {
@@ -1398,7 +1398,7 @@ func isCall(line string, at int) bool {
 
 // isExpression reports whether the unquoted value is a field or a variable in
 // source code, such as cfg.Password.
-func isExpression(line string, at, end int, f form) bool {
+func isExpression(line string, at, end int, f form, field class) bool {
 	i := at
 	for i < end && (isWord(line[i]) || line[i] == '.') {
 		i++
@@ -1409,8 +1409,9 @@ func isExpression(line string, at, end int, f form) bool {
 	if f == formAssign && line[at-1] == ' ' && strings.Count(line[at:end], ".") > 1 && strings.Trim(line[at:end], "._abcdefghijklmnopqrstuvwxyz") == "" {
 		return true // password = random_password.db.result
 	}
-	c, _ := classify(line[at:end])
-	return c == classStrong
+	v := line[at:end]
+	c, _ := classify(v)
+	return c == classStrong || field == classVerifier && c == classVerifier && (strings.HasPrefix(v, "this.") || strings.HasPrefix(v, "self."))
 }
 
 // isLogger reports whether line[start:end] is the dotted name of a logger, as

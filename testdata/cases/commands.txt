@@ -141,3 +141,6 @@ http -a alice:«mapleRiver99»;http -a bob:«blueRiver99»
 http -a 'alice:«red;blue&green»' example.org
 RESULT=$(http -a alice:«mapleRiver99» example.org)
 {"cmd":"http -a alice:«mapleRiver99» example.org"}
+run: http -a alice:«mapleRiver99» example.org
+  - http -a alice:«mapleRiver99» example.org
+sudo http -a alice:«mapleRiver99» example.org
