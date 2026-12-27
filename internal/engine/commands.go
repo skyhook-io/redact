@@ -181,7 +181,7 @@ func argumentsOf(args []string, first int) map[int][]Finding {
 		}
 		found := map[int][]Finding{}
 		for _, v := range auth.values {
-			found[v.pos] = auth.hide(args[v.pos], v.span, nil)
+			found[v.pos] = auth.hide(args[v.pos], v.span, false, nil)
 		}
 		return found
 	case "jq":
@@ -358,15 +358,26 @@ func (a *httpieAuth) read(arg string, pos int) {
 	}
 }
 
-func (a *httpieAuth) hide(line string, v span, out []Finding) []Finding {
+func (a *httpieAuth) hide(line string, v span, quotedFlag bool, out []Finding) []Finding {
+	whole := unquote(line, v.start, v.end)
+	single := quotedFlag || whole.start > v.start && line[whole.start-1] == '\''
+	// Shell variables inside single quotes are literal, even when the
+	// quotes surround the entire option ('--auth=$TOKEN').
+	value := line[whole.start:whole.end]
 	if !a.bearer {
-		whole := unquote(line, v.start, v.end)
-		if _, pass, _ := strings.Cut(line[whole.start:whole.end], ":"); pass == "" {
+		_, pass, _ := strings.Cut(value, ":")
+		if pass == "" {
 			return out // username alone or empty password
+		}
+		if single && pass[0] == '$' {
+			return append(out, Finding{Start: whole.end - len(pass), End: whole.end})
 		}
 		return hideUser(line, v.start, v.end, false, out)
 	}
-	if secret, keep := literal(line, unquote(line, v.start, v.end)); !keep {
+	if single && strings.HasPrefix(value, "$") {
+		return append(out, Finding{Start: whole.start, End: whole.end})
+	}
+	if secret, keep := literal(line, whole); !keep {
 		out = append(out, Finding{Start: secret.start, End: secret.end})
 	}
 	return out
@@ -374,6 +385,14 @@ func (a *httpieAuth) hide(line string, v span, out []Finding) []Finding {
 
 // Do not treat the value in --scheme http -a host:port as a command.
 func httpieStart(line string, at int) bool {
+	if at > 0 && line[at-1] == '/' {
+		start := strings.LastIndexAny(line[:at], " \t|;&(\"'") + 1
+		path := line[start:at]
+		if !strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "./") && !strings.HasPrefix(path, "../") {
+			return false // URL or image path
+		}
+		at = start
+	}
 	before := strings.TrimRight(line[:at], " \t")
 	if before == "" || strings.IndexByte("$|;&>+(`", before[len(before)-1]) >= 0 {
 		return true
@@ -386,7 +405,7 @@ func httpieStart(line string, at int) bool {
 	before = before[max(0, len(before)-maxHarmlessLen):]
 	word := before[strings.LastIndexAny(before, " \t")+1:]
 	switch word {
-	case "-", "run:", "sudo", "time", "env", "xargs":
+	case "-", "run:", "sudo", "time", "env", "xargs", "RUN", "do", "then", "exec":
 		return true
 	}
 	key, _, ok := strings.Cut(word, "=")
@@ -420,12 +439,8 @@ func matchHTTPie(line string, from, at int, out []Finding) ([]Finding, int) {
 	}
 	for _, v := range auth.values {
 		value := span{v.pos + v.start, v.pos + v.end}
-		// Keep the outer single quotes for hideUser: in
-		// '--auth=alice:$pass' the dollar sign is literal.
-		if !auth.bearer && v.start > 0 && v.pos > 0 && line[v.pos-1] == '\'' && value.end < len(line) && line[value.end] == '\'' {
-			value = span{v.pos - 1, value.end + 1}
-		}
-		out = auth.hide(line, value, out)
+		single := v.start > 0 && v.pos > 0 && line[v.pos-1] == '\''
+		out = auth.hide(line, value, single, out)
 	}
 	return out, i
 }

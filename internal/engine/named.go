@@ -96,7 +96,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	}
 	if f == formNone || val >= len(line) || (f == formColon || f == formField) && isComment(line, val) {
 		outer, after := n.outer()
-		if startsLine(line, outer) && flagHidesNext(line[start:end]) {
+		if startsLine(line, outer) && flagHidesValue(line[start:end], "") {
 			rest := strings.TrimRight(line[after:], " \t")
 			if rest == "" && strings.HasSuffix(line[:outer], "- ") || rest == "," && n.quote != 0 {
 				return append(out, Finding{Start: end, End: end, opens: opensItem}), next // - --password

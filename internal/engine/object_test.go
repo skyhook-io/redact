@@ -721,6 +721,21 @@ func TestObjectCommandArgsFlags(t *testing.T) {
 			want: map[string]any{"command": "jq", "args": []string{"--arg", "sep", "--", "--arg", "client_secret", Marker}},
 		},
 		{
+			name: "init_wrapper",
+			in:   map[string]any{"command": []string{"/sbin/tini", "-g", "--"}, "args": []any{"server", "--bearer", opaque}},
+			want: map[string]any{"command": []string{"/sbin/tini", "-g", "--"}, "args": []any{"server", "--bearer", Marker}},
+		},
+		{
+			name: "end_of_child_options",
+			in:   map[string]any{"command": "dumb-init", "args": []string{"--", "server", "--", "--auth", opaque}},
+			want: map[string]any{"command": "dumb-init", "args": []string{"--", "server", "--", "--auth", opaque}},
+		},
+		{
+			name: "split_oauth_flags",
+			in:   map[string]any{"command": []string{"tool", "--code-verifier"}, "args": []string{opaque + "abc", "--client-sec", opaque, "--device-code", "MODEL-12", "--code-verifier", opaque}},
+			want: map[string]any{"command": []string{"tool", "--code-verifier"}, "args": []string{Marker, "--client-sec", Marker, "--device-code", "MODEL-12", "--code-verifier", opaque}},
+		},
+		{
 			name: "any_slices_flag_across_boundary",
 			in: map[string]any{
 				"command": []any{"docker", "login", "--password"},

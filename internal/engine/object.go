@@ -436,7 +436,9 @@ func (w *walker) walkMap(m map[string]any, ctx walkCtx) (map[string]any, bool, *
 			child.argsOnly = k == "args" && len(cmd) == 0 && m["image"] != nil
 			if k == "args" && len(cmd) > 0 {
 				child.offset = len(cmd)
-				child.flags = argumentFlags{prev: cmd[len(cmd)-1], stopped: slices.Contains(cmd, "--")}
+				for _, arg := range cmd {
+					child.flags.advance(arg)
+				}
 			}
 		}
 		for _, f := range pairNames(k) {
@@ -958,14 +960,26 @@ func pairNameString(m map[string]string, valKey string) string {
 type argumentFlags struct {
 	prev    string
 	stopped bool
+	wrapper bool
+}
+
+func (f *argumentFlags) advance(value string) {
+	if f.prev == "" {
+		switch commandName(value) {
+		case "tini", "dumb-init", "env":
+			f.wrapper = true
+		}
+	}
+	if value == "--" {
+		// For an init wrapper, the first separator introduces the child.
+		f.stopped, f.wrapper = !f.wrapper, false
+	}
+	f.prev = value
 }
 
 func (f *argumentFlags) hides(value string, handled bool) bool {
 	arg := f.prev
-	f.prev = value
-	if value == "--" {
-		f.stopped = true
-	}
+	f.advance(value)
 	// Weak flags yield to the command parser (HTTPie --auth can be
 	// just a username). Keep strong flags protected in nested commands.
 	if (arg == "--auth" || arg == "--bearer") && (f.stopped || handled) {
@@ -977,10 +991,10 @@ func (f *argumentFlags) hides(value string, handled bool) bool {
 	if arg == "--auth" {
 		return classWeak.fits(value)
 	}
-	return flagHidesNext(arg)
+	return flagHidesValue(arg, value)
 }
 
-func flagHidesNext(arg string) bool {
+func flagHidesValue(arg, value string) bool {
 	if !strings.HasPrefix(arg, "-") {
 		return false
 	}
@@ -992,6 +1006,10 @@ func flagHidesNext(arg string) bool {
 		return false
 	}
 	c, _ := classify(name)
+	switch c {
+	case classAbbrev, classVerifier, classDeviceCode:
+		return c.fits(value)
+	}
 	return c.likely() || c == classCode || name == "pw"
 }
 

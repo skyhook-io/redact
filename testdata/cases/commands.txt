@@ -169,3 +169,16 @@ http -A  bearer --auth=«{{alnum 40}}» example.org
 http "--" -a localhost:8080
 tool --name "x" http -a localhost:8080
 tool --name 'x' https -a localhost:8080
+http -A bearer '--auth=«{{alnum 40}}»' example.org
+http "-A" bearer -a«{{alnum 40}}» example.org
+http '--auth-type' bearer '-a«{{alnum 40}}»' example.org
+http -A bearer '--auth=«$TOKEN»' example.org
+http -A bearer -a '«$TOKEN»' example.org
+http -A bearer --auth='«$TOKEN»' example.org
+http '--auth=alice:«$TOKEN»' example.org
+http -A bearer --auth="$TOKEN" example.org
+/usr/bin/http -a alice:«mapleRiver99» example.org
+sudo ./https -a alice:«mapleRiver99» example.org
+RUN http -a alice:«mapleRiver99» example.org
+tool https://example.org/http -a localhost:8080
+tool /usr/bin/http -a localhost:8080
