@@ -157,3 +157,6 @@ http ${URL}|grep -a user:pattern
 http -a alice:«maple\&River99» example.org
 http -a 'alice:«$9maple!River»' example.org
 http -a 'alice:' example.org
+SCHEME=http ./server -a localhost:8080
+tool -http -a localhost:8080
+{"cmd":"http -a \"alice:«mapleRiver99»\" example.org"}

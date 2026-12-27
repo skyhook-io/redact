@@ -375,6 +375,9 @@ func httpieStart(line string, at int) bool {
 	if before == "" || strings.IndexByte("$|;&>+(`\\\"'", before[len(before)-1]) >= 0 {
 		return true
 	}
+	if len(before) == at {
+		return false // SCHEME=http or -http
+	}
 	before = before[max(0, len(before)-maxHarmlessLen):]
 	word := before[strings.LastIndexAny(before, " \t")+1:]
 	switch word {
@@ -393,7 +396,7 @@ func matchHTTPie(line string, from, at int, out []Finding) ([]Finding, int) {
 	i := at + strings.IndexAny(line[at:], " \t")
 	for {
 		i = skipHSpace(line, i)
-		if i >= len(line) || strings.IndexByte("|;&)`#\\", line[i]) >= 0 {
+		if i >= len(line) || strings.IndexByte("|;&)`#", line[i]) >= 0 {
 			break
 		}
 		end := argumentEndUntil(line, i, "|;&)`")
