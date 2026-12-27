@@ -1568,3 +1568,11 @@ $api_key = «$cfg['api_key']» ?? ''
 $api_key=«$cfg['api_key']??'mapleRiver99'»
 $api_key=«$cfg['api_key']??» '«mapleRiver99»'
 $api_key = «$cfg['api_key']» ?? 'unterminated
+{"name":"API_KEY","value": process.env.API_KEY || "«live-secret»"}
+{name:"API_KEY",value: process.env.API_KEY || "«live-secret»"}
+{"name":"API_KEY","oldValue":"«old-234»","newValue":process.env.API_KEY ?? "«live-secret»"}
+{"name":"API_KEY","oldValue":process.env.API_KEY ?? "«live-secret»","newValue":"«new-234»"}
+{"name":"API_KEY","oldValue":process.env.API_KEY ?? "" , "newValue":"«new-234»"}
+{"name":"API_KEY","oldValue":process.env.API_KEY ?? "«first-234»","newValue":process.env.API_KEY || "«second-234»"}
+{"name":"API_KEY","value": process.env.API_KEY || "«your_api_key»"}
+{"name":"MODE","value": process.env.MODE || "debug"}

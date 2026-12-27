@@ -79,13 +79,17 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			// The value is on the next line.
 			return append(out, Finding{Start: end, End: end, opens: opensPair}), next
 		}
-		if out, after = hideValue(line, after, formPair, n, out, next); after > next && after < len(line) && line[after] == ',' {
-			// {"name": "…", "oldValue": "…", "newValue": "…"}
-			if i, ok := valueField(line, skipHSpace(line, after+1)); ok {
-				return hideValue(line, i, formPair, n, out, after)
+		out, resume, comma := n.hidePairValue(line, after, out, next)
+		// {"name": "…", "oldValue": "…", "newValue": "…"}
+		if comma > next && comma < len(line) && line[comma] == ',' {
+			if i, ok := valueField(line, skipHSpace(line, comma+1)); ok {
+				out, after, _ = n.hidePairValue(line, i, out, comma)
+				if resume == comma {
+					resume = after
+				}
 			}
 		}
-		return out, after
+		return out, resume
 	}
 	if v, ok := n.said(line, from); ok {
 		return append(out, Finding{Start: v.start, End: v.end}), v.end
@@ -195,7 +199,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	// Keep the normal resume position. A name inside the fallback can
 	// protect a second value beyond the closing quote.
 	if f == formAssign || f == formColon || f == formField {
-		out = original.hideFallback(line, from, val, f, out, before)
+		out, _ = original.hideFallback(line, from, val, f, out, before)
 	}
 	return out, next
 }
@@ -1502,16 +1506,29 @@ const phpFallback = `\$[A-Za-z_]\w*(?:->[A-Za-z_]\w*|\['[A-Za-z_]\w*'\]|\["[A-Za
 
 var fallbackStart = regexp.MustCompile(`^(?:` + jsFallback + `|` + phpFallback + `)[ \t]*["']`)
 
-func (n name) hideFallback(line string, from, val int, f form, out []Finding, before int) []Finding {
+// A sibling field follows the whole expression. Keep the original resume
+// position for names inside the expression, just as for an assignment.
+func (n name) hidePairValue(line string, at int, out []Finding, next int) ([]Finding, int, int) {
+	before := len(out)
+	out, resume := hideValue(line, at, formPair, n, out, next)
+	out, after := n.hideFallback(line, 0, at, formPair, out, before)
+	if after > resume {
+		return out, resume, skipHSpace(line, after)
+	}
+	return out, resume, resume
+}
+
+// hideFallback also returns the end of a complete fallback, if present.
+func (n name) hideFallback(line string, from, val int, f form, out []Finding, before int) ([]Finding, int) {
 	limit := min(len(line), val+maxHarmlessLen)
 	val = skipHSpace(line[:limit], val)
 	rhs := line[val:limit]
 	if !strings.HasPrefix(rhs, "process.env.") && !strings.HasPrefix(rhs, "import.meta.env.") && !strings.HasPrefix(rhs, "$") {
-		return out
+		return out, 0
 	}
 	prefix := fallbackStart.FindString(rhs)
 	if prefix == "" {
-		return out
+		return out, 0
 	}
 	start := val + len(prefix)
 	end, after := scanQuoted(line, start, line[start-1], 0)
@@ -1522,7 +1539,7 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 		m := &out[i]
 		if plain && m.Start <= val && m.End >= start {
 			m.End = max(m.End, after)
-			return out
+			return out, after
 		}
 		if rhs[0] == '$' && m.Start == val && m.End > val {
 			// Like an unquoted assignment, keep an attached ?? in the
@@ -1531,22 +1548,28 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 				m.End = max(m.End, val+space)
 			} else if plain {
 				m.End = max(m.End, after)
-				return out
+				return out, after
 			}
 		}
 	}
-	if !plain || end == start {
-		return out
+	if !plain {
+		return out, 0
+	}
+	if end == start {
+		return out, after
 	}
 	v := line[start:end]
-	if !n.classifyValue(line, from, f, start-1) || n.publicKeyValue(line, f, v, after) || IsMarker(v) || isEncrypted(v) || n.keeps(v, f) {
-		return out
+	if f != formPair && !n.classifyValue(line, from, f, start-1) {
+		return out, after
 	}
-	if n.class.likely() && !n.weak && !n.unsure && !strings.HasSuffix(line[:n.start], "${") &&
+	if n.publicKeyValue(line, f, v, after) || IsMarker(v) || isEncrypted(v) || n.keeps(v, f) {
+		return out, after
+	}
+	if f != formPair && n.class.likely() && !n.weak && !n.unsure && !strings.HasSuffix(line[:n.start], "${") &&
 		isExampleAssignment(line[n.start:n.end], line[start-1:]) {
-		return out
+		return out, after
 	}
-	return append(out, Finding{Start: start, End: end})
+	return append(out, Finding{Start: start, End: end}), after
 }
 
 // An unquoted environment lookup in a declaration is code. The same bytes
