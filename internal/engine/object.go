@@ -615,7 +615,8 @@ func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pair, value
 	}
 	switch c, plural := classifyAny(name); {
 	case c == classReference:
-	case c.likely() || pair != "" && c == classSecret:
+	case c.likely() || pair != "" && c == classSecret,
+		c == classNone && len(value) >= minOpaqueLen && compoundField(name) && opaqueLength(value) == len(value):
 		child.directHide = true
 		child.directNoNum = plural
 		child.directRule = "named-value"

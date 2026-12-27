@@ -60,6 +60,13 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if c == classNone && hasSuffixFold(line[start:end], "sec") && isSecretAssignment(line[end:]) {
 		c = classWeak
 	}
+	if c == classNone && compoundField(line[start:end]) {
+		// Let the final anchor report the match once, even for sessionCookie.
+		if !eqFold(line[at:end], "token") && !eqFold(line[at:end], "cookie") {
+			return out, start
+		}
+		return compoundValue(line, name{start: start, end: end}, out), next
+	}
 	if c == classNone || c == classReference {
 		return out, next
 	}
@@ -1422,6 +1429,11 @@ func isExpression(line string, at, end int, f form, field class) bool {
 		return true // password = random_password.db.result
 	}
 	v := line[at:end]
+	// Only the compound-field fallback passes classNone. Keep its own
+	// dotted lookups without exempting them in password fields.
+	if field == classNone && f == formAssign && at > 0 && line[at-1] == ' ' && compoundField(v) {
+		return true
+	}
 	c, _ := classify(v)
 	return c == classStrong || field == classVerifier && c == classVerifier && (strings.HasPrefix(v, "this.") || strings.HasPrefix(v, "self."))
 }

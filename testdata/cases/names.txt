@@ -1523,7 +1523,36 @@ codeVerifier: this.authenticationService.storage.pkceCodeVerifier
 code_verifier=self.authenticationService.storage.pkceCodeVerifier
 code_verifier="«this.authenticationService.storage.pkceCodeVerifier»"
 device-code=«{{alnum 40}}» device.code=«{{hex 40}}»
+
 # named-value
+vendortoken=«{{alnum 48}}»
+VENDORTOKEN: '«{{alnum 48}}==»'
+{"csrfmiddlewaretoken":"«{{alnum 64}}»","status":200}
+vendortoken=«{{alnum 40}}»&password=«hunter2»
+password=«$vendortoken»
+password=$access_token
+nextpagetoken={{alnum 40}}
+aws.nexttoken={{alnum 40}}
+publictoken={{alnum 40}}
+publicToken={{alnum 40}}
+vendortoken={{hex 48}}
+vendortoken={{alnum 23}}
+vendortoken={{alnum 48}}%2Ftail
+vendortoken {{alnum 48}}
+vendortoken={{alnum 257}}
+vendortoken='{{alnum 160}}:oops'
+vendortoken={{alnum 56}}===
+{"msg":"{\"csrfmiddlewaretoken\":\"«{{alnum 64}}»\"}"}
+vendortoken := "«{{alnum 40}}»"
+vendortoken = cfg.Oauth2.V2AccessToken
+sessionCookie = cfg.Oauth2.V2SessionCookie
+vendortoken=«{{alnum 48}}»\u003e
+vendortoken=«{{alnum 48}}»|status=ok
+vendortoken=«{{alnum 48}}»\&next=y
+vendortoken = '{{alnum 22}}=='
+vendortoken = "{{alnum 257}}"
+?$deltatoken={{alnum 48}}
+
 "AppSec password": "«hunter2»"
 app-security token: «maple7river»
 "Security token": "«hunter2»"
