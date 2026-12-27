@@ -168,14 +168,22 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		}
 	}
 	// Check the complete assignment before hideValue can probe a shortened line.
-	if f == formAssign && n.class.likely() && !n.unsure && !n.weak {
-		if len(line) <= maxHarmlessLen && (strings.HasPrefix(line[val:], "process.env.") ||
-			strings.HasPrefix(line[val:], "import.meta.env.")) && jsEnvDeclaration.MatchString(line) {
-			return out, next
-		}
+	if n.class.likely() && !n.unsure && !n.weak && !strings.HasSuffix(line[:n.start], "${") {
 		field, rhs := line[n.start:n.end], line[val:]
-		if isExampleAssignment(field, rhs) || isTerraformReference(line, field, rhs) {
-			return out, next
+		switch f {
+		case formAssign:
+			if len(line) <= maxHarmlessLen && (strings.HasPrefix(rhs, "process.env.") ||
+				strings.HasPrefix(rhs, "import.meta.env.")) && jsEnvDeclaration.MatchString(line) {
+				return out, next
+			}
+			if isExampleAssignment(field, rhs) || isTerraformReference(line, field, rhs) || isPHPReference(line, n, val) {
+				return out, next
+			}
+		case formColon, formField:
+			// A comma before the value indicates a function default.
+			if (rhs[0] == '"' || rhs[0] == '\'') && strings.HasSuffix(strings.TrimRight(line[n.end:val], " \t"), ":") && isExampleAssignment(field, rhs) {
+				return out, next
+			}
 		}
 	}
 	return hideValue(line, val, f, n, out, next)
@@ -1436,6 +1444,31 @@ func isTerraformReference(line, field, rhs string) bool {
 	return false
 }
 
+// A PHP variable assignment or associative array entry, with one lookup.
+// A plain API_KEY=$foo in a log may itself be the credential.
+var phpLookup = regexp.MustCompile(`^\$[A-Za-z_]\w*(?:->[A-Za-z_]+|\['[A-Za-z_]+'\]|\["[A-Za-z_]+"\])[ \t]*(?:[,;)\]]+(?:[ \t]|$)|$)`)
+
+func isPHPReference(line string, n name, val int) bool {
+	if line[val] != '$' || len(line) > maxHarmlessLen {
+		return false
+	}
+	start, end := n.outer()
+	op := strings.TrimSpace(line[end:val])
+	variable := op == "=" && start > 0 && line[start-1] == '$'
+	entry := op == "=>" && n.quote != 0
+	if !variable && !entry {
+		return false
+	}
+	field := line[n.start:n.end]
+	lookup := strings.TrimRight(phpLookup.FindString(line[val:]), " \t,;)]'\"")
+	for _, noun := range []string{"key", "token", "secret"} {
+		if hasSuffixFold(field, noun) && hasSuffixFold(lookup, noun) {
+			return !saysPassword(field) && !saysPassword(lookup)
+		}
+	}
+	return false
+}
+
 var exampleFields = wordSet{"api_key", "api_token", "access_token", "auth_token", "refresh_token", "token", "client_secret", "api_secret", "secret_key"}
 
 // isExampleAssignment recognizes documentation like apiKey = "your_api_key".
@@ -1443,13 +1476,27 @@ var exampleFields = wordSet{"api_key", "api_token", "access_token", "auth_token"
 // from a prefix alone or accept a password that looks like an example.
 func isExampleAssignment(field, rhs string) bool {
 	var buf [48]byte
-	if len(rhs) < len("put_token") || len(rhs) > len(buf) {
+	if len(rhs) < len("put_token") {
 		return false
 	}
-	v := strings.TrimRight(rhs, " \t")
-	v = strings.TrimRight(strings.TrimSuffix(v, ";"), " \t")
-	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
-		v = v[1 : len(v)-1]
+	var v string
+	if rhs[0] == '"' || rhs[0] == '\'' {
+		// A quoted example can be followed by another field or argument.
+		end := strings.IndexByte(rhs[1:min(len(rhs), len(buf)+2)], rhs[0]) + 1
+		if end == 0 {
+			return false
+		}
+		after := skipHSpace(rhs, end+1)
+		if after < len(rhs) && strings.IndexByte(",;)}]", rhs[after]) < 0 && !isComment(rhs, after) {
+			return false
+		}
+		v = rhs[1:end]
+	} else {
+		if len(rhs) > len(buf) {
+			return false
+		}
+		v = strings.TrimRight(rhs, " \t")
+		v = strings.TrimRight(strings.TrimSuffix(v, ";"), " \t")
 	}
 	if len(v) < len("put_token") {
 		return false

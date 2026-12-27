@@ -216,7 +216,8 @@ func scanInlinePEM(line string, hdrEnd int, pgp bool) (end, read int, ok bool) {
 
 		if strings.HasPrefix(line[p:], pemEndPrefix) {
 			if endLen, ok := parsePEMFooter(line[p:]); ok {
-				return p + endLen, p + endLen, true
+				// Adjacent delimiters in a sample have no key material.
+				return p + endLen, p + endLen, sepStart > hdrEnd
 			}
 			break
 		}

@@ -69,16 +69,20 @@ func TestExplicitRulesMaskExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	var defaults redact.Redactor
-	known, err := defaults.WithSecrets("your_api_key", "process.env.TOKEN", "your_openai_api_key", "var.billing_key", "access-token")
+	known, err := defaults.WithSecrets("your_api_key", "process.env.TOKEN", "your_openai_api_key", "var.billing_key", "access-token", "$this->api_key")
 	if err != nil {
 		t.Fatal(err)
 	}
-	const input = `api_key=your_api_key
+	const input = `{"api_key":"your_api_key"}
+$api_key = $this->api_key;
+api_key=your_api_key
 const apiKey = process.env.TOKEN;
 OPENAI_API_KEY=your_openai_api_key
 api_key = var.billing_key
 Authorization: Bearer {access-token}`
-	const want = `api_key=[REDACTED]
+	const want = `{"api_key":"[REDACTED]"}
+$api_key = [REDACTED];
+api_key=[REDACTED]
 const apiKey = [REDACTED];
 OPENAI_API_KEY=[REDACTED]
 api_key = [REDACTED]

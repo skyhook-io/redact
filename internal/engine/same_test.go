@@ -36,6 +36,18 @@ var textShows = map[string]struct {
 	"secret_keys_themselves":             {"hunter2hunter", "services and their keys under secretKeys:"},
 	"two_defaults":                       {"YAML:${HOST} YAML:and", "only a variable is left"},
 	"secret_data_and_stringdata":         {"JSON:1234 JSON:9876 JSON:aHVudGVyMi1rZXk= JSON:admin JSON:not-a-ref-inside-secret indented:9876 indented:aHVudGVyMi1rZXk= indented:not-a-ref-inside-secret", "no Secret has objects in its data"},
+	"a_placeholder_does_not_make_a_sibling_key_a_reference": {
+		"JSON:insert-your-api-secret-here JSON:your_client_secret indented:insert-your-api-secret-here indented:your_client_secret",
+		"quoted examples match the field, but their sibling keys still contain secrets",
+	},
+	"bearer_template_and_literal_fields": {
+		"JSON:your_api_key indented:your_api_key",
+		"the quoted example matches the provider field",
+	},
+	"quoted_example_as_json_and_in_prose": {
+		"YAML:your_api_key",
+		"Object parses the JSON string in stdout, Text sees an inline quoted example in YAML",
+	},
 }
 
 // TestSameAsObject writes the object cases as JSON and as the YAML that kubectl
