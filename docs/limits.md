@@ -6,7 +6,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 **Custom fields in positional arguments**. A field named `internal_ref` matches `--internal_ref=abc`. It won't match `--internal_ref abc` or the two separate strings in `["--internal_ref","abc"]`, even with `--json`. A token pattern can cover those values if they have a recognizable prefix.
 
-**Fallback credentials in code.** In a line like `const apiKey = process.env.API_KEY || "example-123"`, Redact masks the literal. It recognizes one quoted fallback after `process.env.NAME` or `import.meta.env.NAME` with `||` or `??`, and after PHP property or array lookups with `??`. The opening quote must be within the first 256 bytes of the value. Escapes, template strings, JavaScript bracket access, type annotations, chained expressions and multiline values can still leak. The usual field and placeholder rules apply.
+**Fallback credentials in code.** In a line like `const apiKey = process.env.API_KEY || "example-123"`, Redact masks the literal. It recognizes one quoted fallback after `process.env.NAME` or `import.meta.env.NAME` with `||` or `??`, and after PHP property or array lookups with `??`. The opening quote must be within the first 256 bytes of the value. Use `--json` for JSON-escaped quotes. Escaped literals, template strings, JavaScript bracket access, type annotations, chained expressions and multiline values can still leak. The usual field and placeholder rules apply.
 
 ## No format and no telling name
 

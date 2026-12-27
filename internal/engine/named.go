@@ -1497,7 +1497,10 @@ func isPublicKey(name, v string) bool {
 
 // Only consider one literal after a JS environment lookup or a PHP lookup.
 // Keep this separate from hideValue, which can run on a truncated prefix.
-var fallbackStart = regexp.MustCompile(`^(?:(?:process\.env|import\.meta\.env)\.[A-Za-z_]\w*[ \t]*(?:\|\||\?\?)|` + phpAccess + `[ \t]*\?\?)[ \t]*["']`)
+const jsFallback = `(?:process\.env|import\.meta\.env)\.[A-Za-z_]\w*[ \t]*(?:\|\||\?\?)`
+const phpFallback = `\$[A-Za-z_]\w*(?:->[A-Za-z_]\w*|\['[A-Za-z_]\w*'\]|\["[A-Za-z_]\w*"\])[ \t]*\?\?`
+
+var fallbackStart = regexp.MustCompile(`^(?:` + jsFallback + `|` + phpFallback + `)[ \t]*["']`)
 
 func (n name) hideFallback(line string, from, val int, f form, out []Finding, before int) []Finding {
 	limit := min(len(line), val+maxHarmlessLen)
@@ -1512,24 +1515,35 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 	}
 	start := val + len(prefix)
 	end, after := scanQuoted(line, start, line[start-1], 0)
-	if end == start || end == after || strings.Contains(line[start:end], "\\") {
-		return out
-	}
+	plain := end < after && !strings.Contains(line[start:end], "\\")
 	// The unquoted value scan can end inside $cfg['key'] or inside
 	// the fallback in X||'two words'. Finish the part it already hid.
 	for i := before; i < len(out); i++ {
 		m := &out[i]
-		if m.Start <= val && m.End >= start {
+		if plain && m.Start <= val && m.End >= start {
 			m.End = max(m.End, after)
 			return out
 		}
 		if rhs[0] == '$' && m.Start == val && m.End > val {
-			lookup, _, _ := strings.Cut(prefix, "??")
-			m.End = max(m.End, val+len(strings.TrimRight(lookup, " \t")))
+			// Like an unquoted assignment, keep an attached ?? in the
+			// same mask so a second pass cannot consume it as a suffix.
+			if space := strings.IndexAny(prefix, " \t"); space >= 0 {
+				m.End = max(m.End, val+space)
+			} else if plain {
+				m.End = max(m.End, after)
+				return out
+			}
 		}
+	}
+	if !plain || end == start {
+		return out
 	}
 	v := line[start:end]
 	if !n.classifyValue(line, from, f, start-1) || n.publicKeyValue(line, f, v, after) || IsMarker(v) || isEncrypted(v) || n.keeps(v, f) {
+		return out
+	}
+	if n.class.likely() && !n.weak && !n.unsure && !strings.HasSuffix(line[:n.start], "${") &&
+		isExampleAssignment(line[n.start:n.end], line[start-1:]) {
 		return out
 	}
 	return append(out, Finding{Start: start, End: end})
@@ -1556,11 +1570,9 @@ func isTerraformReference(line, field, rhs string) bool {
 	return false
 }
 
-const phpAccess = `\$[A-Za-z_]\w*(?:->[A-Za-z_]+|\['[A-Za-z_]+'\]|\["[A-Za-z_]+"\])`
-
 // A PHP variable assignment or associative array entry, with one lookup.
 // A plain API_KEY=$foo in a log may itself be the credential.
-var phpLookup = regexp.MustCompile(`^` + phpAccess + `[ \t]*(?:[,;)\]]+(?:[ \t]|$)|$)`)
+var phpLookup = regexp.MustCompile(`^\$[A-Za-z_]\w*(?:->[A-Za-z_]+|\['[A-Za-z_]+'\]|\["[A-Za-z_]+"\])[ \t]*(?:[,;)\]]+(?:[ \t]|$)|$)`)
 
 func isPHPReference(line string, n name, val int) bool {
 	if line[val] != '$' || len(line) > maxHarmlessLen {

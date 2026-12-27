@@ -235,6 +235,8 @@ func TestHostile(t *testing.T) {
 	for _, u := range units {
 		add("", u)
 	}
+	add("", "token = process.env.A || '")
+	add("", "password = process.env.A ?? 'unfinished ")
 	before("cookie: ")
 	before("authorization: ")
 	for _, d := range std().detectors {

@@ -1559,3 +1559,12 @@ const apiKey = process.env.API_KEY || "«demo-9876»"; apiKey = process.env.API_
 const apiKey = process.env.API_KEY || "a\"quote"
 const apiKey = process.env.API_KEY || '[REDACTED]'
 const apiKey = process.env.API_KEY || "«correct horse»"
+$secretKey = «$_ENV['S3_SECRET_KEY']» ?? '«realSecret9»'
+const apiKey = process.env.API_KEY || 'your_api_key'
+const apiKey = process.env.API_KEY || '«your_token»'
+const password = process.env.DB_PASSWORD || '«your_password»'
+const secret = process.env.SECRET || 'billing'
+$api_key = «$cfg['api_key']» ?? ''
+$api_key=«$cfg['api_key']??'mapleRiver99'»
+$api_key=«$cfg['api_key']??» '«mapleRiver99»'
+$api_key = «$cfg['api_key']» ?? 'unterminated
