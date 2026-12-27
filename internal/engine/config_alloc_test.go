@@ -13,3 +13,16 @@ func TestCustomAllocs(t *testing.T) {
 		t.Errorf("clean text: %g allocations", n)
 	}
 }
+
+func TestExampleAllocs(t *testing.T) {
+	for _, input := range []string{
+		"const apiKey = process.env.TOKEN;",
+		`apiKey = "your_api_key";`,
+		"API_KEY=insert-your-api-key-here",
+		"access_token=replace_with_your_access_token_here",
+	} {
+		if n := testing.AllocsPerRun(50, func() { Text(input) }); n != 0 {
+			t.Errorf("%q: %g allocations", input, n)
+		}
+	}
+}

@@ -466,3 +466,17 @@ func checkText(t *testing.T, s string) {
 		}
 	}
 }
+
+func TestEnvDeclarationLength(t *testing.T) {
+	const declaration = "const apiKey = process.env.TOKEN;"
+	for _, size := range []int{maxHarmlessLen - 1, maxHarmlessLen, maxHarmlessLen + 1} {
+		in := strings.Repeat(" ", size-len(declaration)) + declaration
+		want := in
+		if size > maxHarmlessLen {
+			want = strings.Replace(in, "process.env.TOKEN", Marker, 1)
+		}
+		if Text(in) != want || stream(in) != want {
+			t.Errorf("unexpected redaction at %d bytes", size)
+		}
+	}
+}

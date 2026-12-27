@@ -469,7 +469,9 @@ func namesSecretKey(m map[string]any, k, s string) bool {
 		return false
 	}
 	name, _ := m[secret].(string)
-	if name == "" || Text(secret+"="+name) != secret+"="+name {
+	// A credential field such as clientSecret is never evidence of a
+	// Kubernetes reference, even when its value looks like an example.
+	if c, _ := classifyAny(secret); c.likely() || name == "" || Text(secret+"="+name) != secret+"="+name {
 		return false // the field before it holds a secret itself
 	}
 	return isSecretKeyName(s)

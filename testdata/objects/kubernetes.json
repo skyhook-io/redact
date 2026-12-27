@@ -745,6 +745,21 @@
     }
   },
   {
+    "name": "a_placeholder_does_not_make_a_sibling_key_a_reference",
+    "input": {
+      "clientSecret": "your_client_secret",
+      "clientSecretKey": "correct-horse-battery",
+      "apiSecret": "insert-your-api-secret-here",
+      "apiSecretKey": "sensitive-key"
+    },
+    "want": {
+      "clientSecret": "[REDACTED]",
+      "clientSecretKey": "[REDACTED]",
+      "apiSecret": "[REDACTED]",
+      "apiSecretKey": "[REDACTED]"
+    }
+  },
+  {
     "name": "a_secret_key_next_to_a_name",
     "input": {
       "apiKeySecret": "openai",

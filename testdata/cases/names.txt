@@ -608,6 +608,40 @@ token = self.activeBillingClient
 token=«this.activeBillingClient»
 token = "«this.activeBillingClient»"
 password = «this.activeBillingClient»
+api_key=your_api_key
+apiKey = "your_api_key";
+API_KEY='insert-your-api-key-here'
+token=your_token_here
+token=put_token
+API_KEY=REPLACE_WITH_YOUR_API_KEY
+api_key=«replace_with_your_token»
+api_key=«your_api_key_here_123»
+api_key: «your_api_key»
+access_token=enter_your_access_token
+access_token=replace_with_your_access_token_here
+clientSecret=replace-your-client-secret
+password=«your_api_key»
+DB_PASSWORD=«your_password»
+api_key=«your_token»
+api_key=«your_api_key_123»
+api_key="«your_api_key+suffix»"
+api_key=«your_production_api_key»
+api_key=«your_api_key» extra
+--- input
+api_key="your_api_key"suffix
+--- want
+api_key="[REDACTED]"
+--- end
+const apiKey = process.env.TOKEN;
+export const apiKey = import.meta.env.TOKEN;
+let sessionToken=process.env.TOKEN
+const dbPassword = process.env.TOKEN;
+const apiKey = "«process.env.TOKEN»";
+api_key = «process.env.TOKEN»
+DB_PASSWORD=«process.env.TOKEN»
+const apiKey = «process.env.TOKEN.extra»;
+const apiKey = «process.env.TOKEN»; const password = "«demo-9876»";
+const apiKey = «process.env.TOKEN_suffix»;
 api_key = client.cfg.BillingKey
 api_key = client.cfg.BillingKey;
 api_key = s.config.StorageKey
