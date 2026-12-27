@@ -45,6 +45,9 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if pw {
 		c = classStrong
 	}
+	if c == classNone && hasSuffixFold(line[start:end], "sec") && isSecretAssignment(line[end:]) {
+		c = classWeak
+	}
 	if c == classNone || c == classReference {
 		return out, next
 	}
@@ -1295,6 +1298,24 @@ func isObjectPath(v string) bool {
 		}
 	}
 	return true
+}
+
+// A name ending in "sec" can mean secret or seconds. Only treat it as
+// a hint in an assignment with a long, random-looking value. Inspect a
+// bounded prefix here and let hideValue handle the full value and quotes.
+func isSecretAssignment(rest string) bool {
+	const minLength = 32
+	if len(rest) <= minLength || rest[0] != '=' {
+		return false
+	}
+	rhs := rest[1:min(len(rest), 1+maxHarmlessLen)]
+	value, _, ok := quoted(rhs, 0)
+	if !ok {
+		value.end = scanUnquoted(rhs, 0)
+	}
+	start, end := inDefault(rhs, value.start, value.end)
+	v := rhs[start:end]
+	return len(v) >= minLength && !isHex(v) && !isUUID(v) && isRandom(v, true)
 }
 
 // isGenerated reports whether v, in an environment variable that may hold a
