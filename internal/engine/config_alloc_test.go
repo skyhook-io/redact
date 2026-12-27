@@ -21,6 +21,9 @@ func TestExampleAllocs(t *testing.T) {
 		"OPENAI_API_KEY=your_openai_api_key",
 		"api_key = var.billing_key",
 		`apiKey = "your_api_key";`,
+		`{"api_key":"your_api_key"}`,
+		`$api_key = $this->api_key;`,
+		`$client = ['api_key' => $cfg['api_key']];`,
 		"API_KEY=insert-your-api-key-here",
 		"access_token=replace_with_your_access_token_here",
 	} {

@@ -182,6 +182,11 @@
     "want": {"args": ["ffmpeg", "-i", "in.mp4", "-pass", "2", "out.mp4"]}
   },
   {
+    "name": "quoted_example_as_json_and_in_prose",
+    "input": {"stdout": "{\"api_key\":\"your_api_key\"}", "message": "example: {\"api_key\":\"your_api_key\"}"},
+    "want": {"stdout": "{\"api_key\":\"[REDACTED]\"}", "message": "example: {\"api_key\":\"your_api_key\"}"}
+  },
+  {
     "name": "bearer_template_and_literal_fields",
     "input": {
       "Authorization": "Bearer {access-token}",
