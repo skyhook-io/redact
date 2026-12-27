@@ -1497,7 +1497,7 @@ appsec="${APPSEC:-«{{alnum 40}}»}"
 appsec=${APPSEC:-«{{alnum 40}}»}
 {"args":["awk -v appsec=\"«{{alnum 42}}»\" -v mode=ready"]}
 
-# named-value
+# credential-field
 grant_type=authorization_code&code_verifier=«{{url64 64}}»&client_id=demo
 {"client_assertion":"«{{base64 100}}»","client_assertion_type":"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"}
 device_code: «{{url64 42}}»
@@ -1522,6 +1522,10 @@ client_assertion=self.client_assertion
 codeVerifier: this.authenticationService.storage.pkceCodeVerifier
 code_verifier=self.authenticationService.storage.pkceCodeVerifier
 code_verifier="«this.authenticationService.storage.pkceCodeVerifier»"
+device-code=«{{alnum 40}}» device.code=«{{hex 40}}»
+# named-value
+"AppSec password": "«hunter2»"
+app-security token: «maple7river»
 "Security token": "«hunter2»"
 "Secondary password": "«hunter2»"
 Security token: «maple7river»

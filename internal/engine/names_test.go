@@ -33,8 +33,8 @@ func TestClassify(t *testing.T) {
 			if got, _ := classify(n); got != want {
 				t.Errorf("classify(%q) = %d, want %d", n, got, want)
 			}
-			if want.maybe() && !slices.ContainsFunc(slices.Concat(nameAnchors, codeAnchors), func(a string) bool { return strings.Contains(strings.ToLower(n), a) }) {
-				t.Errorf("%q holds none of nameAnchors, so it is never looked at", n)
+			if want.maybe() && !slices.ContainsFunc(slices.Concat(nameAnchors, codeAnchors, credentialAnchors), func(a string) bool { return strings.Contains(strings.ToLower(n), a) }) {
+				t.Errorf("%q has no text anchor, so it is never looked at", n)
 			}
 		}
 	}

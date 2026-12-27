@@ -347,22 +347,23 @@ func (a *httpieAuth) read(arg string, pos int) {
 			start++
 		}
 	}
-	v := unquote(arg, start, len(arg))
 	if flag == "-A" || flag == "--auth-type" {
+		v := unquote(arg, start, len(arg))
 		a.bearer = arg[v.start:v.end] == "bearer"
 	} else {
-		a.values = append(a.values, httpieValue{pos, v})
+		a.values = append(a.values, httpieValue{pos, span{start, len(arg)}})
 	}
 }
 
 func (a *httpieAuth) hide(line string, v span, out []Finding) []Finding {
 	if !a.bearer {
-		if _, pass, _ := strings.Cut(line[v.start:v.end], ":"); pass == "" {
+		whole := unquote(line, v.start, v.end)
+		if _, pass, _ := strings.Cut(line[whole.start:whole.end], ":"); pass == "" {
 			return out // username alone or empty password
 		}
 		return hideUser(line, v.start, v.end, false, out)
 	}
-	if secret, keep := literal(line, v); !keep {
+	if secret, keep := literal(line, unquote(line, v.start, v.end)); !keep {
 		out = append(out, Finding{Start: secret.start, End: secret.end})
 	}
 	return out

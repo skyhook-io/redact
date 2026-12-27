@@ -22,6 +22,18 @@ const (
 	formSpace        // name value
 )
 
+func matchCredentialField(line string, from, at int, out []Finding) ([]Finding, int) {
+	// The original detector already handles "secret", "token" and "sec=".
+	// Avoid a second finding on those common names.
+	switch lowerASCII(line[at]) {
+	case 's', 't':
+		if end := at + 3; end < len(line) && (isAlpha(line[end]) || line[end] == '=' && lowerASCII(line[at]) == 's') {
+			return out, end
+		}
+	}
+	return matchNamedValue(line, from, at, out)
+}
+
 // matchNamedValue hides the value beside a name that says it is a secret.
 func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) {
 	start, end := at, at

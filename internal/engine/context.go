@@ -11,6 +11,7 @@ import (
 func contextDetectors() []detector {
 	return []detector{
 		{id: "named-value", anchors: nameAnchors, fold: true, match: matchNamedValue},
+		{id: "credential-field", anchors: credentialAnchors, fold: true, match: matchCredentialField},
 		{id: "one-time-code", anchors: codeAnchors, fold: true, match: matchNamedValue},
 		{id: "one-time-code-in-text", anchors: []string{"code is"}, fold: true, match: matchCodeSentence},
 		{id: "foreign-name", anchors: foreignNames, match: matchForeignName},
@@ -235,7 +236,7 @@ func argumentEndUntil(line string, i int, stops string) int {
 			if i += k; i == len(line) || line[i] == 'n' || line[i] == 'r' {
 				return i - 1 // a line break, also when escaped
 			}
-			if k%2 == 1 && line[i] == ' ' && i+1 < len(line) && isWord(line[i+1]) {
+			if k%2 == 1 && (strings.IndexByte(stops, line[i]) >= 0 || line[i] == ' ' && i+1 < len(line) && isWord(line[i+1])) {
 				i++
 			}
 			continue

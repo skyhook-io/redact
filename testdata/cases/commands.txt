@@ -154,3 +154,6 @@ time http -a alice:«mapleRiver99» example.org
 xargs https -a alice:«mapleRiver99» example.org
 $(http -A bearer -a ${TOKEN})
 http ${URL}|grep -a user:pattern
+http -a alice:«maple\&River99» example.org
+http -a 'alice:«$9maple!River»' example.org
+http -a 'alice:' example.org
