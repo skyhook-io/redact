@@ -36,6 +36,7 @@ Use `Object` or `--json` for JSON and parsed manifests. They check structured fi
 - **Custom fields with a colon** can have multiword values, so `pin: 1 status=500` may hide the status too. Text mode can miss fields in nested lists and later lines of a multiline assignment such as `internal_ref = [`. For change records, it can miss the second value in multiline YAML or after a long inline container. If the first container repeats the field name, the scan of a second list is bounded and may miss later items. Use `Object` or `--json` for structured data.
 - **A command written as a list**, such as `["redis-cli", "-a", "…"]`. Use `--json` for a Pod’s `command` and `args`. It also understands split flags like `--bearer`, `jq --arg client_secret` and HTTPie’s `-a user:password`. For jq and HTTPie, put the executable first in the list.
 - **A value before its name:** `{"value": "…", "name": "DB_PASSWORD"}`.
+- **Registry credentials in partial manifests.** Even without `kind: Secret`, Redact masks base64 values of at least 24 characters in `.dockerconfigjson` and `.dockercfg`. In text mode keep the encoded value on the same line as the field.
 - **Some forms of a Kubernetes Secret:**
   - YAML on one line with braces, `{kind: Secret, data: {…}}`, or with its `data` in braces above its `kind`
   - JSON with several fields on a line and its `data` on another

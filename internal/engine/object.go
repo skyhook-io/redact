@@ -261,7 +261,7 @@ func (w *walker) walkString(s string, ctx walkCtx) (string, bool) {
 		if v := s[i:j]; v == "" || IsMarker(v) || len(v) <= maxHarmlessLen && isTemplate(v) {
 			return s, false
 		}
-		w.record("kubernetes-secret")
+		w.record(cmp.Or(ctx.directRule, "kubernetes-secret"))
 		return s[:i] + w.rules.IDs.marker(s[i:j]) + s[j:], true
 	}
 	if i > 0 && (ctx.directHide || ctx.pluralStrong) {
@@ -594,6 +594,10 @@ func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pair, value
 	child := walkCtx{depth: ctx.depth + 1, header: headerLine(k)}
 	if ctx.secretData || (isSecret && (k == "data" || k == "stringData")) {
 		child.secretData = true
+		return child
+	}
+	if registryField(k) && value != "" && registryDataEnd(value) == len(value) {
+		child.secretData, child.directRule = true, "docker-config"
 		return child
 	}
 	if ctx.directHide && eqFold(k, "value") {

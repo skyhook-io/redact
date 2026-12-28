@@ -9,7 +9,7 @@ import (
 
 func TestManifestValidJSON(t *testing.T) {
 	for _, c := range loadCases(t) {
-		if c.Detector != "kubernetes-secret" {
+		if c.Detector != "kubernetes-secret" && c.Detector != "docker-config" {
 			continue
 		}
 		trimmed := strings.TrimSpace(c.Input)

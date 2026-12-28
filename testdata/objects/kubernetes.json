@@ -851,5 +851,15 @@
         "adminKey": "[REDACTED]"
       }
     }
+  },
+  {
+    "name": "registry_patch_without_kind",
+    "input": {"data": {".dockerconfigjson":"eyJhdXRocyI6eyJyZWdpc3RyeS5leGFtcGxlLm9yZyI6eyJhdXRoIjoiWkdWdGJ6cHdkMlF4TWpNMCJ9fX0=", ".dockercfg":"eyJleGFtcGxlLm9yZyI6eyJhdXRoIjoiWVdKalptOW0ifX0=", "tag":"staging"}},
+    "want": {"data": {".dockerconfigjson":"[REDACTED]", ".dockercfg":"[REDACTED]", "tag":"staging"}}
+  },
+  {
+    "name": "registry_patch_unencoded",
+    "input": {"data": {".dockerconfigjson": "Abcdefghijklmnopqrstuvwxyz not a secret", ".dockercfg": "/home/runner/work/registry/credentials"}},
+    "want": {"data": {".dockerconfigjson": "Abcdefghijklmnopqrstuvwxyz not a secret", ".dockercfg": "/home/runner/work/registry/credentials"}}
   }
 ]

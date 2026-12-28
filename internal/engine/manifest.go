@@ -6,12 +6,91 @@ import "strings"
 // have any name, so every value under data and stringData is hidden. kubectl
 // sorts the fields, which puts data and items before kind.
 
+const (
+	dockerConfigJSON = ".dockerconfigjson"
+	dockerCfg        = ".dockercfg"
+)
+
 func manifestDetectors() []detector {
-	return []detector{{
-		id:      "kubernetes-secret",
-		anchors: []string{"kind"},
-		match:   matchManifest,
-	}}
+	return []detector{
+		{id: "kubernetes-secret", anchors: []string{"kind"}, match: matchManifest},
+		{id: "docker-config", anchors: []string{dockerConfigJSON, dockerCfg}, match: matchRegistryData},
+	}
+}
+
+// A patch can omit kind: Secret. Only recognize the two exact registry
+// fields and an encoded payload, never arbitrary entries under data.
+func registryField(key string) bool {
+	return key == dockerConfigJSON || key == dockerCfg
+}
+
+func registryDataEnd(s string) int {
+	// An absolute path in --from-file fits the alphabet, but the base64
+	// encoding of a JSON document cannot start with a slash.
+	if strings.HasPrefix(s, "/") || strings.HasPrefix(s, "\\/") {
+		return 0
+	}
+	run, end := scanBase64(s, 0)
+	// Some JSON serializers escape the padding in a base64 value.
+	body := strings.TrimRight(s[:end], "=")
+	padding := end - len(body)
+	if padding > 2 || strings.Contains(body, "=") || run.allLower() {
+		return 0
+	}
+	for range 2 - padding {
+		if end+6 > len(s) || !eqFold(s[end:end+6], "\\u003d") {
+			break
+		}
+		end += 6
+		run.n++
+	}
+	if run.n < 24 || !opaqueBoundary(s, end) {
+		return 0
+	}
+	return end
+}
+
+func matchRegistryData(line string, from, at int, out []Finding) ([]Finding, int) {
+	end := at + len(dockerCfg)
+	if strings.HasPrefix(line[at:], dockerConfigJSON) {
+		end = at + len(dockerConfigJSON)
+	}
+	if at > 0 && isNameByte(line[at-1]) && !(at == 1 && line[0] == '-') {
+		return out, end
+	}
+	n := name{start: at, end: end}
+	n.readQuote(line)
+	_, i := n.outer()
+	i = skipHSpace(line, i)
+	if i == len(line) || line[i] != ':' && line[i] != '=' {
+		return out, end
+	}
+	if line[i] == '=' {
+		// kubectl --from-file=key=path or --from-file 'key=path'.
+		before := strings.TrimRight(line[:at], "'\"")
+		if strings.HasSuffix(before, "--from-file=") || strings.HasSuffix(strings.TrimRight(before, " \t"), "--from-file") {
+			return out, end
+		}
+	}
+	i = skipHSpace(line, i+1)
+	var quote byte
+	if q := i + countBackslashesForward(line, i); q < len(line) && (line[q] == '"' || line[q] == '\'') {
+		quote = line[q]
+		i = q + 1
+	}
+	size := registryDataEnd(line[i:])
+	if size == 0 {
+		return out, end
+	}
+	end = i + size
+	if quote != 0 && end < len(line) {
+		// Require the whole quoted value. A log can end before the closing quote.
+		q := end + countBackslashesForward(line, end)
+		if q == len(line) || line[q] != quote {
+			return out, end
+		}
+	}
+	return append(out, Finding{Start: i, End: end}), end
 }
 
 // matchManifest finds kind: Secret or kind: SecretList. On a line of its own
