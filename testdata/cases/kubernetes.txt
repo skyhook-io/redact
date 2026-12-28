@@ -822,3 +822,38 @@ status:
     kind: Secret
 kind: Backup
 --- end
+
+# docker-config
+{"data":{".dockerconfigjson":"«eyJhdXRocyI6eyJyZWdpc3RyeS5leGFtcGxlLm9yZyI6eyJhdXRoIjoiWkdWdGJ6cHdkMlF4TWpNMCJ9fX0=»","tag":"staging"}}
+  .dockerconfigjson: «ewogICJhdXRocyI6IHt9Cn0=»
+.dockercfg=«eyJx{{base64 48}}»
+{".dockerconfigjson": "«eyJx{{base64 2048}}»", "rest":true}
+{\".dockerconfigjson\":\"«ABcd0123\/abcDEF01234567Z==»\"}
+.dockercfg: '«{{alnum 36}}»'
+.dockerconfigjson: [REDACTED]
+.dockerconfigjson: {{ .Values.dockerconfigjson }}
+.dockerconfigjson: registry-config
+.dockerconfigjson: abcdefghij
+.dockerconfigjson.bak: {{base64 48}}
+my.dockerconfigjson: {{base64 48}}
+{"dockerconfigjson":"{{base64 48}}"}
+{"kind":"ConfigMap","data":{"other":"{{base64 48}}"}}
+type: kubernetes.io/dockerconfigjson
+{".dockerconfigjson":"«eyJhdXRocyI6eyJyZWdpc3RyeSI6e319fQ\u003d\u003d»"}
+.dockercfg: abcdefghijklmnopqrstuvwxyz.example.org
+{"objectRef":{"kind":"Secret","name":"regcred"},"patch":{"data":{".dockerconfigjson":"«eyJhdXRocyI6eyJyZWdpc3RyeSI6e319fQ==»"}}}
+{"patch":{"data":{".dockerconfigjson":"«eyJhdXRocyI6eyJyZWdpc3RyeSI6e319fQ==»"}},"objectRef":{"kind":"Secret","name":"regcred"}}
+kubectl create secret generic r --from-file=.dockerconfigjson=/home/runner/work/registry/credentials
+{".dockercfg":"\/home\/runner\/work\/registry\/credentials"}
+kubectl create secret generic r --from-file=.dockercfg=config/registry/production/credentials
+.dockercfg: /home/runner/work/registry/credentials
+kubectl create secret generic r --from-file '.dockercfg=config/registry/production/credentials'
+kubectl create secret generic r --from-file=".dockerconfigjson=config/registry/production/credentials"
+{".dockerconfigjson":"«ewogICJhdXRocyI6IHt9Cn0\u003d»"}
+.dockerconfigjson==Abcdefghijklmnopqrstuvwxyz
+.dockercfg: "Abcdefghijklmnopqrstuvwxyz not a secret"
+.dockercfg: abcdefghijklmnopqrstuvwxyz
+.dockercfg: Abcdefghijklm=nopqrstuvwxyz
+.dockerconfigjson: Abcdefghijklmnopqrstuvwxyz===
+-.dockerconfigjson: «ewogICJhdXRocyI6IHt9Cn0=»
+.dockerconfigjson: "«eyJhdXRocyI6eyJyZWdpc3RyeSI6e319fQ»
