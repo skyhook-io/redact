@@ -438,3 +438,32 @@ Set-Cookie: theme=dark; Path=/
 {"msg":"sessionCookie=«{{alnum 48}}»\n"}
 'sessionCookie' => '«{{alnum 48}}»'
 cookies["csrfCookie"] = "«{{alnum 48}}»"
+
+# query-code
+GET /callback?code=«{{alnum 48}}»&state=ok HTTP/1.1
+https://example.org/path?x=1&CODE=«{{alnum 48}}==»#end
+/callback?state=x&amp;code=«{{alnum 60}}»&amp;other=5
+{"uri":"/auth?x=y\u0026code=«{{alnum 64}}»\u0026state=keep"}
+/auth?code=«{{alnum 48}}»&code=«{{alnum 64}}»
+/auth?code=bad&code=«{{alnum 64}}»
+code={{alnum 44}} status_code={{alnum 49}}
+?zipcode={{alnum 44}}
+?code=200
+?code={{alnum 23}}
+?code={{hex 48}}
+?code={{alnum 48}}%2Fmore
+?code={{alnum 48}}===
+?code={{alnum 257}}
+?code={{alnum 48}}:more
+{"msg":"Get \"https://example.org/cb?code=«{{alnum 48}}»\": EOF"}
+?code=«{{alnum 64}}»\nnext
+?code=«{{alnum 64}}»\\u0026state=keep
+?code=«{{alnum 48}}», status=302
+?code=«{{alnum 48}}»: timeout
+?code=«{{alnum 48}}»; next
+`?code=«{{alnum 48}}»`
+?code={{alnum 48}}\/tail
+\u003chttps://example.org/?code=«{{alnum 48}}»\u003e
+?code=«{{alnum 48}}»\u0022
+?code=«{{alnum 48}}»|status=200
+curl https://example.org/cb?code=«{{alnum 48}}»\&state=ok
