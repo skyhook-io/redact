@@ -193,6 +193,11 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		}
 		switch f {
 		case formAssign:
+			// A method call can put its arguments on the next line.
+			if len(line) <= maxHarmlessLen && strings.HasSuffix(rhs, "(") && !saysPassword(field) &&
+				openMethodAssignment.MatchString(line) {
+				return out, next
+			}
 			if isExampleAssignment(field, rhs) || isTerraformReference(line, field, rhs) || isPHPReference(line, n, val) {
 				return out, next
 			}
@@ -1612,6 +1617,8 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 	}
 	return append(out, Finding{Start: start, End: end}), after
 }
+
+var openMethodAssignment = regexp.MustCompile(`^[ \t]*(?:(?:export[ \t]+)?(?:const|let|var)[ \t]+)?[A-Za-z_]\w*[ \t]+=[ \t]+(?:[A-Za-z_]+\.)+[A-Za-z_]+\($`)
 
 // Require a declaration for calls that isCall would not recognize. A bare
 // assignment could also be a literal environment setting.

@@ -1692,3 +1692,14 @@ ACME2_TOKEN=«your_acme2_token»
 MY_PASSWORD_TOKEN=«your_my_password_token»
 WEBHOOK_SECRET=«your_secret»
 WEBHOOK_SECRET=«your_webhook_secret» extra
+
+# named-value
+apiKey = vault.read(
+  token = client.getToken(
+const apiKey = auth.client.getKey(
+password = «vault.read(»
+apiKey=«vault.read(»
+apiKey = «signed.a2b3c4(»
+apiKey = «sample(»
+apiKey = "«vault.read(»"
+apiKey = «vault.read!prod»
