@@ -86,13 +86,17 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			// The value is on the next line.
 			return append(out, Finding{Start: end, End: end, opens: opensPair}), next
 		}
-		if out, after = hideValue(line, after, formPair, n, out, next); after > next && after < len(line) && line[after] == ',' {
-			// {"name": "…", "oldValue": "…", "newValue": "…"}
-			if i, ok := valueField(line, skipHSpace(line, after+1)); ok {
-				return hideValue(line, i, formPair, n, out, after)
+		out, resume, comma := n.hidePairValue(line, after, out, next)
+		// {"name": "…", "oldValue": "…", "newValue": "…"}
+		if comma > next && comma < len(line) && line[comma] == ',' {
+			if i, ok := valueField(line, skipHSpace(line, comma+1)); ok {
+				out, after, _ = n.hidePairValue(line, i, out, comma)
+				if resume == comma {
+					resume = after
+				}
 			}
 		}
-		return out, after
+		return out, resume
 	}
 	if v, ok := n.said(line, from); ok {
 		return append(out, Finding{Start: v.start, End: v.end}), v.end
@@ -162,20 +166,9 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if f == formColon && (isURLUser(line, start) || val == end+1 && start > 1 && line[start-1] == '/' && isWord(line[start-2])) {
 		return out, next // https://x-access-token:…@host, image: example/access-token:v1
 	}
-	if !n.holdsSecret(line, f, val) {
-		// "API key: …": the words before it complete the name.
-		if n.quote == 0 && f != formFlag && (f != formSpace || isAlpha(line[n.start])) && n.joined(line, from) {
-			n.unsure = true
-			if n.weak = f == formSpace; n.weak {
-				n.class = classToken
-			}
-		} else if f != formSpace {
-			n.unsure = true
-			n.weak = true
-			n.env = n.start < n.end-4 && isAllUpperName(line[n.start:n.end])
-		} else {
-			return out, next
-		}
+	original := n
+	if !n.classifyValue(line, from, f, val) {
+		return out, next
 	}
 	if outer, _ := n.outer(); line[val] == '[' && c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) && isBlank(line[val+1:]) {
 		return append(out, Finding{Start: end, End: end, opens: opensValue}), next
@@ -208,7 +201,34 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 			}
 		}
 	}
-	return hideValue(line, val, f, n, out, next)
+	before := len(out)
+	out, next = hideValue(line, val, f, n, out, next)
+	// Keep the normal resume position. A name inside the fallback can
+	// protect a second value beyond the closing quote.
+	if f == formAssign || f == formColon || f == formField {
+		out, _ = original.hideFallback(line, from, val, f, out, before)
+	}
+	return out, next
+}
+
+// classifyValue applies the field's confidence rules at a particular value.
+func (n *name) classifyValue(line string, from int, f form, val int) bool {
+	if !n.holdsSecret(line, f, val) {
+		// "API key: …": the words before it complete the name.
+		if n.quote == 0 && f != formFlag && (f != formSpace || isAlpha(line[n.start])) && n.joined(line, from) {
+			n.unsure = true
+			if n.weak = f == formSpace; n.weak {
+				n.class = classToken
+			}
+		} else if f != formSpace {
+			n.unsure = true
+			n.weak = true
+			n.env = n.start < n.end-4 && isAllUpperName(line[n.start:n.end])
+		} else {
+			return false
+		}
+	}
+	return true
 }
 
 // hideList hides what is in the list that starts at line[at:], as JSON, YAML or
@@ -1489,6 +1509,79 @@ func isPublicKey(name, v string) bool {
 		return peerKeyLabel.MatchString(v)
 	}
 	return strings.HasPrefix(v, "FLWPUBK") && (eqFold(name, "api_key") || eqFold(name, "apikey") || eqFold(name, "api-key")) && flutterwavePublicKey.MatchString(v)
+}
+
+// Only consider one literal after a JS environment lookup or a PHP lookup.
+// Keep this separate from hideValue, which can run on a truncated prefix.
+const jsFallback = `(?:process\.env|import\.meta\.env)\.[A-Za-z_]\w*[ \t]*(?:\|\||\?\?)`
+const phpFallback = `\$[A-Za-z_]\w*(?:->[A-Za-z_]\w*|\['[A-Za-z_]\w*'\]|\["[A-Za-z_]\w*"\])[ \t]*\?\?`
+
+var fallbackStart = regexp.MustCompile(`^(?:` + jsFallback + `|` + phpFallback + `)[ \t]*["']`)
+
+// A sibling field follows the whole expression. Keep the original resume
+// position for names inside the expression, just as for an assignment.
+func (n name) hidePairValue(line string, at int, out []Finding, next int) ([]Finding, int, int) {
+	before := len(out)
+	out, resume := hideValue(line, at, formPair, n, out, next)
+	out, after := n.hideFallback(line, 0, at, formPair, out, before)
+	if after > resume {
+		return out, resume, skipHSpace(line, after)
+	}
+	return out, resume, resume
+}
+
+// hideFallback also returns the end of a complete fallback, if present.
+func (n name) hideFallback(line string, from, val int, f form, out []Finding, before int) ([]Finding, int) {
+	limit := min(len(line), val+maxHarmlessLen)
+	val = skipHSpace(line[:limit], val)
+	rhs := line[val:limit]
+	if !strings.HasPrefix(rhs, "process.env.") && !strings.HasPrefix(rhs, "import.meta.env.") && !strings.HasPrefix(rhs, "$") {
+		return out, 0
+	}
+	prefix := fallbackStart.FindString(rhs)
+	if prefix == "" {
+		return out, 0
+	}
+	start := val + len(prefix)
+	end, after := scanQuoted(line, start, line[start-1], 0)
+	plain := end < after && !strings.Contains(line[start:end], "\\")
+	// The unquoted value scan can end inside $cfg['key'] or inside
+	// the fallback in X||'two words'. Finish the part it already hid.
+	for i := before; i < len(out); i++ {
+		m := &out[i]
+		if plain && m.Start <= val && m.End >= start {
+			m.End = max(m.End, after)
+			return out, after
+		}
+		if rhs[0] == '$' && m.Start == val && m.End > val {
+			// Like an unquoted assignment, keep an attached ?? in the
+			// same mask so a second pass cannot consume it as a suffix.
+			if space := strings.IndexAny(prefix, " \t"); space >= 0 {
+				m.End = max(m.End, val+space)
+			} else if plain {
+				m.End = max(m.End, after)
+				return out, after
+			}
+		}
+	}
+	if !plain {
+		return out, 0
+	}
+	if end == start {
+		return out, after
+	}
+	v := line[start:end]
+	if f != formPair && !n.classifyValue(line, from, f, start-1) {
+		return out, after
+	}
+	if n.publicKeyValue(line, f, v, after) || IsMarker(v) || isEncrypted(v) || n.keeps(v, f) {
+		return out, after
+	}
+	if f != formPair && n.class.likely() && !n.weak && !n.unsure && !strings.HasSuffix(line[:n.start], "${") &&
+		isExampleAssignment(line[n.start:n.end], line[start-1:]) {
+		return out, after
+	}
+	return append(out, Finding{Start: start, End: end}), after
 }
 
 // An unquoted environment lookup in a declaration is code. The same bytes
