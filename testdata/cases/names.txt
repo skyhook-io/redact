@@ -1723,3 +1723,9 @@ export API_TOKEN="${API_TOKEN:-"${BACKUP:-«real-token-123»}"}"
 DB_PASSWORD="${DB_PASSWORD:-"${ALT_PASSWORD:-[REDACTED]}"}"
 DB_PASSWORD=«"$(cat "$FILE")"hunter2»
 DB_PASSWORD=«"${DB_PASSWORD:-"$BACKUP"}"extra»
+
+# named-value
+var apiKey = process.env.API_KEY;
+apiKey=«getKey(env)||"demo-9876"suffix»
+apiKey=«getKey(env)||"your_api_key"»
+apiKey=«getKey(env»)||"unclosed

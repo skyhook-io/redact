@@ -193,18 +193,10 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		}
 		switch f {
 		case formAssign:
-			// An inner quote in a shell expansion would otherwise end the
-			// value early. Only trust a complete, standalone assignment.
 			if len(line) <= maxHarmlessLen && strings.HasPrefix(rhs, `"$`) {
-				if m := quotedShellReference.FindStringSubmatchIndex(line); m != nil {
-					// Mask the whole word for an attached suffix, or when a
-					// marker would push the next pass beyond the size limit.
-					literal := m[2] < m[3] && !IsMarker(line[m[2]:m[3]])
-					if m[4] < m[5] || literal && len(line)-(m[3]-m[2])+idSize > maxHarmlessLen {
-						return append(out, Finding{Start: val, End: m[5]}), m[5]
-					}
-					if literal {
-						out = append(out, Finding{Start: m[2], End: m[3]})
+				if v, ok := quotedShellValue(line, val); ok {
+					if v.start < v.end {
+						out = append(out, Finding{Start: v.start, End: v.end})
 					}
 					return out, next
 				}
@@ -1073,7 +1065,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 			return out, end
 		}
 		if end < len(line) && line[end] == ')' && len(v) < maxHarmlessLen/2 && strings.Contains(v, "(") &&
-			jsDeclaration.MatchString(line[:at]) && jsReferenceCall.MatchString(line[at:]) {
+			jsDeclaration.MatchString(line[:at]) && isReferenceCall(line[at:], end+1-at) {
 			return out, next
 		}
 	}
@@ -1583,6 +1575,9 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 	if rhs[0] != '$' && !strings.HasPrefix(rhs, "process.env.") && !strings.HasPrefix(rhs, "import.meta.env.") && !strings.Contains(rhs, ")") {
 		return out, 0
 	}
+	if !strings.Contains(rhs, "||") && !strings.Contains(rhs, "??") {
+		return out, 0
+	}
 	prefix := fallbackStart.FindString(rhs)
 	if prefix == "" {
 		return out, 0
@@ -1613,7 +1608,7 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 		if space := strings.IndexAny(line[tail:start], " \t"); space >= 0 {
 			m.End = max(m.End, tail+space)
 		} else if plain {
-			m.End = max(m.End, after)
+			m.End = max(m.End, wordTail(line, after))
 			return out, after
 		}
 	}
@@ -1637,27 +1632,60 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 	return append(out, Finding{Start: start, End: end}), after
 }
 
-// NAME="$(cat "$FILE")" or NAME="${A:-"${B:-literal}"}".
-// Only the inner default can contain literal bytes. Capture it for masking.
+// An inner quote in NAME="$(cat "$FILE")" or NAME="${A:-"${B:-literal}"}"
+// would end the value early. Match the whole assignment, capturing the
+// nested default and any literal suffix separately.
 const shellVar = `[A-Za-z_]\w*`
 const fileRead = `\((?:cat|<)[ \t]+"\$(?:` + shellVar + `|\{` + shellVar + `\})"\)`
 const nestedDefault = `\{` + shellVar + `:-"\$(?:` + shellVar + `|\{` + shellVar + `(?::-([^"\\${}]*))?\})"\}`
 
 var quotedShellReference = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?` + shellVar + `="\$(?:` + fileRead + `|` + nestedDefault + `)"([^ \t;]*)[ \t]*$`)
 
-var openMethodAssignment = regexp.MustCompile(`^[ \t]*(?:(?:export[ \t]+)?(?:const|let|var)[ \t]+)?[A-Za-z_]\w*[ \t]+=[ \t]+(?:[A-Za-z_]+\.)+[A-Za-z_]+\($`)
+func quotedShellValue(line string, val int) (span, bool) {
+	m := quotedShellReference.FindStringSubmatchIndex(line)
+	if m == nil {
+		return span{}, false
+	}
+	// Mask the whole word for a suffix, or when a marker would push
+	// the next pass beyond the size limit.
+	start, end := m[2], m[3]
+	literal := start < end && !IsMarker(line[start:end])
+	if m[4] < m[5] || literal && len(line)-(end-start)+idSize > maxHarmlessLen {
+		return span{val, m[5]}, true
+	}
+	if literal {
+		return span{start, end}, true
+	}
+	return span{}, true
+}
 
-// Require a declaration for calls that isCall would not recognize. A bare
-// assignment could also be a literal environment setting.
-var jsReferenceCall = regexp.MustCompile(`^` + jsPath + `\([A-Za-z_]+(?:\.[A-Za-z_]+)*\)[ \t]*(?:;?[ \t]*$|(?:\|\||\?\?)[ \t]*["'])`)
-var jsKeywordCall = regexp.MustCompile(`^` + jsKeyword + jsPath + `\(`)
-var jsDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*$`)
-
+const jsBinding = `(?:export[ \t]+)?(?:const|let|var)[ \t]+`
+const jsAssignment = `^[ \t]*` + jsBinding + `[A-Za-z_]\w*[ \t]*=[ \t]*`
 const jsEnvRef = `(?:process\.env|import\.meta\.env)\.[A-Z][A-Z0-9_]*!?`
+
+var openMethodAssignment = regexp.MustCompile(`^[ \t]*(?:` + jsBinding + `)?[A-Za-z_]\w*[ \t]+=[ \t]+(?:[A-Za-z_]+\.)+[A-Za-z_]+\($`)
 
 // A trailing comma distinguishes an object property from a bare setting.
 var jsEnvProperty = regexp.MustCompile(`^[ \t]*[A-Za-z_]\w*[ \t]*:[ \t]*` + jsEnvRef + `,[ \t]*$`)
-var jsEnvDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*` + jsEnvRef + `[ \t]*(?:;[ \t]*)?$`)
+var jsEnvDeclaration = regexp.MustCompile(jsAssignment + jsEnvRef + `[ \t]*(?:;[ \t]*)?$`)
+
+// Require a declaration for calls that isCall would not recognize. A bare
+// assignment could also be a literal environment setting.
+var jsDeclaration = regexp.MustCompile(jsAssignment + `$`)
+var jsKeywordCall = regexp.MustCompile(`^` + jsKeyword + jsPath + `\(`)
+var jsReferenceCall = regexp.MustCompile(`^` + jsPath + `\([A-Za-z_]+(?:\.[A-Za-z_]+)*\)$`)
+
+func isReferenceCall(rhs string, size int) bool {
+	if !jsReferenceCall.MatchString(rhs[:size]) {
+		return false
+	}
+	if len(rhs) <= maxHarmlessLen {
+		if tail := strings.Trim(rhs[size:], " \t"); tail == "" || tail == ";" {
+			return true
+		}
+	}
+	return fallbackStart.MatchString(rhs[:min(len(rhs), maxHarmlessLen)])
+}
 
 // Require a standalone assignment with spaces around the equals sign.
 // A compact API_KEY=var.billing_key can be a literal environment value.
