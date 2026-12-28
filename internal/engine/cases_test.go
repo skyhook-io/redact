@@ -527,13 +527,14 @@ func TestCallDeclarationRules(t *testing.T) {
 			t.Errorf("explicit rule lost: %q", got)
 		}
 	}
-	for _, padding := range []int{0, maxHarmlessLen - len(in), maxHarmlessLen - len(in) + 1} {
+	keyword := strings.Index(in, "await")
+	for _, padding := range []int{0, maxHarmlessLen - len(in), maxHarmlessLen - keyword, maxHarmlessLen - keyword + 1} {
 		pad := strings.Repeat(" ", padding)
 		expected := want
-		if len(pad)+len(in) > maxHarmlessLen {
+		if len(pad)+keyword > maxHarmlessLen {
 			expected = forced
 		}
-		if got := Text(pad + in); got != pad+expected {
+		if got := Text(pad + in); got != pad+expected || Text(got) != got {
 			t.Errorf("padding %d: %q", padding, got)
 		}
 	}

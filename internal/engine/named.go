@@ -1040,12 +1040,13 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if v := line[at:end]; IsMarker(v) || isEncrypted(v) {
 		return out, end
 	}
-	// Only the keyword would be hidden. Keep scanning the call arguments
-	// and let hideFallback handle an optional literal after the call.
-	if v := line[at:end]; f == formAssign && (v == "await" || v == "new") && len(line) <= maxHarmlessLen {
-		if call := skipHSpace(line, end); call > end && isCall(line, call) && jsDeclaration.MatchString(line[:at]) {
-			return out, end
-		}
+	// Check only through the opening parenthesis. A later replacement can
+	// change the length of the line. Resume after the keyword so arguments
+	// and a fallback are still scanned.
+	if v := line[at:end]; f == formAssign && (v == "await" || v == "new") &&
+		at <= maxHarmlessLen && jsDeclaration.MatchString(line[:at]) &&
+		jsKeywordCall.MatchString(line[at:min(len(line), at+maxHarmlessLen/2)]) {
+		return out, end
 	}
 	rawStart := at
 	at, end = inDefault(line, at, end)
@@ -1520,10 +1521,11 @@ func isPublicKey(name, v string) bool {
 
 // Only consider one literal after a JS environment lookup, call or PHP lookup.
 // Keep this separate from hideValue, which can run on a truncated prefix.
-const jsLookup = `(?:process\.env|import\.meta\.env)\.[A-Za-z_]\w*`
-const jsPath = `[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*`
-const jsArg = `(?:` + jsPath + `|"[\w.-]+"|'[\w.-]+')`
-const jsCall = `(?:(?:await|new)[ \t]+)?` + jsPath + `\([ \t]*(?:` + jsArg + `(?:[ \t]*,[ \t]*` + jsArg + `)*)?[ \t]*\)`
+const jsLookup = `(?:process\.env|import\.meta\.env)\.[A-Za-z_]\w*!?`
+const jsPath = `[A-Za-z_]\w*(?:\??\.[A-Za-z_]\w*)*`
+const jsKeyword = `(?:await|new)[ \t]+`
+const jsArg = `(?:` + jsPath + `|[0-9]+|"[\w.-]+"|'[\w.-]+')`
+const jsCall = `(?:` + jsKeyword + `)?` + jsPath + `\([ \t]*(?:` + jsArg + `(?:[ \t]*,[ \t]*` + jsArg + `)*)?[ \t]*\)`
 const jsFallback = `(?:` + jsLookup + `|` + jsCall + `)[ \t]*(?:\|\||\?\?)`
 const phpFallback = `\$[A-Za-z_]\w*(?:->[A-Za-z_]\w*|\['[A-Za-z_]\w*'\]|\["[A-Za-z_]\w*"\])[ \t]*\?\?`
 
@@ -1597,6 +1599,7 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 
 // An unquoted environment lookup in a declaration is code. The same bytes
 // in an ordinary assignment can be the credential itself.
+var jsKeywordCall = regexp.MustCompile(`^` + jsKeyword + jsPath + `\(`)
 var jsDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*$`)
 var jsEnvDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*(?:process\.env|import\.meta\.env)\.[A-Z][A-Z0-9_]*[ \t]*(?:;[ \t]*)?$`)
 

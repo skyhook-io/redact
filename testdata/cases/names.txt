@@ -1646,3 +1646,13 @@ password = «new» Client()
 password: «await fetchToken()»
 const token = «await» value
 const apiKey = "«new Client()»"
+const token = await getToken(userId);
+let privateKey = new Key(bytes);
+const token = await fetchToken(tenant.id, options);
+const token = await getToken() || "«abc»";
+const token = await client?.readToken() ?? "«other-secret»";
+const apiKey = await lookup(0) || "«other-secret»";
+const apiKey = «process.env.KEY!» || "«other-secret»"
+{"name":"API_KEY","value": getKey() || "«demo-9876»"}
+const apiKey = await fetchToken(); password=«await»
+const token = await fetchToken(); const password = "«demo-9876»"
