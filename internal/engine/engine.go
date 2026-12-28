@@ -42,6 +42,8 @@ const (
 	opensPuTTY          // the private part of a PuTTY key
 	opensEncoded        // base64 that goes on
 	opensItem           // the value of a flag, as the next item of a list
+	opensCSRF           // a CSRF token in a Django debug table
+	opensSession        // a session key in the same table
 	opensHeaders        // the values of an HTTP header, as a list
 )
 

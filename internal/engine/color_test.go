@@ -37,6 +37,7 @@ func TestLines(t *testing.T) {
 		"encrypted key": "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,9F8E7D6C5B4A3210FEDCBA9876543210\n\n" + body + "\nk3J9x8M2vQ==\n-----END RSA PRIVATE KEY-----\nready",
 		"prefixed key":  "INFO -----BEGIN RSA PRIVATE KEY-----\nINFO " + body + "\nINFO k3J9x8M2vQ==\nINFO -----END RSA PRIVATE KEY-----\nready",
 		"colored key":   "\x1b[32m-----BEGIN RSA PRIVATE KEY-----\x1b[0m\n\x1b[32m" + body + "\x1b[0m\n-----END RSA PRIVATE KEY-----\nready",
+		"django":        "csrftoken\r\n\r\n\x1b[32mu'abcdef0123456789abcdef0123456789'\x1b[0m\r\nready",
 		"next line":     "config:\n  password:\n    hunter2xyz\nready",
 		"block":         "password: |\n  hunter2xyz\n  hunter3xyz\nready",
 		"list of names": "env:\n- name: DB_PASSWORD\n  value: hunter2xyz\n- name: PORT\n  value: \"80\"\nready",
@@ -49,7 +50,7 @@ func TestLines(t *testing.T) {
 			out = append(out, l.Next(line))
 		}
 		got := strings.Join(out, "\n")
-		for _, secret := range []string{"hunter", body[:20], "k3J9x8", "aHVud", "9F8E7D"} {
+		for _, secret := range []string{"hunter", body[:20], "k3J9x8", "aHVud", "9F8E7D", "abcdef0123456789"} {
 			if strings.Contains(got, secret) {
 				t.Errorf("%s: %q", name, got)
 				break

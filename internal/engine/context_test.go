@@ -169,3 +169,22 @@ func TestQueryCodeObject(t *testing.T) {
 		t.Errorf("got %v", m)
 	}
 }
+
+func TestDjangoRowScope(t *testing.T) {
+	const value = "'abcdef0123456789abcdef0123456789'"
+	var a, b Lines
+	a.Next("sessionid")
+	if got := b.Next(value); got != value {
+		t.Fatalf("another stream changed to %q", got)
+	}
+	if got := a.Next(value); got != "'[REDACTED]'" {
+		t.Fatalf("session key remained visible: %q", got)
+	}
+	if got := a.Next(value); got != value {
+		t.Fatalf("row persisted into the next line: %q", got)
+	}
+	a.Next("csrftoken")
+	if got := a.Next("password=ab12xy34"); got != "password=[REDACTED]" {
+		t.Fatalf("other detector did not run: %q", got)
+	}
+}

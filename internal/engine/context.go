@@ -19,6 +19,7 @@ func contextDetectors() []detector {
 		{id: "query-code", anchors: []string{"?code=", "&code=", "&amp;code=", `\u0026code=`}, fold: true, match: matchQueryCode},
 		{id: "url-password", anchors: []string{"://", `:\/\/`}, match: matchURLPassword},
 		{id: "cookie", anchors: []string{"cookie"}, fold: true, match: matchCookie},
+		{id: "django-debug", anchors: []string{"csrfmiddlewaretoken", "csrftoken", "sessionid"}, fold: true, match: matchDjangoRow},
 		{id: "session-id", anchors: []string{"session", "sid=", "sid:", `sid"`}, fold: true, match: matchSessionID},
 		{id: "bundler-credentials", anchors: []string{"BUNDLE_"}, match: matchBundler},
 		{id: "curl-credentials", anchors: []string{"curl ", "-u ", "--user", "--proxy-user", "--oauth2-bearer"}, match: matchCurl},
