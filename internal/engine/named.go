@@ -1582,20 +1582,23 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 			m.End = max(m.End, after)
 			return out, after
 		}
-		// Outside declarations we can mask the call itself. Include its
-		// closing parenthesis when the unquoted scan stopped just before it.
-		if m.Start == val && m.End < start && line[m.End] == ')' {
-			m.End++
+		// An attached operator would turn the marker into a new value
+		// on a second pass. Finish a masked call or PHP lookup, then
+		// include everything attached up to the next space.
+		if m.Start != val || m.End <= val {
+			continue
 		}
-		if rhs[0] == '$' && m.Start == val && m.End > val {
-			// Like an unquoted assignment, keep an attached ?? in the
-			// same mask so a second pass cannot consume it as a suffix.
-			if space := strings.IndexAny(prefix, " \t"); space >= 0 {
-				m.End = max(m.End, val+space)
-			} else if plain {
-				m.End = max(m.End, after)
-				return out, after
-			}
+		tail := val
+		if m.End < start && line[m.End] == ')' {
+			tail = m.End + 1
+		} else if rhs[0] != '$' {
+			continue
+		}
+		if space := strings.IndexAny(line[tail:start], " \t"); space >= 0 {
+			m.End = max(m.End, tail+space)
+		} else if plain {
+			m.End = max(m.End, after)
+			return out, after
 		}
 	}
 	if !plain {

@@ -1703,3 +1703,10 @@ apiKey = «signed.a2b3c4(»
 apiKey = «sample(»
 apiKey = "«vault.read(»"
 apiKey = «vault.read!prod»
+
+# named-value
+apiKey=«getKey(env)||"demo-9876"»
+apiKey=«getKey(env)??» "«demo-9876»"
+apiKey=«getKey(env)» ||"«demo-9876»"
+const apiKey=«getKey(0)??'Abc123'»; password=«secret-123»
+{"name":"API_KEY","oldValue":«getKey(env)??'one-123'»,"newValue":"«two-123»"}
