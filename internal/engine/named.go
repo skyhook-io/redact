@@ -1511,9 +1511,13 @@ func isPublicKey(name, v string) bool {
 	return strings.HasPrefix(v, "FLWPUBK") && (eqFold(name, "api_key") || eqFold(name, "apikey") || eqFold(name, "api-key")) && flutterwavePublicKey.MatchString(v)
 }
 
-// Only consider one literal after a JS environment lookup or a PHP lookup.
+// Only consider one literal after a JS environment lookup, call or PHP lookup.
 // Keep this separate from hideValue, which can run on a truncated prefix.
-const jsFallback = `(?:process\.env|import\.meta\.env)\.[A-Za-z_]\w*[ \t]*(?:\|\||\?\?)`
+const jsLookup = `(?:process\.env|import\.meta\.env)\.[A-Za-z_]\w*`
+const jsPath = `[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*`
+const jsArg = `(?:` + jsPath + `|"[\w.-]+"|'[\w.-]+')`
+const jsCall = `(?:(?:await|new)[ \t]+)?` + jsPath + `\([ \t]*(?:` + jsArg + `(?:[ \t]*,[ \t]*` + jsArg + `)*)?[ \t]*\)`
+const jsFallback = `(?:` + jsLookup + `|` + jsCall + `)[ \t]*(?:\|\||\?\?)`
 const phpFallback = `\$[A-Za-z_]\w*(?:->[A-Za-z_]\w*|\['[A-Za-z_]\w*'\]|\["[A-Za-z_]\w*"\])[ \t]*\?\?`
 
 var fallbackStart = regexp.MustCompile(`^(?:` + jsFallback + `|` + phpFallback + `)[ \t]*["']`)
@@ -1535,7 +1539,7 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 	limit := min(len(line), val+maxHarmlessLen)
 	val = skipHSpace(line[:limit], val)
 	rhs := line[val:limit]
-	if !strings.HasPrefix(rhs, "process.env.") && !strings.HasPrefix(rhs, "import.meta.env.") && !strings.HasPrefix(rhs, "$") {
+	if !strings.HasPrefix(rhs, "$") && !strings.Contains(rhs, "||") && !strings.Contains(rhs, "??") {
 		return out, 0
 	}
 	prefix := fallbackStart.FindString(rhs)

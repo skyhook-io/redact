@@ -1605,3 +1605,25 @@ $api_key = «$cfg['api_key']» ?? 'unterminated
 {"name":"API_KEY","oldValue":process.env.API_KEY ?? "«first-234»","newValue":process.env.API_KEY || "«second-234»"}
 {"name":"API_KEY","value": process.env.API_KEY || "«your_api_key»"}
 {"name":"MODE","value": process.env.MODE || "debug"}
+
+# named-value
+const token = getToken() || "«demo-9876»";
+const apiKey = vault.read("BILLING_KEY") ?? '«mapleRiver99»'
+const apiKey=client.getKey()||'«correct horse»'
+const password = getPassword() ?? '«admin»'
+const apiKey = readKey() || "«blueSky41»"; password=«hunter2»
+const apiKey = readKey() ?? '[REDACTED]'
+const apiKey = readKey() ?? ""
+const apiKey = readKey() || 'your_api_key'
+const apiKey = readKey() || "unclosed
+const mode = readMode() || 'debug'
+const token = «await» getToken() || "«demo-9876»";
+const apiKey = «await» vault.read('API_KEY') ?? "«demo-9876»"
+const privateKey = «new» Key() || "«red-8921»"
+const token = getToken() ?? '«correct horse»'
+const session_token = getToken() || "«demo-9876»"
+const apiKey = client.get("api_key", options.id) || '«other-123»'
+const password = readPassword() ?? "«your_password»"
+const apiKey = getKey() ?? '«abc»'; const token = getToken() || '«something»';
+const apiKey = readKey() || "a\"quote"
+const apiKey = readKey() ?? "«mapleRiver99»"; // fallback
