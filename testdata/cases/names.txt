@@ -1679,3 +1679,16 @@ const apiKey = vault.read("secret/api") || "«demo-9876»";
 const apiKey = «readKey(hunter2»)
 const token = «sign(sk-abc123»)
 password=«readKey(env»)
+
+# named-value
+GITHUB_TOKEN=your_github_token
+WEBHOOK_SECRET=your_webhook_secret
+BILLING_PRIVATE_KEY=your_billing_private_key
+client(webhook_secret="insert-your-webhook-secret-here", password="«hunter2»")
+GITHUB_TOKEN=«your_token»
+GITHUB_TOKEN=«your_gitlab_token»
+GITHUB_TOKEN=«your_github_token_abc»
+ACME2_TOKEN=«your_acme2_token»
+MY_PASSWORD_TOKEN=«your_my_password_token»
+WEBHOOK_SECRET=«your_secret»
+WEBHOOK_SECRET=«your_webhook_secret» extra
