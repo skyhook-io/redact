@@ -10,6 +10,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 [Known values](recipes.md#how-do-i-hide-a-known-value) can cover these cases when your application or CI job already has the exact secret.
 
+- **Django debug tables.** For `csrftoken`, `csrfmiddlewaretoken` and `sessionid`, Redact looks for a quoted value after a pipe or on the next line, allowing one blank line. It recognizes 32 or 64 alphanumeric characters for CSRF tokens and 32 lowercase letters or digits for session IDs. Custom cookie names and formats may pass through.
 - **A random-looking string on its own**, such as `deepgram = 3f9a…`. It has the same shape as a request id or a commit hash.
 - **A readable value after a bare `secret`, `token:` or `key`**, such as `secret=Sommerberlin42`. There it is often a name or a word. After `DB_SECRET=` it is hidden.
 - **Abbreviated names** such as `client_sec`, `app_sec`, `access_tok` and `refresh_tok` only trigger masking for generated-looking values of at least 32 characters. A short value, hex string or UUID can pass through.

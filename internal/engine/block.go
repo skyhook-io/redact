@@ -54,6 +54,9 @@ type block struct {
 
 // start opens a block at line[at:], where a private key's header is.
 func (b *block) start(line string, kind opens, at int) {
+	if (kind == opensCSRF || kind == opensSession) && b.kind != opensNothing {
+		return // a lone label must not displace an active block
+	}
 	*b = block{pending: b.pending, kind: kind, left: 1, indent: -1, column: -1, manifest: b.manifest, inManifest: b.inManifest || b.kind == opensManifest, budget: b.budget}
 	if kind == opensHeaders {
 		start := at
@@ -210,6 +213,16 @@ func (b *block) headerAt(content string, at, offset int, out []Finding) []Findin
 func (b *block) line(line string) (f Finding, skip bool) {
 	bodyEnd := trimEOL(line)
 	content := line[:bodyEnd]
+	if b.kind == opensCSRF || b.kind == opensSession {
+		i := djangoColumn(content)
+		if i == len(content) && b.left > 0 {
+			b.left--
+			return f, false
+		}
+		kind := b.kind
+		b.kind = opensNothing
+		return djangoValue(content, i, kind), false
+	}
 	if b.kind == opensText {
 		start := lineStart(content)
 		if start == len(content) {

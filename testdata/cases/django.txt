@@ -1,0 +1,44 @@
+# django-debug
+csrftoken | '«{{alnum 32}}»'
+csrfmiddlewaretoken | u'«{{alnum 64}}»'
+sessionid | "«a1bcdefghijklmno0123456789abcdef»"
+sessionid | 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345'
+csrftoken | 'abc'
+csrftoken | '{{alnum 33}}'
+sessionid | '{{alnum 64}}'
+csrftoken | {{alnum 32}}
+notcsrftoken | '{{alnum 32}}'
+--- input
+csrfmiddlewaretoken
+u'abcdef0123456789abcdef0123456789'
+> csrftoken
+>
+> "abcdef0123456789abcdef0123456789"
+sessionid
+    'abcdef0123456789abcdef0123456789'
+--- want
+csrfmiddlewaretoken
+u'[REDACTED]'
+> csrftoken
+>
+> "[REDACTED]"
+sessionid
+    '[REDACTED]'
+--- end
+--- input
+csrftoken
+
+
+'abcdef0123456789abcdef0123456789'
+sessionid
+unrelated
+'abcdef0123456789abcdef0123456789'
+--- want
+csrftoken
+
+
+'abcdef0123456789abcdef0123456789'
+sessionid
+unrelated
+'abcdef0123456789abcdef0123456789'
+--- end
