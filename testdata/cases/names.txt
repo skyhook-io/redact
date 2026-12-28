@@ -1710,3 +1710,16 @@ apiKey=«getKey(env)??» "«demo-9876»"
 apiKey=«getKey(env)» ||"«demo-9876»"
 const apiKey=«getKey(0)??'Abc123'»; password=«secret-123»
 {"name":"API_KEY","oldValue":«getKey(env)??'one-123'»,"newValue":"«two-123»"}
+
+# named-value
+DB_PASSWORD="$(cat "$PASSWORD_FILE")"
+export API_TOKEN="$(cat "${TOKEN_FILE}")"
+  DB_PASSWORD="$(< "${PASSWORD_FILE}")"
+DB_PASSWORD="${DB_PASSWORD:-"$ALT_PASSWORD"}"
+DB_PASSWORD="${DB_PASSWORD:-"${ALT_PASSWORD}"}"
+DB_PASSWORD="${DB_PASSWORD:-"${ALT_PASSWORD:-}"}"
+export DB_PASSWORD="${DB_PASSWORD:-"${ALT_PASSWORD:-«hunter2»}"}"
+export API_TOKEN="${API_TOKEN:-"${BACKUP:-«real-token-123»}"}"
+DB_PASSWORD="${DB_PASSWORD:-"${ALT_PASSWORD:-[REDACTED]}"}"
+DB_PASSWORD=«"$(cat "$FILE")"hunter2»
+DB_PASSWORD=«"${DB_PASSWORD:-"$BACKUP"}"extra»

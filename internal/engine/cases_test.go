@@ -551,3 +551,22 @@ func TestLongCallLookalike(t *testing.T) {
 		}
 	}
 }
+
+func TestQuotedShellBoundaries(t *testing.T) {
+	const expr = `DB_PASSWORD="${DB_PASSWORD:-"${BACKUP:-x}"}"`
+	for _, width := range []int{maxHarmlessLen - idSize, maxHarmlessLen - 1, maxHarmlessLen} {
+		in := strings.Repeat(" ", width-len(expr)) + expr
+		if got := Text(in); strings.Contains(got, ":-x") || Text(got) != got || stream(in) != got {
+			t.Errorf("width %d: %q", width, got)
+		}
+	}
+	for _, in := range []string{
+		`DB_PASSWORD="$(echo "hunter2")"`,
+		`DB_PASSWORD="$(mysql --password="hunter2")"`,
+		`DB_PASSWORD="$(cat "$FILE")" password=hunter2`,
+	} {
+		if got := Text(in); strings.Contains(got, "hunter2") {
+			t.Errorf("exposed literal in %q", got)
+		}
+	}
+}

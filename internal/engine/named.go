@@ -193,6 +193,22 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		}
 		switch f {
 		case formAssign:
+			// An inner quote in a shell expansion would otherwise end the
+			// value early. Only trust a complete, standalone assignment.
+			if len(line) <= maxHarmlessLen && strings.HasPrefix(rhs, `"$`) {
+				if m := quotedShellReference.FindStringSubmatchIndex(line); m != nil {
+					// Mask the whole word for an attached suffix, or when a
+					// marker would push the next pass beyond the size limit.
+					literal := m[2] < m[3] && !IsMarker(line[m[2]:m[3]])
+					if m[4] < m[5] || literal && len(line)-(m[3]-m[2])+idSize > maxHarmlessLen {
+						return append(out, Finding{Start: val, End: m[5]}), m[5]
+					}
+					if literal {
+						out = append(out, Finding{Start: m[2], End: m[3]})
+					}
+					return out, next
+				}
+			}
 			// A method call can put its arguments on the next line.
 			if len(line) <= maxHarmlessLen && strings.HasSuffix(rhs, "(") && !saysPassword(field) &&
 				openMethodAssignment.MatchString(line) {
@@ -1620,6 +1636,14 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 	}
 	return append(out, Finding{Start: start, End: end}), after
 }
+
+// NAME="$(cat "$FILE")" or NAME="${A:-"${B:-literal}"}".
+// Only the inner default can contain literal bytes. Capture it for masking.
+const shellVar = `[A-Za-z_]\w*`
+const fileRead = `\((?:cat|<)[ \t]+"\$(?:` + shellVar + `|\{` + shellVar + `\})"\)`
+const nestedDefault = `\{` + shellVar + `:-"\$(?:` + shellVar + `|\{` + shellVar + `(?::-([^"\\${}]*))?\})"\}`
+
+var quotedShellReference = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?` + shellVar + `="\$(?:` + fileRead + `|` + nestedDefault + `)"([^ \t;]*)[ \t]*$`)
 
 var openMethodAssignment = regexp.MustCompile(`^[ \t]*(?:(?:export[ \t]+)?(?:const|let|var)[ \t]+)?[A-Za-z_]\w*[ \t]+=[ \t]+(?:[A-Za-z_]+\.)+[A-Za-z_]+\($`)
 
