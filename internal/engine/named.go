@@ -1042,13 +1042,19 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if v := line[at:end]; IsMarker(v) || isEncrypted(v) {
 		return out, end
 	}
-	// Check only through the opening parenthesis. A later replacement can
-	// change the length of the line. Resume after the keyword so arguments
-	// and a fallback are still scanned.
-	if v := line[at:end]; f == formAssign && (v == "await" || v == "new") &&
-		at <= maxHarmlessLen && jsDeclaration.MatchString(line[:at]) &&
-		jsKeywordCall.MatchString(line[at:min(len(line), at+maxHarmlessLen/2)]) {
-		return out, end
+	// Bound the declaration and call, not the whole line. Redacting a
+	// fallback can change the length of the line on a second pass.
+	if f == formAssign && at <= maxHarmlessLen {
+		v := line[at:end]
+		if (v == "await" || v == "new") && jsDeclaration.MatchString(line[:at]) &&
+			jsKeywordCall.MatchString(line[at:min(len(line), at+maxHarmlessLen/2)]) {
+			// Keep the opening parenthesis within isRandom's lookahead.
+			return out, end
+		}
+		if end < len(line) && line[end] == ')' && len(v) < maxHarmlessLen/2 && strings.Contains(v, "(") &&
+			jsDeclaration.MatchString(line[:at]) && jsReferenceCall.MatchString(line[at:]) {
+			return out, next
+		}
 	}
 	rawStart := at
 	at, end = inDefault(line, at, end)
@@ -1526,7 +1532,7 @@ func isPublicKey(name, v string) bool {
 const jsLookup = `(?:process\.env|import\.meta\.env)\.[A-Za-z_]\w*!?`
 const jsPath = `[A-Za-z_]\w*(?:\??\.[A-Za-z_]\w*)*`
 const jsKeyword = `(?:await|new)[ \t]+`
-const jsArg = `(?:` + jsPath + `|[0-9]+|"[\w.-]+"|'[\w.-]+')`
+const jsArg = `(?:` + jsPath + `|[0-9]+|"[\w./:-]+"|'[\w./:-]+')`
 const jsCall = `(?:` + jsKeyword + `)?` + jsPath + `\([ \t]*(?:` + jsArg + `(?:[ \t]*,[ \t]*` + jsArg + `)*)?[ \t]*\)`
 const jsFallback = `(?:` + jsLookup + `|` + jsCall + `)[ \t]*(?:\|\||\?\?)`
 const phpFallback = `\$[A-Za-z_]\w*(?:->[A-Za-z_]\w*|\['[A-Za-z_]\w*'\]|\["[A-Za-z_]\w*"\])[ \t]*\?\?`
@@ -1550,7 +1556,10 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 	limit := min(len(line), val+maxHarmlessLen)
 	val = skipHSpace(line[:limit], val)
 	rhs := line[val:limit]
-	if !strings.HasPrefix(rhs, "$") && !strings.Contains(rhs, "||") && !strings.Contains(rhs, "??") {
+	if len(rhs) == 0 || rhs[0] != '$' && !isAlpha(rhs[0]) && rhs[0] != '_' {
+		return out, 0
+	}
+	if rhs[0] != '$' && !strings.HasPrefix(rhs, "process.env.") && !strings.HasPrefix(rhs, "import.meta.env.") && !strings.Contains(rhs, ")") {
 		return out, 0
 	}
 	prefix := fallbackStart.FindString(rhs)
@@ -1567,6 +1576,11 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 		if plain && m.Start <= val && m.End >= start {
 			m.End = max(m.End, after)
 			return out, after
+		}
+		// Outside declarations we can mask the call itself. Include its
+		// closing parenthesis when the unquoted scan stopped just before it.
+		if m.Start == val && m.End < start && line[m.End] == ')' {
+			m.End++
 		}
 		if rhs[0] == '$' && m.Start == val && m.End > val {
 			// Like an unquoted assignment, keep an attached ?? in the
@@ -1599,8 +1613,9 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 	return append(out, Finding{Start: start, End: end}), after
 }
 
-// An unquoted environment lookup in a declaration is code. The same bytes
-// in an ordinary assignment can be the credential itself.
+// Require a declaration for calls that isCall would not recognize. A bare
+// assignment could also be a literal environment setting.
+var jsReferenceCall = regexp.MustCompile(`^` + jsPath + `\([A-Za-z_]+(?:\.[A-Za-z_]+)*\)[ \t]*(?:;?[ \t]*$|(?:\|\||\?\?)[ \t]*["'])`)
 var jsKeywordCall = regexp.MustCompile(`^` + jsKeyword + jsPath + `\(`)
 var jsDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*$`)
 

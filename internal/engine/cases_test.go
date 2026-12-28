@@ -539,3 +539,15 @@ func TestCallDeclarationRules(t *testing.T) {
 		}
 	}
 }
+
+// A generated credential following a scheme is masked independently of
+// the scheme. A distant parenthesis must not turn it into a call.
+func TestLongCallLookalike(t *testing.T) {
+	value := strings.Repeat("Az8x3qQ2", 16)
+	for _, keyword := range []string{"new", "await"} {
+		in := "const apiKey = " + keyword + " " + value + "()"
+		if got := Text(in); strings.Contains(got, value) {
+			t.Errorf("unmasked credential after %q", keyword)
+		}
+	}
+}

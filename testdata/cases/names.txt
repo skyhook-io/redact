@@ -1671,3 +1671,11 @@ password: «process.env.SECRET,»
 DB_PASSWORD: «process.env.SECRET!,»
 apiKey: «process.env.STRIPE_KEY!» || "«demo-9876»",
 apiKey: «process.env.SOME_KEY», password: «hunter2»
+const apiKey = readKey(env) || "«demo-9876»";
+const token = getToken(user.id);
+const apiKey = getKey(ctx)
+const apiKey = vault.read("secret/api") || "«demo-9876»";
+{"name":"API_KEY","oldValue":«getKey(env)» ?? "«first-234»","newValue":"«other-123»"}
+const apiKey = «readKey(hunter2»)
+const token = «sign(sk-abc123»)
+password=«readKey(env»)
