@@ -489,23 +489,52 @@ func TestReferenceLength(t *testing.T) {
 
 func TestFallbackBoundaries(t *testing.T) {
 	const prefix = "const apiKey = "
-	for _, lookup := range []string{"process.env.API_KEY || ", "readKey() ?? "} {
+	const lookup = "process.env.API_KEY || "
+	for _, expr := range []string{lookup, "readKey() ?? "} {
 		for _, width := range []int{127, 128, 129, 255, 256, 257} {
-			start := prefix + lookup + strings.Repeat(" ", width-len(lookup)-1) + "'"
+			start := prefix + expr + strings.Repeat(" ", width-len(expr)-1) + "'"
 			value := strings.Repeat("blueSky41", 1024)
 			in, want := start+value+"'", start+Marker+"'"
 			if width > maxHarmlessLen {
 				want = in
 			}
 			if Text(in) != want || stream(in) != want {
-				t.Errorf("wrong fallback at byte %d", width)
+				t.Errorf("wrong fallback after %q at byte %d", expr, width)
 			}
 		}
 	}
-	const lookup = "process.env.API_KEY || "
 	// The inner token= also protects the concatenated string.
 	in := prefix + lookup + "'token=' + 'Abc12345xyz'"
 	if got := Text(in); strings.Contains(got, "Abc12345xyz") || strings.Contains(got, "token=") || !strings.HasPrefix(got, prefix+lookup) {
 		t.Errorf("nested finding lost: %q", got)
+	}
+}
+
+func TestCallDeclarationRules(t *testing.T) {
+	const in = "const token = await fetchToken() || 'demo-9876';"
+	const want = "const token = await fetchToken() || '[REDACTED]';"
+	const forced = "const token = [REDACTED] fetchToken() || '[REDACTED]';"
+	known, err := Rules{}.WithSecrets("await")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []Rules{
+		known,
+		customRules(t, Config{Fields: []string{"token"}}),
+		customRules(t, Config{Patterns: map[string]string{"force": "await"}}),
+	} {
+		if got := r.Text(in); got != forced {
+			t.Errorf("explicit rule lost: %q", got)
+		}
+	}
+	for _, padding := range []int{0, maxHarmlessLen - len(in), maxHarmlessLen - len(in) + 1} {
+		pad := strings.Repeat(" ", padding)
+		expected := want
+		if len(pad)+len(in) > maxHarmlessLen {
+			expected = forced
+		}
+		if got := Text(pad + in); got != pad+expected {
+			t.Errorf("padding %d: %q", padding, got)
+		}
 	}
 }

@@ -1040,6 +1040,13 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 	if v := line[at:end]; IsMarker(v) || isEncrypted(v) {
 		return out, end
 	}
+	// Only the keyword would be hidden. Keep scanning the call arguments
+	// and let hideFallback handle an optional literal after the call.
+	if v := line[at:end]; f == formAssign && (v == "await" || v == "new") && len(line) <= maxHarmlessLen {
+		if call := skipHSpace(line, end); call > end && isCall(line, call) && jsDeclaration.MatchString(line[:at]) {
+			return out, end
+		}
+	}
 	rawStart := at
 	at, end = inDefault(line, at, end)
 	v := line[at:end]
@@ -1590,6 +1597,7 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 
 // An unquoted environment lookup in a declaration is code. The same bytes
 // in an ordinary assignment can be the credential itself.
+var jsDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*$`)
 var jsEnvDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*(?:process\.env|import\.meta\.env)\.[A-Z][A-Z0-9_]*[ \t]*(?:;[ \t]*)?$`)
 
 // Require a standalone assignment with spaces around the equals sign.

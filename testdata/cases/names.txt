@@ -1617,9 +1617,9 @@ const apiKey = readKey() ?? ""
 const apiKey = readKey() || 'your_api_key'
 const apiKey = readKey() || "unclosed
 const mode = readMode() || 'debug'
-const token = «await» getToken() || "«demo-9876»";
-const apiKey = «await» vault.read('API_KEY') ?? "«demo-9876»"
-const privateKey = «new» Key() || "«red-8921»"
+const token = await getToken() || "«demo-9876»";
+const apiKey = await vault.read('API_KEY') ?? "«demo-9876»"
+const privateKey = new Key() || "«red-8921»"
 const token = getToken() ?? '«correct horse»'
 const session_token = getToken() || "«demo-9876»"
 const apiKey = client.get("api_key", options.id) || '«other-123»'
@@ -1627,3 +1627,22 @@ const password = readPassword() ?? "«your_password»"
 const apiKey = getKey() ?? '«abc»'; const token = getToken() || '«something»';
 const apiKey = readKey() || "a\"quote"
 const apiKey = readKey() ?? "«mapleRiver99»"; // fallback
+
+# named-value
+const token = await getToken();
+export const apiKey=await client.get("prod");
+const hashedPassword = await bcrypt.hash(password, salt);
+let privateKey = new bitcore.PrivateKey(bytes);
+var session_token = await getToken();
+const SECRET = await getSecret();
+const password = await readPassword();
+const token = await getToken(); password=«hunter2»
+const apiKey = await client.get(password="«red-blue93»")
+const token = '«await»'
+const password = «await»;
+password=«await»
+password=«new»
+password = «new» Client()
+password: «await fetchToken()»
+const token = «await» value
+const apiKey = "«new Client()»"
