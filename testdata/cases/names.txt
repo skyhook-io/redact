@@ -1605,3 +1605,128 @@ $api_key = «$cfg['api_key']» ?? 'unterminated
 {"name":"API_KEY","oldValue":process.env.API_KEY ?? "«first-234»","newValue":process.env.API_KEY || "«second-234»"}
 {"name":"API_KEY","value": process.env.API_KEY || "«your_api_key»"}
 {"name":"MODE","value": process.env.MODE || "debug"}
+
+# named-value
+const token = getToken() || "«demo-9876»";
+const apiKey = vault.read("BILLING_KEY") ?? '«mapleRiver99»'
+const apiKey=client.getKey()||'«correct horse»'
+const password = getPassword() ?? '«admin»'
+const apiKey = readKey() || "«blueSky41»"; password=«hunter2»
+const apiKey = readKey() ?? '[REDACTED]'
+const apiKey = readKey() ?? ""
+const apiKey = readKey() || 'your_api_key'
+const apiKey = readKey() || "unclosed
+const mode = readMode() || 'debug'
+const token = await getToken() || "«demo-9876»";
+const apiKey = await vault.read('API_KEY') ?? "«demo-9876»"
+const privateKey = new Key() || "«red-8921»"
+const token = getToken() ?? '«correct horse»'
+const session_token = getToken() || "«demo-9876»"
+const apiKey = client.get("api_key", options.id) || '«other-123»'
+const password = readPassword() ?? "«your_password»"
+const apiKey = getKey() ?? '«abc»'; const token = getToken() || '«something»';
+const apiKey = readKey() || "a\"quote"
+const apiKey = readKey() ?? "«mapleRiver99»"; // fallback
+
+# named-value
+const token = await getToken();
+export const apiKey=await client.get("prod");
+const hashedPassword = await bcrypt.hash(password, salt);
+let privateKey = new bitcore.PrivateKey(bytes);
+var session_token = await getToken();
+const SECRET = await getSecret();
+const password = await readPassword();
+const token = await getToken(); password=«hunter2»
+const apiKey = await client.get(password="«red-blue93»")
+const token = '«await»'
+const password = «await»;
+password=«await»
+password=«new»
+password = «new» Client()
+password: «await fetchToken()»
+const token = «await» value
+const apiKey = "«new Client()»"
+const token = await getToken(userId);
+let privateKey = new Key(bytes);
+const token = await fetchToken(tenant.id, options);
+const token = await getToken() || "«abc»";
+const token = await client?.readToken() ?? "«other-secret»";
+const apiKey = await lookup(0) || "«other-secret»";
+const apiKey = «process.env.KEY!» || "«other-secret»"
+{"name":"API_KEY","value": getKey() || "«demo-9876»"}
+const apiKey = await fetchToken(); password=«await»
+const token = await fetchToken(); const password = "«demo-9876»"
+
+# named-value
+  accessToken: process.env.TOKEN,
+apiKey: process.env.STRIPE_KEY,
+clientSecret: process.env.SECRET!,
+  apiKey: import.meta.env.VITE_PAYMENT_KEY!,
+const apiKey = process.env.SECRET!;
+apiKey: «process.env.STRIPE_KEY»
+apiKey: "«process.env.STRIPE_KEY»",
+apiKey: «process.env.STRIPE_KEY_SUFFIX.baz,»
+apiKey: «process.env.lowercase,»
+password: «process.env.SECRET,»
+DB_PASSWORD: «process.env.SECRET!,»
+apiKey: «process.env.STRIPE_KEY!» || "«demo-9876»",
+apiKey: «process.env.SOME_KEY», password: «hunter2»
+const apiKey = readKey(env) || "«demo-9876»";
+const token = getToken(user.id);
+const apiKey = getKey(ctx)
+const apiKey = vault.read("secret/api") || "«demo-9876»";
+{"name":"API_KEY","oldValue":«getKey(env)» ?? "«first-234»","newValue":"«other-123»"}
+const apiKey = «readKey(hunter2»)
+const token = «sign(sk-abc123»)
+password=«readKey(env»)
+
+# named-value
+GITHUB_TOKEN=your_github_token
+JWT_SECRET=«your_jwt_secret»
+ENCRYPTION_KEY=«your_encryption_key»
+client(billing_token="insert-your-billing-token-here", password="«hunter2»")
+GITHUB_TOKEN=«your_token»
+GITHUB_TOKEN=«your_gitlab_token»
+GITHUB_TOKEN=«your_github_token_abc»
+ACME2_TOKEN=«your_acme2_token»
+MY_PASSWORD_TOKEN=«your_my_password_token»
+WEBHOOK_SECRET=«your_secret»
+WEBHOOK_SECRET=«your_webhook_secret» extra
+
+# named-value
+apiKey = vault.read(
+  token = client.getToken(
+const apiKey = auth.client.getKey(
+password = «vault.read(»
+apiKey=«vault.read(»
+apiKey = «signed.a2b3c4(»
+apiKey = «sample(»
+apiKey = "«vault.read(»"
+apiKey = «vault.read!prod»
+
+# named-value
+apiKey=«getKey(env)||"demo-9876"»
+apiKey=«getKey(env)??» "«demo-9876»"
+apiKey=«getKey(env)» ||"«demo-9876»"
+const apiKey=«getKey(0)??'Abc123'»; password=«secret-123»
+{"name":"API_KEY","oldValue":«getKey(env)??'one-123'»,"newValue":"«two-123»"}
+
+# named-value
+DB_PASSWORD="$(cat "$PASSWORD_FILE")"
+export API_TOKEN="$(cat "${TOKEN_FILE}")"
+  DB_PASSWORD="$(< "${PASSWORD_FILE}")"
+DB_PASSWORD="${DB_PASSWORD:-"$ALT_PASSWORD"}"
+DB_PASSWORD="${DB_PASSWORD:-"${ALT_PASSWORD}"}"
+DB_PASSWORD="${DB_PASSWORD:-"${ALT_PASSWORD:-}"}"
+export DB_PASSWORD="${DB_PASSWORD:-"${ALT_PASSWORD:-«hunter2»}"}"
+export API_TOKEN="${API_TOKEN:-"${BACKUP:-«real-token-123»}"}"
+DB_PASSWORD="${DB_PASSWORD:-"${ALT_PASSWORD:-[REDACTED]}"}"
+DB_PASSWORD=«"$(cat "$FILE")"hunter2»
+DB_PASSWORD=«"${DB_PASSWORD:-"$BACKUP"}"extra»
+
+# named-value
+var apiKey = process.env.API_KEY;
+apiKey=«getKey(env)||"demo-9876"suffix»
+apiKey=«getKey(env)||"your_api_key"»
+apiKey=«getKey(env»)||"unclosed
+{"name":"API_KEY","oldValue":«getKey(env)||"first"suffix»,"newValue":"«second-234»"}

@@ -490,20 +490,83 @@ func TestReferenceLength(t *testing.T) {
 func TestFallbackBoundaries(t *testing.T) {
 	const prefix = "const apiKey = "
 	const lookup = "process.env.API_KEY || "
-	for _, width := range []int{127, 128, 129, 255, 256, 257} {
-		start := prefix + lookup + strings.Repeat(" ", width-len(lookup)-1) + "'"
-		value := strings.Repeat("blueSky41", 1024)
-		in, want := start+value+"'", start+Marker+"'"
-		if width > maxHarmlessLen {
-			want = in
-		}
-		if Text(in) != want || stream(in) != want {
-			t.Errorf("wrong fallback at byte %d", width)
+	for _, expr := range []string{lookup, "readKey() ?? "} {
+		for _, width := range []int{127, 128, 129, 255, 256, 257} {
+			start := prefix + expr + strings.Repeat(" ", width-len(expr)-1) + "'"
+			value := strings.Repeat("blueSky41", 1024)
+			in, want := start+value+"'", start+Marker+"'"
+			if width > maxHarmlessLen {
+				want = in
+			}
+			if Text(in) != want || stream(in) != want {
+				t.Errorf("wrong fallback after %q at byte %d", expr, width)
+			}
 		}
 	}
 	// The inner token= also protects the concatenated string.
 	in := prefix + lookup + "'token=' + 'Abc12345xyz'"
 	if got := Text(in); strings.Contains(got, "Abc12345xyz") || strings.Contains(got, "token=") || !strings.HasPrefix(got, prefix+lookup) {
 		t.Errorf("nested finding lost: %q", got)
+	}
+}
+
+func TestCallDeclarationRules(t *testing.T) {
+	const in = "const token = await fetchToken() || 'demo-9876';"
+	const want = "const token = await fetchToken() || '[REDACTED]';"
+	const forced = "const token = [REDACTED] fetchToken() || '[REDACTED]';"
+	known, err := Rules{}.WithSecrets("await")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []Rules{
+		known,
+		customRules(t, Config{Fields: []string{"token"}}),
+		customRules(t, Config{Patterns: map[string]string{"force": "await"}}),
+	} {
+		if got := r.Text(in); got != forced {
+			t.Errorf("explicit rule lost: %q", got)
+		}
+	}
+	keyword := strings.Index(in, "await")
+	for _, padding := range []int{0, maxHarmlessLen - len(in), maxHarmlessLen - keyword, maxHarmlessLen - keyword + 1} {
+		pad := strings.Repeat(" ", padding)
+		expected := want
+		if len(pad)+keyword > maxHarmlessLen {
+			expected = forced
+		}
+		if got := Text(pad + in); got != pad+expected || Text(got) != got {
+			t.Errorf("padding %d: %q", padding, got)
+		}
+	}
+}
+
+// A generated credential following a scheme is masked independently of
+// the scheme. A distant parenthesis must not turn it into a call.
+func TestLongCallLookalike(t *testing.T) {
+	value := strings.Repeat("Az8x3qQ2", 16)
+	for _, keyword := range []string{"new", "await"} {
+		in := "const apiKey = " + keyword + " " + value + "()"
+		if got := Text(in); strings.Contains(got, value) {
+			t.Errorf("unmasked credential after %q", keyword)
+		}
+	}
+}
+
+func TestQuotedShellBoundaries(t *testing.T) {
+	const expr = `DB_PASSWORD="${DB_PASSWORD:-"${BACKUP:-x}"}"`
+	for _, width := range []int{maxHarmlessLen - idSize, maxHarmlessLen - 1, maxHarmlessLen} {
+		in := strings.Repeat(" ", width-len(expr)) + expr
+		if got := Text(in); strings.Contains(got, ":-x") || Text(got) != got || stream(in) != got {
+			t.Errorf("width %d: %q", width, got)
+		}
+	}
+	for _, in := range []string{
+		`DB_PASSWORD="$(echo "hunter2")"`,
+		`DB_PASSWORD="$(mysql --password="hunter2")"`,
+		`DB_PASSWORD="$(cat "$FILE")" password=hunter2`,
+	} {
+		if got := Text(in); strings.Contains(got, "hunter2") {
+			t.Errorf("exposed literal in %q", got)
+		}
 	}
 }
