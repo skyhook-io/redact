@@ -1682,9 +1682,9 @@ password=«readKey(env»)
 
 # named-value
 GITHUB_TOKEN=your_github_token
-WEBHOOK_SECRET=your_webhook_secret
-BILLING_PRIVATE_KEY=your_billing_private_key
-client(webhook_secret="insert-your-webhook-secret-here", password="«hunter2»")
+JWT_SECRET=«your_jwt_secret»
+ENCRYPTION_KEY=«your_encryption_key»
+client(billing_token="insert-your-billing-token-here", password="«hunter2»")
 GITHUB_TOKEN=«your_token»
 GITHUB_TOKEN=«your_gitlab_token»
 GITHUB_TOKEN=«your_github_token_abc»

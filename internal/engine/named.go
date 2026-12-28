@@ -1762,14 +1762,15 @@ func isProviderExample(field string, key []byte) bool {
 		buf[i] = c
 	}
 	name := buf[:len(field)]
-	// For a provider-specific name, accept the full placeholder even
-	// when the generic version (e.g. your_token) is too ambiguous.
-	if bytes.Equal(key, name) && !strings.ContainsAny(field, "0123456789") {
-		return bytes.HasSuffix(name, []byte("_token")) || bytes.HasSuffix(name, []byte("_secret")) || bytes.HasSuffix(name, []byte("_key"))
+	// GITHUB_TOKEN=your_github_token, never GITHUB_TOKEN=your_token.
+	// Keep generic signing secrets and encryption keys protected.
+	exact := bytes.Equal(key, name) && !strings.ContainsAny(field, "0123456789")
+	if exact && bytes.HasSuffix(name, []byte("_token")) {
+		return true
 	}
 	for _, family := range exampleFields {
 		if family != "token" && len(name) > len(family)+1 && bytes.HasSuffix(name, []byte("_"+family)) {
-			return bytes.Equal(key, []byte(family))
+			return bytes.Equal(key, []byte(family)) || exact
 		}
 	}
 	return false
