@@ -1609,7 +1609,7 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 			m.End = max(m.End, tail+space)
 		} else if plain {
 			m.End = max(m.End, wordTail(line, after))
-			return out, after
+			return out, m.End
 		}
 	}
 	if !plain {

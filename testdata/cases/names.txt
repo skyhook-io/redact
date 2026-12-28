@@ -1729,3 +1729,4 @@ var apiKey = process.env.API_KEY;
 apiKey=«getKey(env)||"demo-9876"suffix»
 apiKey=«getKey(env)||"your_api_key"»
 apiKey=«getKey(env»)||"unclosed
+{"name":"API_KEY","oldValue":«getKey(env)||"first"suffix»,"newValue":"«second-234»"}
