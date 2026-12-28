@@ -1656,3 +1656,18 @@ const apiKey = «process.env.KEY!» || "«other-secret»"
 {"name":"API_KEY","value": getKey() || "«demo-9876»"}
 const apiKey = await fetchToken(); password=«await»
 const token = await fetchToken(); const password = "«demo-9876»"
+
+# named-value
+  accessToken: process.env.TOKEN,
+apiKey: process.env.STRIPE_KEY,
+clientSecret: process.env.SECRET!,
+  apiKey: import.meta.env.VITE_PAYMENT_KEY!,
+const apiKey = process.env.SECRET!;
+apiKey: «process.env.STRIPE_KEY»
+apiKey: "«process.env.STRIPE_KEY»",
+apiKey: «process.env.STRIPE_KEY_SUFFIX.baz,»
+apiKey: «process.env.lowercase,»
+password: «process.env.SECRET,»
+DB_PASSWORD: «process.env.SECRET!,»
+apiKey: «process.env.STRIPE_KEY!» || "«demo-9876»",
+apiKey: «process.env.SOME_KEY», password: «hunter2»

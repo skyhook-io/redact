@@ -185,12 +185,14 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	// Check the complete assignment before hideValue can probe a shortened line.
 	if n.class.likely() && !n.unsure && !n.weak && !strings.HasSuffix(line[:n.start], "${") {
 		field, rhs := line[n.start:n.end], line[val:]
-		switch f {
-		case formAssign:
-			if len(line) <= maxHarmlessLen && (strings.HasPrefix(rhs, "process.env.") ||
-				strings.HasPrefix(rhs, "import.meta.env.")) && jsEnvDeclaration.MatchString(line) {
+		if len(line) <= maxHarmlessLen && (strings.HasPrefix(rhs, "process.env.") || strings.HasPrefix(rhs, "import.meta.env.")) {
+			if f == formAssign && jsEnvDeclaration.MatchString(line) ||
+				f == formColon && !saysPassword(field) && jsEnvProperty.MatchString(line) {
 				return out, next
 			}
+		}
+		switch f {
+		case formAssign:
 			if isExampleAssignment(field, rhs) || isTerraformReference(line, field, rhs) || isPHPReference(line, n, val) {
 				return out, next
 			}
@@ -1601,7 +1603,12 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 // in an ordinary assignment can be the credential itself.
 var jsKeywordCall = regexp.MustCompile(`^` + jsKeyword + jsPath + `\(`)
 var jsDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*$`)
-var jsEnvDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*(?:process\.env|import\.meta\.env)\.[A-Z][A-Z0-9_]*[ \t]*(?:;[ \t]*)?$`)
+
+const jsEnvRef = `(?:process\.env|import\.meta\.env)\.[A-Z][A-Z0-9_]*!?`
+
+// A trailing comma distinguishes an object property from a bare setting.
+var jsEnvProperty = regexp.MustCompile(`^[ \t]*[A-Za-z_]\w*[ \t]*:[ \t]*` + jsEnvRef + `,[ \t]*$`)
+var jsEnvDeclaration = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?(?:const|let)[ \t]+[A-Za-z_]\w*[ \t]*=[ \t]*` + jsEnvRef + `[ \t]*(?:;[ \t]*)?$`)
 
 // Require a standalone assignment with spaces around the equals sign.
 // A compact API_KEY=var.billing_key can be a literal environment value.

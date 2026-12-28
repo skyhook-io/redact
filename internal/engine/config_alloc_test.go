@@ -18,6 +18,7 @@ func TestExampleAllocs(t *testing.T) {
 	for _, input := range []string{
 		"const apiKey = process.env.TOKEN;",
 		"const token = await getToken();",
+		"apiKey: process.env.STRIPE_KEY!,",
 		"Authorization: Bearer {access-token}",
 		"OPENAI_API_KEY=your_openai_api_key",
 		"api_key = var.billing_key",
