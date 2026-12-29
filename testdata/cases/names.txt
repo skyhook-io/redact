@@ -1802,3 +1802,7 @@ log: api_token= «0xAb12Cd34Ab12Cd34Ab12Cd34Ab12Cd34Ab12Cd34»
 FERNET_KEY is set to «aB12cD34{{url64 34}}A=»
 log: FERNET_KEY= «aB12cD34{{url64 34}}A=»
 {"message":"API key is set to «aB12cD34{{alnum 24}}»."}
+API key is set to FLWPUBK-{{hex 32}}-X
+password is set to «FLWPUBK-{{hex 32}}-X»
+secret is set to projects/MyApp1/secrets/DbKey2/versions/3
+`APP_SECRET` is set to «aB12cD34{{alnum 24}}»

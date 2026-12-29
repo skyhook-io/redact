@@ -11,24 +11,27 @@ func (n *name) generatedLiteral(line string) (span, bool) {
 	if n.quote != 0 || n.plural || len(line)-n.end < 33 {
 		return span{}, false
 	}
-	rest := line[n.end:]
+	end := n.end
+	markdown := line[end] == '`' && n.start > 0 && line[n.start-1] == '`'
+	if markdown {
+		end++
+	}
+	i := skipHSpace(line, end)
+	if i == len(line) {
+		return span{}, false
+	}
 	var start int
 	switch {
-	case strings.HasPrefix(rest, "= "):
-		start = n.end + 2
-	case rest[0] == '`' && n.start > 0 && line[n.start-1] == '`':
-		i := skipHSpace(line, n.end+1)
-		if i >= len(line) || line[i] != ':' && assignOpLen(line, i) != 1 {
-			return span{}, false
-		}
+	case markdown && (line[i] == ':' || assignOpLen(line, i) == 1):
 		start = i + 1
-	case rest[0] == ' ':
-		start = credentialConnector(line, n.end+1)
-		if start == n.end+1 {
+	case strings.HasPrefix(line[end:], "= "):
+		start = end + 2
+	case i > end:
+		start = credentialConnector(line, i)
+		if start == i {
 			return span{}, false
 		}
-	}
-	if start == 0 {
+	default:
 		return span{}, false
 	}
 	v, ok := credentialLiteral(line, skipHSpace(line, start))
@@ -38,6 +41,12 @@ func (n *name) generatedLiteral(line string) (span, bool) {
 	s, field := line[v.start:v.end], line[n.start:n.end]
 	if n.class == classFernet {
 		return v, fernetKey(s)
+	}
+	if eqFold(field, "key") && hasSuffixFold(line[:n.start], "api ") && startsAt(line, n.start-4) {
+		field = "api_key"
+	}
+	if strings.HasPrefix(s, "projects/") && strings.Contains(s, "/secrets/") {
+		return span{}, false // Google Secret Manager resource name
 	}
 	if isPublicValue(field, s) || n.class == classToken && isPublicToken(s) || !n.credentialLabel(line) {
 		return span{}, false
