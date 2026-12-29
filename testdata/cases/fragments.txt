@@ -1,0 +1,26 @@
+# token-fragment
+loaded «ghp_{{alnum 8}}***» ok
+saw «gho_{{alnum 10}}••••9Z2b» here
+«ghs_{{alnum 12}}****last»,«ghr_{{alnum 13}}•••»
+«ghu_{{alnum 15}}***xy***ABCD»
+«sk_live_{{alnum 9}}•••» request_id=abc
+«sk_test_{{alnum 10}}*****z» 200
+«rk_live_{{alnum 11}}****»/file
+«rk_test_{{alnum 12}}••••••»
+ghp_{{alnum 7}}****
+sk_live_{{alnum 12}}**
+sk_test_{{alnum 8}}••
+myghp_{{alnum 10}}****
+task_live_{{alnum 12}}****
+pk_live_{{alnum 12}}****
+ghp_{{alnum 14}} docs
+masked_token=********aK23
+STRIPE_KEY_«sk_live_{{alnum 8}}***WXYZ»
+ghp_xxxxxxxx***
+sk_test_XXXXXXXX•••
+GITHUB_TOKEN_«ghp_{{alnum 8}}***WXYZ»
+«ghp_{{alnum 32}}***WXYZ»
+«sk_live_{{alnum 24}}***WXYZ»
+***«sk_live_{{alnum 24}}****WXYZ***»
+***«ghp_{{alnum 32}}***WXYZ***»
+****«sk_live_{{alnum 24}}***WXYZ»

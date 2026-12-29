@@ -39,7 +39,7 @@ func tokenRules() []token {
 }
 
 func tokenDetectors() []detector {
-	ds := []detector{githubAppTokenDetector(), jwtDetector(), telegramDetector()}
+	ds := []detector{githubAppTokenDetector(), jwtDetector(), telegramDetector(), tokenFragmentDetector()}
 	rules := tokenRules()
 	for i := range rules {
 		t := &rules[i]
