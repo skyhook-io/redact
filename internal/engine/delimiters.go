@@ -10,24 +10,14 @@ func (x *index) findEscaped(text string, known *secrets, out []Finding) []Findin
 		plain, cuts := decodeDelimiters(line)
 		if cuts != nil {
 			base := len(out)
-			out = x.findPlain(plain, &block{}, out)
+			_, out = x.scan(plain, 0, len(plain), nil, out)
 			if known != nil {
 				out = known.find(plain, out, false)
 			}
-			added := out[base:]
-			out = out[:base]
-			var password Finding
-			for _, f := range added {
-				// In app:pass\u003dword@host, pass=word is part of the
-				// password. A nested assignment would also mask @host.
-				if f.Rule == "url-password" {
-					password = f
-				} else if f.Rule == "named-value" && f.Start >= password.Start && f.Start < password.End {
-					continue
-				}
+			for i := base; i < len(out); i++ {
+				f := &out[i]
 				f.Start = offset + originalOffset(cuts, f.Start)
 				f.End = offset + originalOffset(cuts, f.End)
-				out = append(out, f)
 			}
 		}
 		offset += len(line)

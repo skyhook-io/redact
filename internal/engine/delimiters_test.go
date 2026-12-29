@@ -52,19 +52,44 @@ func TestDelimiterLines(t *testing.T) {
 	}
 }
 
+func TestEscapedDelimiterKeepsReplacementOrder(t *testing.T) {
+	r, err := Rules{}.WithSecrets("123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := `{"password": 123456}` + "\n" + `password\u003dhunter2`
+	want := `{"password": "[REDACTED]"}` + "\n" + `password\u003d[REDACTED]`
+	if got := r.Text(in); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestEscapedURLAndQuery(t *testing.T) {
+	for _, at := range []string{"@", `\u0040`} {
+		in := `postgres://app:pass\u003dword` + at + `db/shop?password\u003dhunter2`
+		want := `postgres://app:[REDACTED]` + at + `db/shop?password\u003d[REDACTED]`
+		if got := Text(in); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
 func BenchmarkEscapedDelimiters(b *testing.B) {
-	for _, n := range []int{5000, 50000, 100000} {
-		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			const tail = ` url=postgres://app:hunter2\u0040db/shop`
-			s := `"` + strings.Repeat(`\"`, n) + tail
-			if got := Text(s); got != strings.Replace(s, "hunter2", Marker, 1) {
-				b.Fatal("incorrect output after escaped quotes")
-			}
-			b.SetBytes(int64(len(s)))
-			b.ReportAllocs()
-			for b.Loop() {
-				Text(s)
-			}
-		})
+	for name, fragment := range map[string]string{
+		"quotes": `\"`, "cuts": `\u003d`, "lines": "password\\u003dhunter2\n",
+	} {
+		for _, n := range []int{5000, 50000, 100000} {
+			b.Run(fmt.Sprintf("%s/%d", name, n), func(b *testing.B) {
+				s := `"` + strings.Repeat(fragment, n) + ` url=postgres://app:hunter2\u0040db/shop`
+				if got := Text(s); strings.Contains(got, "hunter2") {
+					b.Fatal("expected password to be masked")
+				}
+				b.SetBytes(int64(len(s)))
+				b.ReportAllocs()
+				for b.Loop() {
+					Text(s)
+				}
+			})
+		}
 	}
 }
