@@ -66,6 +66,38 @@ func (n name) generatedLiteral(line string) (span, bool) {
 	return v, opaqueLength(s) == len(s) && !isUUID(s)
 }
 
+// For "SECRET: loaded: <value>", keep the connector outside the mask
+// and its ID. Leave longer YAML scalars to the ordinary field rules.
+// Recognize an existing marker too, so a second pass keeps the same label.
+func onlyCredential(line string, val int, v span, found bool) bool {
+	start := credentialConnector(line, val)
+	if start == val || start == len(line) {
+		return false
+	}
+	q := line[start]
+	quoted := q == '\'' || q == '"' || q == '`'
+	if quoted {
+		start++
+	}
+	end := v.end
+	if !found {
+		size := markerLen(line[start:])
+		if size == 0 {
+			return false
+		}
+		end = start + size
+	} else if v.start != start {
+		return false
+	}
+	if quoted {
+		if end == len(line) || line[end] != q {
+			return false
+		}
+		end++
+	}
+	return isBlank(line[end:])
+}
+
 // Consume at most one connector. A bare "to" can introduce a recipient.
 func credentialConnector(line string, at int) int {
 	for _, link := range []string{"is set to ", "was set to ", "set to ", "loaded: ", "received: ", "resolved: ", "verified: ", "is ", "was "} {

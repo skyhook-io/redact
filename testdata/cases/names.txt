@@ -1810,5 +1810,8 @@ secret is set to projects/MyApp1/secrets/DbKey2/versions/3
 "SESSION_SECRET" is set to «aB12cD34{{alnum 24}}»
 "public API key" is set to aB12cD34{{alnum 24}}
 "API key" is set to FLWPUBK-{{hex 32}}-X
-log SESSION_SECRET: «loaded:» «aB12cD34{{alnum 24}}»
+log SESSION_SECRET: loaded: «aB12cD34{{alnum 24}}»
+SESSION_SECRET: loaded: «aB12cD34{{alnum 24}}»
+SESSION_SECRET: received: "«aB12cD34{{alnum 24}}»"
+SESSION_SECRET: «loaded: aB12cD34{{alnum 24}} more words»
 request_id: loaded: aB12cD34{{alnum 24}}

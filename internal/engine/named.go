@@ -105,8 +105,12 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	// A mid-line NAME= value normally counts as an empty assignment.
 	// Leave assignments with a value to hideValue, including quoted tails.
 	if f == formSpace || f == formNone || f == formColon || f == formAssign && val == end+1 {
-		if v, ok := n.generatedLiteral(line); ok {
+		v, found := n.generatedLiteral(line)
+		if found {
 			out = append(out, Finding{Start: v.start, End: v.end})
+		}
+		if f == formColon && onlyCredential(line, val, v, found) {
+			return out, next
 		}
 	}
 	if c == classPass && f == formAssign && val == end+1 && start > 0 && line[start-1] == ';' && val < len(line) && strings.IndexByte("/$", line[val]) < 0 {
