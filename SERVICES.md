@@ -91,7 +91,7 @@ The names of the rules are what `redact --explain` prints. Services that use the
 |---|---|
 | Akamai | `akamai-edgegrid-token` |
 | Alibaba Cloud | `alibaba-access-key-id` |
-| AWS | `aws-access-key-id`, `aws-temporary-key-id`, `signed-url` |
+| AWS | `aws-access-key-id`, `aws-temporary-key-id`, `aws-session-token`, `signed-url` |
 | Backblaze B2 | `backblaze-b2-application-key` |
 | Cloudflare | `cloudflare-api-key`, `cloudflare-api-token`, `cloudflare-origin-ca-key` |
 | Cloudinary | `url-password` |
