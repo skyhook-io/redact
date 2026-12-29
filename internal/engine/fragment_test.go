@@ -15,7 +15,7 @@ func TestTokenFragment(t *testing.T) {
 	}
 	withID := Rules{IDs: NewIDKey()}
 	full := prefix + strings.Repeat("a8Z", 9)
-	if got := withID.Text("***" + full + "***"); got != "***"+withID.Text(full)+"***" {
+	if got := withID.Text("***" + full + "***and"); got != "***"+withID.Text(full)+"***and" {
 		t.Errorf("emphasis changed ID: %s", got)
 	}
 	id := withID.Text(preview)

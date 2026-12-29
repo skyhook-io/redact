@@ -15,7 +15,7 @@ func tokenFragmentDetector() detector {
 
 func matchTokenFragment(line string, from, at int, out []Finding) ([]Finding, int) {
 	stripe := line[at] != 'g'
-	if !(stripe && at > 0 && line[at-1] == '_') && !startsAt(line, at) {
+	if (at == 0 || line[at-1] != '_') && !startsAt(line, at) {
 		return out, at + 1
 	}
 	body, full := at+len("ghp_"), 32
@@ -29,7 +29,10 @@ func matchTokenFragment(line string, from, at int, out []Finding) ([]Finding, in
 	if i-body < 8 || !strings.HasPrefix(line[i:], "***") && !strings.HasPrefix(line[i:], "•••") {
 		return out, at + 1
 	}
-	visible := i - body
+	complete := i-body >= full
+	if complete && strings.HasSuffix(line[:at], "***") && strings.HasPrefix(line[i:], "***") {
+		return out, at + 1 // closing Markdown emphasis, possibly followed by another word
+	}
 	hasSuffix := false
 suffix:
 	for i < len(line) {
@@ -47,7 +50,7 @@ suffix:
 	}
 	// Leave Markdown emphasis around a complete token to the full-token
 	// detector so --ids uses the same bytes as the unformatted token.
-	if visible >= full && !hasSuffix || isMask(line[body:i]) {
+	if complete && !hasSuffix || isMask(line[body:i]) {
 		return out, at + 1
 	}
 	return append(out, Finding{Start: at, End: i}), at + 1

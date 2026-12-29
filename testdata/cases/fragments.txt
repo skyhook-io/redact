@@ -18,3 +18,4 @@ masked_token=********aK23
 STRIPE_KEY_«sk_live_{{alnum 8}}***WXYZ»
 ghp_xxxxxxxx***
 sk_test_XXXXXXXX•••
+GITHUB_TOKEN_«ghp_{{alnum 8}}***WXYZ»
