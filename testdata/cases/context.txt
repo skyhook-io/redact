@@ -380,6 +380,12 @@ SharedAccessSignature=se=2027-01-01T00%3A00%3A00Z&sig=«{{alnum 43}}%3D»&sp=r&s
 se=2027-01-01&amp;sig=«{{alnum 43}}%3D»&amp;sv=2022-11-02
 
 # signed-url
+https://example.com/file?auth=basic\&X-Amz-Signature=«abc123xyz999»
+https://example.com/file?auth=basic&foo=)&X-Amz-Signature=«abc123xyz999»
+
+# query-credential
+https://app.example/file;version=1?sig=«K2kL%26z3zPq7Vc6SmX»
+https://app.example/?auth=«tA%26!uKlvEzCj*riYB3Y»
 https://app.example/download?auth=«tA%26%26uKlvEzCj%2AriYB3Y»&page=1
 GET /download?page=1&AUTH=«uT93vKwUhb%2bySzP7j»#details
 <a href="https://app.example/?a=b&amp;auth=«K2kL%26z3zPq7Vc6SmX»">link</a>
