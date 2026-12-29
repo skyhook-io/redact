@@ -97,7 +97,7 @@ def main():
     summary = [
         f'## Comparison for `{results["commit"]}`', "",
         f"Throughput measured on this {where}. Compare speeds within this run only.", "",
-        "| Tool | Secrets hidden | Public lines changed | Plain cases changed | MiB/s |",
+        "| Tool | Secrets hidden | Public lines changed | Harmless examples changed | MiB/s |",
         "|---|---:|---:|---:|---:|",
     ]
     for name, hidden, total, lines, changed, plain, rate in rows:
@@ -114,11 +114,11 @@ def main():
         (here / f"accuracy-{theme}.svg").write_text(chart("Secrets hidden and harmless text changed, by tool", names, [
             ("Secrets hidden", "more is better", [a[1] for a in accuracy], [percent(a[1], 1) for a in accuracy], True),
             ("Public log lines changed", "fewer is better", [a[2] / LINES for a in accuracy], [percent(a[2], LINES) for a in accuracy], True),
-            ("Harmless test cases changed", "fewer is better", [a[3] for a in accuracy], [percent(a[3], 1) for a in accuracy], True),
+            ("Harmless examples changed", "fewer is better", [a[3] for a in accuracy], [percent(a[3], 1) for a in accuracy], True),
         ], theme), encoding="utf-8")
         fastest = speed[0][1]
-        (here / f"speed-{theme}.svg").write_text(chart("Logs per second, by tool", [s[0] for s in speed], [
-            ("Logs per second on one core", where, [s[1] / fastest for s in speed], [f"{s[1]:.3g} MiB/s" for s in speed], False),
+        (here / f"speed-{theme}.svg").write_text(chart("Log throughput in MiB/s, by tool", [s[0] for s in speed], [
+            ("Log throughput on one core", "MiB/s, more is better", [s[1] / fastest for s in speed], [f"{s[1]:.3g} MiB/s" for s in speed], False),
         ], theme), encoding="utf-8")
 
 

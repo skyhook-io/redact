@@ -52,3 +52,21 @@ func TestJSONFragment(t *testing.T) {
 		}
 	}
 }
+
+func TestCredDetXExport(t *testing.T) {
+	const input = `{"id":"one","text":"🔑 password=example-12345"}
+{"id":"two","text":"ok"}`
+	var out strings.Builder
+	if err := exportCredDetX(strings.NewReader(input), &out); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"id":"one","spans":[{"end":24,"start":11}]}
+{"id":"two","spans":[]}
+`
+	if out.String() != want {
+		t.Fatalf("unexpected export: %s", out.String())
+	}
+	if err := exportCredDetX(strings.NewReader(`{"text":"ok"}`), &out); err == nil {
+		t.Fatal("accepted a missing ID")
+	}
+}

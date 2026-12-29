@@ -1,6 +1,8 @@
 # compare
 
-A repeatable, fair comparison harness for `github.com/skyhook-io/redact` and other tools that find or hide secrets:
+This harness compares how well tools mask secrets in plain text. See [which tool fits each task](../docs/comparison.md#best-for) and the [published results](../docs/comparison.md#at-a-glance).
+
+## Tools and profiles
 
 - `redact` (`github.com/skyhook-io/redact`)
 - `goredact` (`github.com/baum-ai/goredact`, balanced profile)
@@ -39,6 +41,51 @@ PRs compare the tested merge commit with its first parent. Read the Actions summ
 | [Loghub](https://github.com/logpai/loghub), [Fluent Bit](https://github.com/fluent/fluent-bit), [Censgate](https://github.com/censgate/redact) | Lines changed across 16 Loghub samples, whole files changed in Fluent Bit log fixtures and Censgate’s source slice. These inputs have no false-positive labels. |
 
 We use these sets to develop the detectors. Treat the results as regression measurements. A full-span hit can still hide surrounding text. The six-suite grader separately checks the rendered output for surviving secret fragments.
+
+### CredDetX scoring
+
+`make evaluate` runs Redact and scores the [saved TF-IDF predictions](../docs/comparison.md#what-is-the-tf-idf-classifier) on the test split. To reproduce the [six-tool chart](../docs/comparison.md#creddetx) and table, use the pinned [CredDetX v0.2 files](https://huggingface.co/datasets/CobuildX-AI/CredDetX/tree/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69) and the authors’ [scorer](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/score.py). Run from the repository root. The commands use the v0.4.2 library with the comparison harness from the current commit. You’ll also need the v0.4.2 tag locally, `shasum`, `mktemp` and `tar`. Review the downloaded scorer before running the second block.
+
+```sh
+(
+  set -e
+  base=https://huggingface.co/datasets/CobuildX-AI/CredDetX/resolve/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69
+  mkdir -p .work/creddetx/data/preds
+  cd .work/creddetx
+  for file in checksums.sha256 score.py data/test.jsonl; do
+    curl -fsSL "$base/$file" -o "$file"
+  done
+  for tool in bag-of-words gitleaks detect-secrets trufflehog gliner-pii; do
+    curl -fsSL "$base/data/preds/$tool.jsonl" -o "data/preds/$tool.jsonl"
+  done
+  echo "b6263acb41b08e667299021891e3f0198f3b2b3897c8166f8fffefa65f9e969b  score.py" | shasum -a 256 -c -
+  grep -E '  data/(test|preds/[^/]+)\.jsonl$' checksums.sha256 | shasum -a 256 -c -
+)
+```
+
+```sh
+(
+  set -e
+  data=.work/creddetx/data
+  src=$(mktemp -d .work/creddetx/source.XXXXXXXX)
+  git archive -o "$src/lib.tar" v0.4.2 -- . ':(exclude)compare'
+  git archive -o "$src/compare.tar" HEAD compare
+  tar -xf "$src/lib.tar" -C "$src"
+  tar -xf "$src/compare.tar" -C "$src"
+  (cd "$src/compare" && go run ./cmd/evaluate -creddetx) < "$data/test.jsonl" > "$src/redact.jsonl"
+  mv "$src/redact.jsonl" "$data/preds/redact.jsonl"
+  python3 -B docs/img/creddetx.py "$data"
+  for tool in redact bag-of-words gitleaks detect-secrets trufflehog gliner-pii; do
+    python3 .work/creddetx/score.py --gold "$data/test.jsonl" \
+      --pred "$data/preds/$tool.jsonl" --policy strict --boot 0 --out "$data/$tool.json"
+  done
+)
+```
+
+- **Chart.** The script writes both SVGs to `.work/creddetx/data/`. It counts a secret if the union of findings covers the entire label and a lookalike if any finding overlaps it. The denominators are 4,996 secrets and 13,613 lookalikes.
+- **Precision, recall and F1.** Use the JSON reports’ `overlap` section (`precision_capped`, `recall`, `f1_capped`). Each tool supplies individual findings in Unicode code points. We leave adjacent and overlapping matches separate for every tool. CredDetX pairs findings with labels one-to-one and caps false positives at five per text.
+- **TF-IDF.** The authors’ `bag-of-words.jsonl` contains one run (split 0). Their dataset card also reports an average across 20 runs. The [manifest](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/data/preds/manifest.json) describes word unigrams and bigrams in 40 characters of context and character n-grams of length 1–3 in the candidate. They trained logistic regression on 80% of the development data and chose the threshold on the remaining 20%. Scoring the saved predictions gives no information about inference speed.
+
 
 ### Local MAISecrets holdout
 
@@ -237,8 +284,7 @@ Each distinct file in the output counts once. For Gitleaks and `redact`, count i
 
 ## Tools that are not here
 
-- [Presidio](https://github.com/data-privacy-stack/presidio): it finds personal data and has no recognizer for API keys or passwords.
-- The processors of log pipelines, such as [OpenTelemetry's redaction processor](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/redactionprocessor), [Vector](https://github.com/vectordotdev/vector) and [Fluent Bit](https://github.com/fluent/fluent-bit): they hide the fields and patterns you configure and bring no list of token formats, so there is nothing to compare without writing the rules ourselves.
+We focus on secret detection and skip tools designed primarily for personal data such as [Presidio](https://github.com/data-privacy-stack/presidio). For log pipelines such as the [OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/redactionprocessor), [Vector](https://github.com/vectordotdev/vector) and [Fluent Bit](https://github.com/fluent/fluent-bit), the result depends on the redaction rules the operator configures. We don’t supply a custom ruleset for them.
 
 ## Adding a tool
 

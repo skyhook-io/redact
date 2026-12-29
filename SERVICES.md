@@ -6,9 +6,9 @@ We test token formats and credential fields across **1,056 services**. To check 
 - For **249 more**, tests use named settings such as `DEEPGRAM_API_KEY`.
 - Another [491 integrations](#connector-fields) use 129 distinct field paths. The same rule can cover many products.
 
-A bare value may stay visible when the field name is missing. Even for a service with a known format, other token types can look different. For example, we tested current Apertis standard, subscription and organization keys, and current ModelSite and Sandbase keys. Older versions and Apertis admin keys may need a field name.
+If you paste a key by itself, check [Known by format](#known-by-format). A service can issue several types of keys. For example, we test Apertis standard, subscription and organization keys. An admin key may need a field name.
 
-Unlisted services can work too. `redact` goes by words such as `password`, `secret`, `token` and `api_key` in a name, whatever the product: `ACME_API_KEY=…` is hidden too. So are passwords in URLs and connection strings of any database, JSON Web Tokens, private keys, `Authorization` headers and Kubernetes Secrets. Publishable keys are left as they are, and so are most ids; an AWS access key id is hidden, as it belongs to one secret key.
+A service can be missing from this list and still work. `redact` masks `ACME_API_KEY=…` because of the `API_KEY` suffix. It also recognizes credentials in database URLs, authorization headers and Kubernetes Secrets. [Public examples and previews](docs/limits.md#public-examples-and-previews) explains exceptions such as the AWS documentation ID.
 
 Is one missing? A token format is [one line of code](CONTRIBUTING.md).
 

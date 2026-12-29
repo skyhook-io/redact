@@ -1,5 +1,5 @@
 // Command evaluate scores the current Redact build on pinned development data.
-// Its public output contains one boolean per observation, in fixture order.
+// By default it emits one boolean per public observation, in fixture order.
 // Private input only ever produces aggregate counts.
 package main
 
@@ -37,7 +37,6 @@ type example struct {
 }
 
 // CredDetX and MAISecrets count Unicode code points. Redact reports bytes.
-// Merge touching findings so two adjacent masks can cover a single label.
 func findings(text string) []span {
 	var out []span
 	for _, f := range engine.Find(text) {
@@ -49,6 +48,7 @@ func findings(text string) []span {
 	return out
 }
 
+// Merge touching findings so two adjacent masks can cover a single label.
 func (s scores) score(name string, e example, predicted []span) error {
 	n := utf8.RuneCountInString(e.Text)
 	slices.SortFunc(predicted, func(a, b span) int { return a.Start - b.Start })
@@ -332,10 +332,34 @@ func (s scores) unlabelled(root string) error {
 	return nil
 }
 
+// Export individual findings for CredDetX's one-to-one overlap scorer.
+func exportCredDetX(r io.Reader, w io.Writer) error {
+	enc := json.NewEncoder(w)
+	row := 0
+	return examples(r, func(e example) error {
+		row++
+		if e.ID == "" || e.Text == "" {
+			return fmt.Errorf("row %d requires id and text", row)
+		}
+		spans := make([]map[string]int, 0)
+		for _, f := range findings(e.Text) {
+			spans = append(spans, map[string]int{"start": f.Start, "end": f.End})
+		}
+		return enc.Encode(map[string]any{"id": e.ID, "spans": spans})
+	})
+}
+
 func main() {
 	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: evaluate <fixture-directory> or -private")
+		fmt.Fprintln(os.Stderr, "usage: evaluate <fixture-directory> or -private or -creddetx")
 		os.Exit(2)
+	}
+	if os.Args[1] == "-creddetx" {
+		if err := exportCredDetX(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "CredDetX export failed:", err)
+			os.Exit(1)
+		}
+		return
 	}
 	s := scores{}
 	if os.Args[1] == "-private" {
