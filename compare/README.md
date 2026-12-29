@@ -1,6 +1,8 @@
 # compare
 
-A repeatable, fair comparison harness for `github.com/skyhook-io/redact` and other tools that find or hide secrets:
+This harness compares how well tools mask secrets in plain text. See [which tool fits each task](../docs/comparison.md#best-for) and the [published results](../docs/comparison.md#at-a-glance).
+
+## Tools and profiles
 
 - `redact` (`github.com/skyhook-io/redact`)
 - `goredact` (`github.com/baum-ai/goredact`, balanced profile)
@@ -42,7 +44,7 @@ We use these sets to develop the detectors. Treat the results as regression meas
 
 ### CredDetX scoring
 
-`make evaluate` checks Redact and TF-IDF. To reproduce the [six-tool chart](../docs/comparison.md#creddetx) and table, use the pinned [CredDetX v0.2 files](https://huggingface.co/datasets/CobuildX-AI/CredDetX/tree/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69) and the authors’ [scorer](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/score.py). Run from the repository root. The commands use the v0.4.2 library with the comparison harness from the current commit. You’ll also need the v0.4.2 tag locally, `shasum`, `mktemp` and `tar`. Review the downloaded scorer before running the second block.
+`make evaluate` runs Redact and scores the [saved TF-IDF predictions](../docs/comparison.md#what-is-the-tf-idf-classifier) on the test split. To reproduce the [six-tool chart](../docs/comparison.md#creddetx) and table, use the pinned [CredDetX v0.2 files](https://huggingface.co/datasets/CobuildX-AI/CredDetX/tree/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69) and the authors’ [scorer](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/score.py). Run from the repository root. The commands use the v0.4.2 library with the comparison harness from the current commit. You’ll also need the v0.4.2 tag locally, `shasum`, `mktemp` and `tar`. Review the downloaded scorer before running the second block.
 
 ```sh
 (
@@ -82,7 +84,7 @@ We use these sets to develop the detectors. Treat the results as regression meas
 
 - **Chart.** The script writes both SVGs to `.work/creddetx/data/`. It counts a secret if the union of findings covers the entire label and a lookalike if any finding overlaps it. The denominators are 4,996 secrets and 13,613 lookalikes.
 - **Precision, recall and F1.** Use the JSON reports’ `overlap` section (`precision_capped`, `recall`, `f1_capped`). Each tool supplies individual findings in Unicode code points. We leave adjacent and overlapping matches separate for every tool. CredDetX pairs findings with labels one-to-one and caps false positives at five per text.
-- **TF-IDF.** The authors’ `bag-of-words.jsonl` contains one run (split 0). Their dataset card also reports an average across 20 runs.
+- **TF-IDF.** The authors’ `bag-of-words.jsonl` contains one run (split 0). Their dataset card also reports an average across 20 runs. The [manifest](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/data/preds/manifest.json) describes word unigrams and bigrams in 40 characters of context and character n-grams of length 1–3 in the candidate. They trained logistic regression on 80% of the development data and chose the threshold on the remaining 20%. Scoring the saved predictions gives no information about inference speed.
 
 
 ### Local MAISecrets holdout
@@ -282,8 +284,7 @@ Each distinct file in the output counts once. For Gitleaks and `redact`, count i
 
 ## Tools that are not here
 
-- [Presidio](https://github.com/data-privacy-stack/presidio): it finds personal data and has no recognizer for API keys or passwords.
-- The processors of log pipelines, such as [OpenTelemetry's redaction processor](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/redactionprocessor), [Vector](https://github.com/vectordotdev/vector) and [Fluent Bit](https://github.com/fluent/fluent-bit): they hide the fields and patterns you configure and bring no list of token formats, so there is nothing to compare without writing the rules ourselves.
+We focus on secret detection and skip tools designed primarily for personal data such as [Presidio](https://github.com/data-privacy-stack/presidio). For log pipelines such as the [OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/redactionprocessor), [Vector](https://github.com/vectordotdev/vector) and [Fluent Bit](https://github.com/fluent/fluent-bit), the result depends on the redaction rules the operator configures. We don’t supply a custom ruleset for them.
 
 ## Adding a tool
 

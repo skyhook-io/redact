@@ -1,8 +1,21 @@
 # Comparing secret redaction tools for logs and Kubernetes
 
-We gave seven Go libraries the same [Kubernetes YAML](#what-the-tools-mask). Only `redact` masked the password under `name: DB_PASSWORD`. When we [printed a password twice](#when-the-same-password-appears-twice) and labelled only the second copy, only betterleaks hid both.
+<a id="when-to-use-another-tool"></a>
 
-All seven libraries return masked text. The [benchmarks](#at-a-glance) also include findings from Gitleaks and detect-secrets. We ran [TruffleHog separately](#which-inputs-trigger-a-finding).
+## Best for
+
+| What you need | Our pick | Why |
+|---|---|---|
+| General-purpose secret redaction | **[redact](../README.md#install)** | Filter logs, shell output and JSON with a CLI or Go library. [Fastest on our logs](#results-by-tool) at 817 MiB/s on one core. |
+| Filter what a coding agent reads | **[redact](agents.md)** | Hooks for Claude Code and Codex filter shell output and successful MCP results after the tool finishes. There’s also an [opencode plugin](agents.md#opencode). |
+| Share Kubernetes manifests | **[redact](#what-the-tools-mask)** | The only library of the seven we tested that masked both the password in a Pod’s `env` list and the value of `stringData.color` in a Secret. |
+| Find secrets in Git history or check staged changes | [Gitleaks](https://github.com/gitleaks/gitleaks) | Track a finding back to a file, line and commit, or catch it in a pre-commit hook. |
+| Check if a credential is still active | [TruffleHog](https://github.com/trufflesecurity/trufflehog) | Can verify supported credentials with the issuing service. |
+| Hide every copy of a password in one block of text | [betterleaks](#when-the-same-password-appears-twice) | Can mask an earlier, unlabeled copy once it finds the password later in the block. |
+| Keep byte offsets or bound memory on long streams | [goredact](https://github.com/baum-ai/goredact/blob/v0.5.0/api.go) | Offers length-preserving output and bounded buffering. `redact` can buffer a line or a Kubernetes document. |
+| Mask personal data alongside secrets | [flare-redact](https://github.com/flare-collection/flare-redact), [PII-Shield](https://github.com/pii-shield/pii-shield) or [portcullis](https://github.com/docker/portcullis) | flare-redact has Python and JavaScript libraries. PII-Shield can also mask random-looking strings such as IDs and hashes. |
+
+We tested how well nine tools mask **plain text**. Seven Go libraries return filtered text. For Gitleaks and detect-secrets, we masked the findings they reported. We tested [TruffleHog separately](#which-inputs-trigger-a-finding). The tests use [`redact` v0.4.2](https://github.com/skyhook-io/redact/tree/v0.4.2) and don’t measure Git history scanning or live credential verification.
 
 [Features](#feature-comparison) · [Example inputs](#what-the-tools-mask) · [Accuracy](#secrets-hidden) · [False positives](#harmless-text-changed) · [CredDetX](#creddetx) · [Other data](#other-public-datasets) · [Speed](#speed) · [Dependencies](#dependencies-and-size) · [Reproduce the results](#reproduce-the-results)
 
@@ -183,6 +196,8 @@ PII-Shield and portcullis also look for personal data. A change we count here ca
 
 [CredDetX v0.2](https://huggingface.co/datasets/CobuildX-AI/CredDetX/tree/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69) puts synthetic credentials in logs, config files, code, tickets, documents and chats. The test split has 4,511 texts. We’ve used this dataset to improve `redact`, so these results measure performance on familiar data.
 
+**What’s TF-IDF doing here?** It’s the benchmark authors’ [reference classifier](#what-is-the-tf-idf-classifier). The chart uses its published predictions for this test set. The authors don’t ship a trained model for new logs.
+
 **How often does the whole secret disappear?** The chart counts a secret only if the findings cover every character of its label. If the label spans a database URL, masking just the password gets no credit. The horizontal axis counts labeled lookalikes such as placeholders and hashes that overlap any finding.
 
 <picture>
@@ -207,7 +222,15 @@ The [official scorer](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/
 - **Texts without secrets.** TF-IDF flagged 463 of 1,176. `redact` flagged 594.
 - **AWS access key IDs.** CredDetX labels them as harmless. We mask them by default, except for the [AWS documentation example](limits.md#public-examples-and-previews). Of 785 such IDs, `redact` flagged 772 and TF-IDF flagged 20. On the other 12,828 lookalikes, `redact` flagged 10.8% and TF-IDF flagged 14.7%.
 
-We used the authors’ [saved predictions](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/data/preds/manifest.json) for the other five entries. Their TF-IDF classifier uses logistic regression trained on the development data. The published run includes no inference timings. [Reproduce the chart and scores](../compare/README.md#creddetx-scoring)
+### What is the TF-IDF classifier?
+
+Imagine the same string next to `password=` in one log and `request_id=` in another. The CredDetX classifier looks at both the string and the words around it. TF-IDF (term frequency–inverse document frequency) gives more weight to terms that occur often in one example but rarely across the training set. A logistic regression model uses those features to estimate how likely the string is to be a credential.
+
+The authors trained the model on part of CredDetX’s development data and used the rest to choose a cutoff. We used their [saved predictions](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/data/preds/manifest.json) for the five other entries and ran `redact` on the same texts.
+
+**Could I use it on my logs?** You could build a filter this way. CredDetX v0.2 ships the predictions without a trained model or a command to run on new input. You’d need to pick candidate strings, train or obtain the classifier, then replace the matching bytes in the original stream. The authors give no inference timings, so we can’t compare its speed with `redact`.
+
+[Reproduce the chart and scores](../compare/README.md#creddetx-scoring)
 
 ## Other public datasets
 
@@ -222,20 +245,15 @@ Fluent Bit, Censgate and Loghub have no secret labels. A change could be a real 
 
 ## Services covered
 
-| | Documented coverage |
-|---|---|
-| **redact** | [316 services by token format](../SERVICES.md#known-by-format), plus tests of named settings for 249 more |
-| TruffleHog | [Over 800 secret types](https://github.com/trufflesecurity/trufflehog) |
-| betterleaks | 291 services. Up to 164 by format alone, and 127 only with the name of the service beside the key |
-| portcullis | 242 patterns, for services and personal data |
-| Gitleaks | 222 [default rules](https://github.com/gitleaks/gitleaks/blob/v8.30.1/config/gitleaks.toml), including multiple rules for some services |
-| flare-redact | 147 detectors, for services and personal data |
-| mask-go | 87 kinds of key |
-| goredact | 67 rules |
-| detect-secrets | 26 plugins |
-| PII-Shield | 7 formats. It mostly goes by how random a value looks |
+Our [service catalog](../SERVICES.md) covers **1,056 services and integrations**. Here’s what the tests actually check.
 
-Service counts and rule counts measure different things. We grouped betterleaks rules by service. The other tools can have several rules for one service or a single rule for a field like `api_key` used by many services. The [connector field tests](../SERVICES.md#connector-fields) count toward the service total in the README. We exclude them from this table and the external benchmark.
+| Coverage | What the input needs |
+|---|---|
+| [316 services by token format](../SERVICES.md#known-by-format) | At least one kind of token is recognizable even if the key appears alone. Some services share a format. |
+| [Tests of named settings for 249 more](../SERVICES.md#known-by-name) | A field name such as `DEEPGRAM_API_KEY` identifies the value. |
+| [491 integrations](../SERVICES.md#connector-fields) | A specific connector field. The tests cover 129 distinct field paths because many integrations reuse names like `api_key`. |
+
+Counting rules gives a different answer. For example, [Gitleaks v8.30.1](https://github.com/gitleaks/gitleaks/blob/v8.30.1/config/gitleaks.toml) has 222 default rules, several for the same service. [mask-go v0.7.0](https://github.com/koki-develop/mask-go/blob/v0.7.0/README.md) lists 87 patterns for 74 vendors and 194 kinds of credential. To compare what the tools actually hide, see the [same inputs](#what-the-tools-mask) and [external test suites](#secrets-hidden).
 
 ## Speed
 
@@ -281,21 +299,13 @@ The linked module count excludes the library itself. The `go.mod` column counts 
 
 These examples use the built-in rules. You can supply an otherwise unrecognizable value with `--secret-env` or `WithSecrets`.
 
-| | `redact` | Others |
-|---|---|---|
-| A key with a character too few | Can hide a truncated key | betterleaks, mask-go and other scanners keep it, as it can't be valid |
-| A random string with no format or name | Keeps it because request IDs and commit hashes look similar | PII-Shield hides it |
-| Personal data | Keeps it | flare-redact, PII-Shield and portcullis hide some kinds |
-| Publishable keys, such as `pk_live_…` | Keeps them because they're public | Some hide them |
-| `password=${DB_PASSWORD}` | Keeps the reference | PII-Shield changes part of it and flare-redact hides it |
-
-## When to use another tool
-
-- For [bounded-memory streaming or fixed-width output](https://github.com/baum-ai/goredact/blob/v0.5.0/api.go), try goredact. `redact` buffers incomplete lines and can hold a Kubernetes manifest until it sees the kind.
-- To hide [other copies of a detected secret](#when-the-same-password-appears-twice) in the same fragment without supplying its value, try betterleaks.
-- To hide personal data as well as credentials, check [flare-redact](https://github.com/flare-collection/flare-redact), [PII-Shield](https://github.com/pii-shield/pii-shield) or [portcullis](https://github.com/docker/portcullis). PII-Shield also masks many random-looking strings, including IDs and hashes.
-- To scan Git history, see [Gitleaks](https://github.com/gitleaks/gitleaks), [TruffleHog](https://github.com/trufflesecurity/trufflehog) or [betterleaks](https://github.com/betterleaks/betterleaks). TruffleHog can also verify credentials with the provider.
-- For a native JavaScript or Python library, see [flare-redact](https://github.com/flare-collection/flare-redact).
+| Input | Default behavior in `redact` |
+|---|---|
+| A [partially masked token](limits.md#public-examples-and-previews) like `ghp_abcdefgh***` | Masks the preview. Shorter fragments can stay visible. |
+| A random string without a recognizable format or field name | Generally stays visible. [Request IDs and hashes](#harmless-text-changed) often look like keys. |
+| Names, emails or card numbers | No dedicated personal data detection. |
+| A Stripe publishable key in `STRIPE_PUB_KEY` | Keeps the public key. |
+| `password=` followed by a [variable reference](#what-the-tools-mask) | Keeps the reference. PII-Shield and flare-redact changed it in our test. |
 
 ## Reproduce the results
 

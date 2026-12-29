@@ -1,16 +1,19 @@
-# redact: hide secrets in logs, shell output, JSON and Kubernetes YAML
+# redact
 
-`redact` masks passwords, API keys and tokens before you share logs with a teammate or an AI agent. Use it as a CLI, a Go library or an agent hook. It runs locally with no third-party dependencies, network calls or telemetry.
+**Mask secrets in logs, shell output and Kubernetes manifests.** Pipe text through `redact`, call it from Go or install a hook for Claude Code or Codex. It runs locally with zero third-party dependencies.
 
 ```console
-$ kubectl logs my-pod | redact
-msg="connect failed" dsn=postgres://app:[REDACTED]@db:5432/orders
-DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
+$ echo 'request_id=8fd2 connect failed: postgres://app:hunter2@db:5432/orders' | redact
+request_id=8fd2 connect failed: postgres://app:[REDACTED]@db:5432/orders
 ```
 
-In our [nine-tool comparison](#benchmarks), `redact` hid **3,121 of 3,457 secrets** in six other projects’ tests and processed **817 MiB/s** of logs on one core.
+<a id="why-we-built-it"></a>
 
-[Install](#install) · [Go](#use) · [Agent setup](#hide-secrets-from-claude-code-codex-and-other-agents) · [Custom rules](#custom-rules) · [Feature comparison](docs/comparison.md#feature-comparison) · [Benchmarks](#benchmarks) · [Limits](docs/limits.md)
+We built `redact` for [Radar](https://github.com/skyhook-io/radar), our Kubernetes UI. You can deny an agent access to every Secret in the cluster and still give it the database password when it reads a pod’s crash log. Radar filters the logs before sending them over MCP.
+
+`redact` was the [fastest of nine tools](#benchmarks) on our log benchmark at **817 MiB/s** on one core. It masked **90.3%** of the secrets in six other projects’ tests.
+
+[Install](#install) · [Agent hooks](#hide-secrets-from-claude-code-codex-and-other-agents) · [Go library](#go-library) · [Supported services](SERVICES.md) · [Custom rules](#custom-rules) · [Compare tools](docs/comparison.md#best-for) · [Limits](docs/limits.md)
 
 ## Install
 
@@ -21,43 +24,14 @@ brew install skyhook-io/tap/redact
 With Go 1.26+, run `go install github.com/skyhook-io/redact/cmd/redact@latest`. You can also [download a binary](https://github.com/skyhook-io/redact/releases/latest) for Linux, macOS or Windows.
 
 ```sh
+kubectl logs -f my-pod | redact
 redact app.log > clean.log
 redact -c 'terraform plan'                  # filter both stdout and stderr
-kubectl logs -f my-pod | redact
 kubectl get deploy my-app -o json | redact --json
 redact --jsonl events.jsonl
 ```
 
 `redact -c` keeps stdout and stderr separate and returns the command's exit code.
-
-Use `--json` for a single document and `--jsonl` for one JSON value per line. Both match decoded values and preserve the JSON structure. If a JSON Lines record is invalid, the command stops and reports the line number. Earlier records have already been written.
-
-To see which rule matched without printing the log, use `--explain`.
-
-```console
-$ echo 'DB_PASSWORD=example' | redact --explain
-1:13 named-value
-```
-
-For CI, `redact --check app.log` exits **0** if nothing matched, **1** if redaction would change the input, or **2** on error. You can also [make a redacted copy of a file in GitHub Actions](docs/recipes.md#how-do-i-redact-a-file-in-github-actions).
-
-<a id="why-we-built-it"></a>
-
-## Kubernetes logs and manifests
-
-An agent that can read pod logs can see a database password in a connection error even if it can't read a single Kubernetes Secret. [Radar](https://github.com/skyhook-io/radar) uses `redact` to filter Kubernetes data before returning it over MCP.
-
-In a [Deployment](docs/comparison.md#what-the-tools-mask), the password and the log level both sit under `value`. `redact` checks the preceding `name` to decide which one to mask.
-
-```console
-$ kubectl get deploy my-app -o yaml | redact
-...
-        env:
-          - name: DB_PASSWORD
-            value: [REDACTED]
-          - name: LOG_LEVEL
-            value: debug
-```
 
 ## Hide secrets from Claude Code, Codex and other agents
 
@@ -69,7 +43,7 @@ redact install codex          # then review and trust the hooks in /hooks
 redact doctor                 # check local settings with a sample
 ```
 
-The hooks filter shell output, including failed commands, and successful MCP results before the model reads them. The first interactive install also asks about **typed and pasted prompts**. The recommended setting masks matches and continues in Claude Code, and blocks the prompt for editing in Codex.
+The hooks filter output from completed shell commands (including failures) and successful MCP calls before the model reads it. The first interactive install also asks about **typed and pasted prompts**. The recommended setting masks matches and continues in Claude Code, and blocks the prompt for editing in Codex.
 
 **What can still reach the model?**
 
@@ -112,6 +86,52 @@ redact.Contains("password=hunter2") // true
 [Go API](https://pkg.go.dev/github.com/skyhook-io/redact) · [Go loggers](docs/recipes.md#how-do-i-redact-secrets-from-go-logs) · [MCP servers](docs/recipes.md#how-do-i-keep-secrets-out-of-what-my-own-ai-agent-or-mcp-server-returns) · [All recipes](docs/recipes.md)
 
 `redact` uses only the Go standard library and adds [571 KB](docs/comparison.md#dependencies-and-size) to our test server binary. The API may change before v1.0.
+
+## What it hides, and what it doesn't
+
+`redact` recognizes token formats, field names such as `API_KEY` and structures such as Kubernetes environment lists. It also handles passwords in URLs, authorization headers, cookies, private keys and signed URLs. [Exact formats and limits](docs/limits.md)
+
+In this example, `redact` keeps the environment variable name and masks the fallback value.
+
+```console
+$ echo 'const apiKey = process.env.API_KEY || "demo-9876"' | redact
+const apiKey = process.env.API_KEY || "[REDACTED]"
+```
+
+Our [tests cover 1,056 services and integrations](SERVICES.md).
+
+- **316 services** have at least one token format `redact` can spot on its own.
+- For **249 more**, we test named settings like `DEEPGRAM_API_KEY`.
+- For [491 integrations](SERVICES.md#connector-fields), we test 129 distinct field paths. Many connectors use the same name, such as `api_key`.
+
+A string with no recognizable format or field name usually stays visible. It could be a request ID or a password. Use [known values](#hide-values-you-already-know) or [custom rules](#custom-rules) when you know more. It doesn't target personal data such as names, email addresses or card numbers. [Known limits](docs/limits.md)
+
+## Kubernetes logs and manifests
+
+In a Deployment, the password and the log level both sit under `value`. `redact` checks the preceding `name` to decide which one to mask. Of the [seven libraries we tried](docs/comparison.md#what-the-tools-mask), only `redact` masked the password in the `env` list.
+
+```console
+$ kubectl get deploy my-app -o yaml | redact
+...
+        env:
+          - name: DB_PASSWORD
+            value: [REDACTED]
+          - name: LOG_LEVEL
+            value: debug
+```
+
+## JSON and CI checks
+
+Use `--json` for a single document and `--jsonl` for one JSON value per line. Both match decoded values and preserve the JSON structure. If a JSON Lines record is invalid, the command stops and reports the line number. Earlier records have already been written.
+
+To see which rule matched without printing the log, use `--explain`.
+
+```console
+$ echo 'DB_PASSWORD=example' | redact --explain
+1:13 named-value
+```
+
+For CI, `redact --check app.log` exits **0** if nothing matched, **1** if redaction would change the input, or **2** on error. You can also [make a redacted copy of a file in GitHub Actions](docs/recipes.md#how-do-i-redact-a-file-in-github-actions).
 
 ## Hide values you already know
 
@@ -171,16 +191,19 @@ invalid [REDACTED]
 Patterns use Go regular expressions with a fixed prefix of at least three ASCII bytes. Match the entire token. To apply rules automatically, including in agent hooks, save the file at `~/.config/redact/rules.json`. Keep actual secret values out of the file. [Go configuration and rule limits](docs/recipes.md#how-do-i-add-my-own-rules)
 
 <a id="how-it-compares-with-other-redaction-tools"></a>
+<a id="how-does-redact-compare-with-gitleaks-and-trufflehog"></a>
 
-## How does redact compare with Gitleaks and TruffleHog?
+## Which tool should I use?
 
-[Gitleaks] and [TruffleHog] find credentials in source code and Git history. TruffleHog can check them with the issuing service. `gitleaks stdin --redact` masks values in its report.
+- **Filter logs or agent input** with `redact`. It writes the log back with secrets masked, even on a live stream like `kubectl logs -f`.
+- **Find the commit that introduced a secret** with [Gitleaks]. Its `--redact` flag masks values in the scanner’s report.
+- **Check whether a credential still works** with [TruffleHog]. It can verify supported credentials with the provider.
 
-`redact` writes the original text with matching values masked, so you can pipe it straight to a log collector or an agent. [Betterleaks] also filters text. [See how seven Go libraries handle the same log lines and Kubernetes YAML](docs/comparison.md#what-the-tools-mask).
+[Best tool for each task](docs/comparison.md#best-for) · [Feature matrix](docs/comparison.md#feature-comparison) · [Same inputs, seven libraries](docs/comparison.md#what-the-tools-mask)
 
 ## Benchmarks
 
-[`redact` v0.4.2](https://github.com/skyhook-io/redact/releases/tag/v0.4.2) hid **90.3%** of the marked secrets in six other projects’ test suites. It changed **24 of 1,197** [harmless examples](docs/comparison.md#harmless-text-changed) and left all **32,000** public log lines unchanged.
+[`redact` v0.4.2](https://github.com/skyhook-io/redact/releases/tag/v0.4.2) hid **3,121 of 3,457** marked secrets in six other projects’ test suites. It changed **24 of 1,197** [harmless examples](docs/comparison.md#harmless-text-changed) and left all **32,000** public log lines unchanged.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/accuracy-dark.svg">
@@ -196,24 +219,9 @@ On one Apple M1 Pro core, `redact` processed **817 MiB/s** of generated logs in 
 
 We use these tests and logs to improve the rules. Each tool’s score excludes its own tests, our tests and [one file of generated strings](docs/comparison.md#secrets-hidden). For scanners, we mask the values they report.
 
-On [CredDetX](docs/comparison.md#creddetx), the benchmark’s TF-IDF classifier covered more secrets in full (75.3% vs. 69.2%) and flagged fewer harmless lookalikes (14.0% vs. 15.9%). `redact` made fewer extra predictions, giving it higher precision (48.6% vs. 40.7%) and F1 (59.7% vs. 54.4%). We’ve used this dataset to improve `redact`.
+[CredDetX](docs/comparison.md#creddetx) also tests code, tickets and chats. Its TF-IDF classifier found 75.3% of secrets in full (`redact` found 69.2%) and flagged fewer lookalikes (14.0% vs. 15.9%). That result comes from saved predictions on the test set. The benchmark doesn’t include a trained model you can run on your own logs.
 
-[Feature matrix](docs/comparison.md#feature-comparison) · [Results and methodology](docs/comparison.md#at-a-glance) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
-
-## What it hides, and what it doesn't
-
-`redact` recognizes token formats, field names such as `API_KEY` and structures such as Kubernetes environment lists. It also handles passwords in URLs, authorization headers, cookies, private keys and signed URLs. [Exact formats and limits](docs/limits.md)
-
-In this example, `redact` keeps the environment variable name and masks the fallback value.
-
-```console
-$ echo 'const apiKey = process.env.API_KEY || "demo-9876"' | redact
-const apiKey = process.env.API_KEY || "[REDACTED]"
-```
-
-Our [tests cover 1,056 services](SERVICES.md). We recognize standalone token formats for **316 services** and named settings for **249 more**. For [491 integrations](SERVICES.md#connector-fields), we test specific connector fields across 129 distinct field paths.
-
-A random string on its own could be a request ID or a password. By default, `redact` keeps it. Use [known values](#hide-values-you-already-know) or [custom rules](#custom-rules) when you know more. It doesn't target personal data such as names, email addresses or card numbers. [Known limits](docs/limits.md)
+[Full results and methodology](docs/comparison.md#at-a-glance) · [How the TF-IDF classifier works](docs/comparison.md#what-is-the-tf-idf-classifier)
 
 ## Questions
 
@@ -231,6 +239,5 @@ Found a missed secret or a false positive? [Add a test case](CONTRIBUTING.md) wi
 
 [Apache-2.0](LICENSE)
 
-[betterleaks]: https://github.com/betterleaks/betterleaks
 [Gitleaks]: https://github.com/gitleaks/gitleaks
 [TruffleHog]: https://github.com/trufflesecurity/trufflehog
