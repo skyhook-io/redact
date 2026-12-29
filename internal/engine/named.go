@@ -186,7 +186,11 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if n.class.likely() && !n.unsure && !n.weak && !strings.HasSuffix(line[:n.start], "${") {
 		field, rhs := line[n.start:n.end], line[val:]
 		if len(line) <= maxHarmlessLen && (strings.HasPrefix(rhs, "process.env.") || strings.HasPrefix(rhs, "import.meta.env.")) {
-			if f == formAssign && jsEnvDeclaration.MatchString(line) ||
+			declaration := line
+			if len(line) >= 2 && line[0] == '`' && line[len(line)-1] == '`' && !saysPassword(field) {
+				declaration = line[1 : len(line)-1]
+			}
+			if f == formAssign && jsEnvDeclaration.MatchString(declaration) ||
 				f == formColon && !saysPassword(field) && jsEnvProperty.MatchString(line) {
 				return out, next
 			}
@@ -979,7 +983,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		if n.opensQuoted(line, f, end, after, k) && line[start:end] == "" {
 			return append(out, Finding{Start: start, End: end, opens: opensQuoted}), after
 		}
-		public := end < after && n.publicKeyValue(line, f, line[start:end], after)
+		public := end < after && n.publicValue(line, f, line[start:end], after)
 		if end < after { // the quote ends on this line
 			start, end = inDefault(line, start, end)
 		}
@@ -1114,7 +1118,7 @@ func hideValue(line string, at int, f form, n name, out []Finding, next int) ([]
 		end, _ = scanQuoted(line, end, line[n.start-1], 0)
 	}
 	// Check the whole scalar, including any words after the first in YAML.
-	if at == rawStart && n.publicKeyValue(line, f, line[at:end], end) {
+	if at == rawStart && n.publicValue(line, f, line[at:end], end) {
 		return out, end // a paired newValue can follow a public oldValue
 	}
 	if (f == formField || f == formPair && n.quote != 0) && isJSONNumber(v) && (end == len(line) || isJSONDelim(line[end])) {
@@ -1515,24 +1519,41 @@ func saysPassword(name string) bool {
 }
 
 var peerKeyLabel = regexp.MustCompile(`^[A-Z]+([-_][a-zA-Z0-9]+){2,}[-_]PUB(LIC)?$`)
+var stripeField = regexp.MustCompile(`(?i)^stripe[_-]?(?:pub(?:lishable)?[_-]?)?key$`)
+var stripePublishable = regexp.MustCompile(`^pk_(?:live|test)_[A-Za-z0-9]{24,}$`)
+var previewField = regexp.MustCompile(`(?i)^(?:masked|preview)[_-]?(?:token|api[_-]?key)$`)
+var maskedPreview = regexp.MustCompile(`^(?:\*{8,}|•{8,})[A-Za-z0-9]{4}$`)
 var flutterwavePublicKey = regexp.MustCompile(`^FLWPUBK(_TEST)?-[0-9a-fA-F]{32}-X$`)
 
-func (n name) publicKeyValue(line string, f form, v string, after int) bool {
+func (n name) publicValue(line string, f form, v string, after int) bool {
 	if f != formAssign && f != formColon && f != formField && f != formPair {
 		return false
 	}
 	if strings.HasSuffix(line[:n.start], "${") {
 		return false // the name in a standalone shell default
 	}
-	return isPublicKey(line[n.start:n.end], v) &&
-		(after == len(line) || isSpace(line[after]) || strings.IndexByte(",;}]", line[after]) >= 0)
+	if after < len(line) && !isSpace(line[after]) && strings.IndexByte(",;}]", line[after]) < 0 {
+		return false
+	}
+	// An Account SID identifies a Twilio account. A plain sid can be a cookie.
+	if f == formColon && eqFold(line[n.start:n.end], "sid") && n.start >= len("account ") &&
+		hasSuffixFold(line[:n.start], "account ") && startsAt(line, n.start-len("account ")) {
+		return len(v) == 34 && strings.HasPrefix(v, "AC") && isHex(v[2:])
+	}
+	return isPublicValue(line[n.start:n.end], v)
 }
 
-// Only keep public keys in the corresponding assignment. The same string
+// Only keep public identifiers and previews in the corresponding assignment. The same string
 // used as a password or as the default in a shell expansion is still hidden.
-func isPublicKey(name, v string) bool {
+func isPublicValue(name, v string) bool {
 	if len(v) > maxHarmlessLen {
 		return false
+	}
+	if strings.HasPrefix(v, "pk_") {
+		return stripeField.MatchString(name) && stripePublishable.MatchString(v)
+	}
+	if strings.HasPrefix(v, "********") || strings.HasPrefix(v, "••••••••") {
+		return previewField.MatchString(name) && maskedPreview.MatchString(v)
 	}
 	if eqFold(name, "peerkey") {
 		return peerKeyLabel.MatchString(v)
@@ -1622,7 +1643,7 @@ func (n name) hideFallback(line string, from, val int, f form, out []Finding, be
 	if f != formPair && !n.classifyValue(line, from, f, start-1) {
 		return out, after
 	}
-	if n.publicKeyValue(line, f, v, after) || IsMarker(v) || isEncrypted(v) || n.keeps(v, f) {
+	if n.publicValue(line, f, v, after) || IsMarker(v) || isEncrypted(v) || n.keeps(v, f) {
 		return out, after
 	}
 	if f != formPair && n.class.likely() && !n.weak && !n.unsure && !strings.HasSuffix(line[:n.start], "${") &&

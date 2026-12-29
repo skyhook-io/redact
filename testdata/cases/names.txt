@@ -1730,3 +1730,26 @@ apiKey=«getKey(env)||"demo-9876"suffix»
 apiKey=«getKey(env)||"your_api_key"»
 apiKey=«getKey(env»)||"unclosed
 {"name":"API_KEY","oldValue":«getKey(env)||"first"suffix»,"newValue":"«second-234»"}
+
+# named-value
+AWS_ACCESS_KEY=«AKIAIOSFODNN7EXAMPLE»
+password=«AKIAIOSFODNN7EXAMPLE»
+STRIPE_PUB_KEY=pk_test_{{alnum 24}}
+const stripeKey = "pk_live_{{alnum 60}}"
+stripe_publishable_key: "pk_test_{{alnum 24}}"
+stripeKey=«sk_live_{{alnum 24}}»
+STRIPE_PUB_KEY=«pk_test_Af981zz38w72xP9»
+password=«pk_live_{{alnum 24}}»
+masked_token="********aK23"
+previewApiKey=••••••••aK23
+masked_token="«********aK234»"
+masked_token="«*******aK23»"
+masked_token="«xxxxxxxxaK23»"
+api_key=«********aK23»
+password=«********aK23»
+password: «********aK23»
+password: *alias
+`const apiKey = process.env.GATEWAY_SECRET;`
+`let apiKey = import.meta.env.GATEWAY_SECRET`
+`const apiKey = «process.env.GATEWAY_SECRET»;
+`const apiKey = «process.env.GATEWAY_SECRET» || "«example-4567»";`

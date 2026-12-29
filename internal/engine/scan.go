@@ -105,7 +105,9 @@ func isNonScalarStart(line string, pos int, f form) bool {
 	}
 	if f == formColon || f == formPair {
 		switch c {
-		case '[', '{', '|', '>', '&', '*', '!':
+		case '*':
+			return !strings.HasPrefix(line[pos:], "********") // *alias or **Markdown**, not a masked preview
+		case '[', '{', '|', '>', '&', '!':
 			return true
 		}
 	} else if f == formField {
