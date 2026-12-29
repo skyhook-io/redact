@@ -1,0 +1,4 @@
+# pkcs12
+export «MIIBKAIBAzCCASEGCSqGSIb3DQEHAaCC{{base64 368}}» to disk
+short MIIBKAIBAzCCASEGCSqGSIb3DQEHAaCC{{base64 364}}
+other MII{{base64 397}}

@@ -31,6 +31,7 @@ func contextDetectors() []detector {
 		{id: "encoded-url-password", anchors: []string{"%3a%2f%2f", "%253a%252f%252f"}, fold: true, match: matchEncodedURL},
 		{id: "encoded-secret", anchors: []string{"ZXlK", "LS0tLS1CRUdJTi", "BEGIN%20", "BEGIN+"}, match: matchEncoded},
 		{id: "aws-session-token", anchors: []string{"IQoJb3JpZ2luX2Vj"}, match: matchAWSSessionToken},
+		{id: "pkcs12", anchors: []string{"MII"}, match: matchPKCS12},
 		{id: "putty-key", anchors: []string{"Private-Lines:", "Private-MAC:"}, match: matchPuTTY},
 	}
 }

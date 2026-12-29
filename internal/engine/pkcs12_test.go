@@ -1,0 +1,35 @@
+package engine
+
+import (
+	"encoding/base64"
+	"encoding/binary"
+	"testing"
+)
+
+func TestPKCS12Header(t *testing.T) {
+	for _, n := range []int{1024, 1025, 1026} {
+		der := make([]byte, n)
+		copy(der, "\x30\x82\x00\x00\x02\x01\x03\x30\x82\x00\x00\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01\xa0\x82")
+		binary.BigEndian.PutUint16(der[2:], uint16(n-4))
+		binary.BigEndian.PutUint16(der[9:], uint16(n-11))
+		for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding} {
+			check := func(wantMasked bool) {
+				t.Helper()
+				s := enc.EncodeToString(der)
+				want := s
+				if wantMasked {
+					want = Marker
+				}
+				if Text(s) != want {
+					t.Fatalf("size %d, want masked %v", n, wantMasked)
+				}
+			}
+			check(true)
+			for _, pos := range []int{2, 6, 9, 21, 22} {
+				der[pos] ^= 1
+				check(false)
+				der[pos] ^= 1
+			}
+		}
+	}
+}
