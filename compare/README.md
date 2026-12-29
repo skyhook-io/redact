@@ -16,6 +16,50 @@ A repeatable, fair comparison harness for `github.com/skyhook-io/redact` and oth
 
 This directory is its own Go module so the main `redact` library stays standard-library-only.
 
+## Evaluate a detector change
+
+From the repository root, use Go 1.27.4+, Python 3.11+, Git and curl.
+
+```sh
+make evaluate                  # current working tree, including local edits
+make evaluate BASE=main        # same grader and data against both versions
+make compare                   # run other tools too, with the options below
+```
+
+The first evaluation fetches about 104 MiB plus Go modules. [datasets.lock](datasets.lock) pins each input by URL and SHA-256. Downloads live in `.work/evaluate/` and are verified even on cache hits. When updating a pin, review its license, schema, scoring and case count before changing the digest. The library itself has no external dependencies.
+
+PRs compare the tested merge commit with its first parent. Read the Actions summary or open `compare/results/evaluation.md` locally. On coverage rows, New counts newly covered secrets and Gone counts newly missed secrets. On lookalike rows, New counts new false positives and Gone counts fixes. The two columns expose regressions even if the total stays the same. `changes.json` lists all changed observations by one-based position within each row, without the input text. Scores are informational. A failed download, checksum, build or evaluation fails the job.
+
+| Data | What we count |
+|---|---|
+| Six other tools’ test suites | The same text grader as `make compare`. Secrets hidden, cases expected to stay unchanged, and the plain subset of those cases. |
+| [CredDetX](https://huggingface.co/datasets/CobuildX-AI/CredDetX) dev and test | Full coverage of each labeled secret by the union of findings. Any overlap counts against a labeled lookalike. TF-IDF uses the published bag-of-words predictions on the test split with the same scoring. |
+| [CrossVault](https://github.com/crossvault/redact-transcripts) | Positive, encoded and split vectors pass when output changes and all listed fragments disappear. Controls should stay intact. Uses text, decoded JSON objects and streaming writes. Includes privacy rules beyond API credentials. |
+| [redact-secret](https://github.com/redact-secret/redact-secret-benchmarks) | Draft static accuracy, real-world shapes and token contexts with explicit must-redact or must-not-flag labels. Excludes policy decisions and generated cases. |
+| [Loghub](https://github.com/logpai/loghub), [Fluent Bit](https://github.com/fluent/fluent-bit), [Censgate](https://github.com/censgate/redact) | Lines changed across 16 Loghub samples, whole files changed in Fluent Bit log fixtures and Censgate’s source slice. These inputs have no false-positive labels. |
+
+We use these sets to develop the detectors. Treat the results as regression measurements. A full-span hit can still hide surrounding text. The six-suite grader separately checks the rendered output for surviving secret fragments.
+
+### Local MAISecrets holdout
+
+```sh
+make evaluate-private < /private/path/holdout.jsonl
+```
+
+Use an authorized local export of [ghissues.load](https://github.com/Mcpgate-de/maisecrets/blob/261acad5d0898ebe24b1f34892dce0363e4c9cf2/bench/ghissues.py) for the holdout split. Keep it outside the repository. Each JSON line needs `text`, `spans` and `negatives`. Offsets are half-open Unicode code-point ranges. Neutral positives are ignored. A positive must cover the entire `core` when supplied.
+
+Run the public evaluation first to cache Go dependencies. This separate target reads stdin with Go module downloads disabled, prints only aggregate counts and writes no report. CI never requests this data.
+
+### Release comparison
+
+```sh
+# In a virtual environment, for detect-secrets
+python3 -m pip install requests==2.34.2 PyYAML==6.0.5
+make comparison-report
+```
+
+Each tag runs this in an independent read-only job. The Actions artifact mirrors `compare/results/release/` with the evaluation, detailed results, Loghub counts, summary table and light/dark SVGs. Review the tables and rerun on a consistent host before updating the published speed charts. A failed comparison does not stop the release. To redraw from existing measurements run `python3 docs/img/charts.py compare/results/release`.
+
 ## Running the harness
 
 From `compare/`:
@@ -36,6 +80,7 @@ By default it writes `results.json` and `RESULTS.md` to `compare/results/` (giti
 | `-src <name=dir>` | Repeatable override for a source checkout directory. Needed for `flare-redact` because the `sdk/go` module zip omits the parent repo's `spec/conformance/` fixtures; without it that set is skipped and noted in the report. When set, the checkout's short commit (or `unknown`) is recorded beside the SDK version in `results.json` and `RESULTS.md`. `detect-secrets` also needs a checkout; without it the tool is skipped and the report says so. |
 | `-python <program>` | The Python that runs `detect-secrets` (default `python3`). It needs the packages `requests` and `PyYAML`. |
 | `-misses <tool>` | Print every case that `<tool>` failed (`id`, `source`, `location`, `reason`, `output`). |
+| `-logs-json <file>` | With `-logs`, also write per-tool aggregate counts as JSON. |
 | `-logs <dir>` | Run each selected tool line by line over files in `<dir>` and print only aggregate line/change/error counts per tool, never log content or rule IDs. |
 
 Examples:

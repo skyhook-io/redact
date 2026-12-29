@@ -1,38 +1,40 @@
 #!/usr/bin/env python3
-"""Draws the charts of docs/comparison.md, one SVG for light and one for dark.
-
-Use the comparison report for accuracy and throughput, and the Loghub run
-for public line counts. Regenerate with python3 docs/img/charts.py.
-"""
+"""Build charts and a summary alongside a complete make comparison-report run."""
+import json
+import os
 import pathlib
+import sys
 
-# Secrets hidden in the other projects' tests (%), lines changed of 32,000 in
-# public logs, harmless test cases changed (%).
-ACCURACY = [
-    ("redact", 91, 0, 2.1),
-    ("PII-Shield", 89, 12833, 45),
-    ("flare-redact", 59, 57, 10),
-    ("Gitleaks", 41, 0, 1.0),
-    ("portcullis", 31, 238, 2.6),
-    ("detect-secrets", 28, 1, 6.2),
-    ("betterleaks", 27, 0, 0.7),
-    ("mask-go", 23, 0, 1.2),
-    ("goredact", 17, 5, 1.4),
-]
 LINES = 32000
+TOOLS = ["redact", "pii-shield", "betterleaks", "flare-redact", "goredact",
+         "mask-go", "portcullis", "detect-secrets", "gitleaks"]
+PROFILES = {"goredact": "goredact-deep", "flare-redact": "flare-redact-mask"}
+LABELS = {"pii-shield": "PII-Shield", "gitleaks": "Gitleaks"}
 
-# MiB of logs per second, in pieces of 64 KiB.
-SPEED = [
-    ("redact", 906),
-    ("goredact", 335),
-    ("mask-go", 91.4),
-    ("PII-Shield", 20.2),
-    ("portcullis", 9.1),
-    ("betterleaks", 3.71),
-    ("Gitleaks", 1.46),
-    ("detect-secrets", 0.378),
-    ("flare-redact", 0.211),
-]
+
+def measurements(results, logs):
+    sets = {s["name"]: s for s in results["sets"]}
+    expected = set(TOOLS) - {"redact", "gitleaks", "detect-secrets"}
+    if (set(sets) != expected | {"ours"} or results.get("skippedTools")
+            or any(s["skipped"] or not s["imported"] for s in sets.values())):
+        raise ValueError("comparison skipped tools or suites")
+    speed = {row["tool"]: row for row in results["speed"]}
+    rows = []
+    for tool in TOOLS:
+        profile = PROFILES.get(tool, tool)
+        tests = [next(r for r in sets[name]["textRows"] if r["tool"] == profile)
+                 for name in expected - {tool}]
+        log, bench = logs[profile], speed[tool]
+        if (log["lines"] != LINES or log["errors"] or bench["errors"]
+                or bench["chunkMBPerSec"] <= 0
+                or any(r["errors"] or r["notGraded"] for r in tests)):
+            raise ValueError(f"incomplete results for {tool}")
+        hidden, total, changed, plain = (sum(r[k] for r in tests)
+                                        for k in ("hidden", "secrets", "changedPlain", "plainCases"))
+        rows.append((LABELS.get(tool, tool), hidden, total, log["changed"], changed, plain,
+                     bench["chunkMBPerSec"]))
+    return sorted(rows, key=lambda r: r[1] / r[2], reverse=True)
+
 
 THEMES = {
     "light": dict(ink="#191919", dim="#59636e", track="#eef0f2", bar="#9aa2ab", accent="#257de0"),
@@ -86,19 +88,41 @@ def chart(title, names, panels, theme, width=860):
 
 
 def main():
-    here = pathlib.Path(__file__).parent
-    names = [a[0] for a in ACCURACY]
+    here = pathlib.Path(sys.argv[1])
+    results = json.loads((here / "results.json").read_text())
+    rows = measurements(results, json.loads((here / "logs.json").read_text()))
+    machine = results["machine"]
+    origin = "CI runner" if os.environ.get("GITHUB_ACTIONS") else "local run"
+    where = f'{origin}, {machine["goos"]}/{machine["goarch"]}, {machine["goVersion"]}'
+    summary = [
+        f'## Comparison for `{results["commit"]}`', "",
+        f"Throughput measured on this {where}. Compare speeds within this run only.", "",
+        "| Tool | Secrets hidden | Public lines changed | Plain cases changed | MiB/s |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for name, hidden, total, lines, changed, plain, rate in rows:
+        summary.append(f"| {name} | {hidden:,}/{total:,} ({hidden/total:.2%}) | {lines:,}/{LINES:,} "
+                       f"| {changed:,}/{plain:,} ({changed/plain:.2%}) | {rate:.3g} |")
+    summary += ["", "Excludes our suite and each tool’s own tests. Accuracy uses goredact deep "
+                "and flare-redact fixed mask. Speed uses balanced and default respectively. "
+                "Loghub lines have no ground-truth labels."]
+    (here / "SUMMARY.md").write_text("\n".join(summary) + "\n")
+    accuracy = [(name, h / t, lines, c / p) for name, h, t, lines, c, p, _ in rows]
+    speed = sorted([(row[0], row[-1]) for row in rows], key=lambda r: r[1], reverse=True)
+    names = [a[0] for a in accuracy]
     for theme in THEMES:
         (here / f"accuracy-{theme}.svg").write_text(chart("Secrets hidden and harmless text changed, by tool", names, [
-            ("Secrets hidden", "more is better", [a[1] / 100 for a in ACCURACY], [f"{a[1]}%" for a in ACCURACY], True),
-            ("Public log lines changed", "false positives, less is better", [a[2] / LINES for a in ACCURACY], [percent(a[2], LINES) for a in ACCURACY], True),
-            ("Harmless test cases changed", "false positives, less is better", [a[3] / 100 for a in ACCURACY], [f"{a[3]}%" for a in ACCURACY], True),
+            ("Secrets hidden", "more is better", [a[1] for a in accuracy], [percent(a[1], 1) for a in accuracy], True),
+            ("Public log lines changed", "fewer is better", [a[2] / LINES for a in accuracy], [percent(a[2], LINES) for a in accuracy], True),
+            ("Harmless test cases changed", "fewer is better", [a[3] for a in accuracy], [percent(a[3], 1) for a in accuracy], True),
         ], theme), encoding="utf-8")
-        fastest = SPEED[0][1]
-        (here / f"speed-{theme}.svg").write_text(chart("Logs per second, by tool", [s[0] for s in SPEED], [
-            ("Logs per second on one core", "more is better", [s[1] / fastest for s in SPEED], [f"{s[1]} MiB/s" for s in SPEED], False),
+        fastest = speed[0][1]
+        (here / f"speed-{theme}.svg").write_text(chart("Logs per second, by tool", [s[0] for s in speed], [
+            ("Logs per second on one core", where, [s[1] / fastest for s in speed], [f"{s[1]:.3g} MiB/s" for s in speed], False),
         ], theme), encoding="utf-8")
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: charts.py <comparison-report directory>")
     main()

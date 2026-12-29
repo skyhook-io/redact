@@ -2,7 +2,9 @@ GO ?= go
 FUZZTIME ?= 2s
 OUT ?= compare/results
 
-.PHONY: test check fuzz bench compare noise
+PYTHON ?= python3
+
+.PHONY: test check fuzz bench compare evaluate evaluate-private comparison-report noise
 
 # The fast loop: every case and property.
 test:
@@ -36,6 +38,17 @@ bench:
 compare:
 	@out="$(OUT)"; case "$$out" in ""|/*) ;; *) out="$$PWD/$$out" ;; esac; \
 	cd compare && $(GO) run ./cmd/compare -out "$$out"
+
+# Score pinned development sets. Pass BASE=main for case-by-case differences.
+evaluate:
+	@GO="$(GO)" OUT="$(OUT)" $(PYTHON) compare/evaluate.py
+
+# Normalized private holdout on stdin. Never fetch inputs or write a report.
+evaluate-private:
+	@cd compare && GOPROXY=off GOTRACEBACK=none $(GO) run ./cmd/evaluate -private
+
+comparison-report:
+	@GO="$(GO)" OUT="$(OUT)" $(PYTHON) compare/evaluate.py --release
 
 # Shows where results on real logs differ from another commit:
 #   make noise LOGS=dir [BASE=main]
