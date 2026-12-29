@@ -201,11 +201,11 @@ PII-Shield and portcullis also look for personal data. A change we count here ca
 
 The [official scorer](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/score.py) uses individual findings for precision, recall and F1. It credits partial matches once per secret and counts up to five false positives per text.
 
-**Why does `redact` score higher on F1?** TF-IDF found more secrets but made more extra predictions. If a tool flags three pieces of one key, two can count against its precision. Across all texts the scorer counted 8,850 unmatched findings for TF-IDF and 5,918 for `redact` before applying the cap.
+**Why does `redact` score higher on F1?** TF-IDF found more secrets. It also flagged more fragments that the scorer couldn’t pair with a secret. If a tool flags three pieces of one key, two can count against its precision. Across all texts the scorer counted 8,850 unmatched findings for TF-IDF and 5,918 for `redact` before applying the cap.
 
-- **Logs.** TF-IDF covered 608 of 774 secrets in full. `redact` covered 588.
+- **Logs.** TF-IDF covered 608 of 774 secrets in full and flagged 390 of 3,050 lookalikes. `redact` covered 588 and flagged 363. Of 985 repeated log IDs, TF-IDF flagged 129 and `redact` flagged 3.
 - **Texts without secrets.** TF-IDF flagged 463 of 1,176. `redact` flagged 594.
-- **AWS access key IDs.** CredDetX labels them as harmless. We mask them by default, except for the [AWS documentation example](limits.md#public-examples-and-previews). They account for 772 of the 2,163 lookalikes `redact` flagged.
+- **AWS access key IDs.** CredDetX labels them as harmless. We mask them by default, except for the [AWS documentation example](limits.md#public-examples-and-previews). Of 785 such IDs, `redact` flagged 772 and TF-IDF flagged 20. On the other 12,828 lookalikes, `redact` flagged 10.8% and TF-IDF flagged 14.7%.
 
 We used the authors’ [saved predictions](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/data/preds/manifest.json) for the other five entries. Their TF-IDF classifier uses logistic regression trained on the development data. The published run includes no inference timings. [Reproduce the chart and scores](../compare/README.md#creddetx-scoring)
 
