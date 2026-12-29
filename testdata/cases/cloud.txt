@@ -35,6 +35,16 @@ seen «ABIA{{upper 16}}» here
 seen «ACCA{{upper 16}}» here
 ARABIANPENINSULAREGION, ASIA and ABIANPENINSULAREGIO
 
+# aws-session-token
+received «IQoJb3JpZ2luX2Vj{{base64 300}}==»
+"«IQoJb3JpZ2luX2Vj{{alnum 495}}\/Qpk4{{alnum 110}}=»"
+https://host/?value=«IQoJb3JpZ2luX2Vj{{alnum 496}}%2f{{alnum 110}}%2B%3D»&region=eu
+received «IQoJb3JpZ2luX2Vj{{alnum 494}}%252F{{alnum 45}}%253D»
+{"value":"«IQoJb3JpZ2luX2Vj{{alnum 45}}\u002B{{alnum 60}}\u002f{{alnum 40}}\u003D»"}
+received «IQoJb3JpZ2luX2Vj{{alnum 110}}%25252F{{alnum 35}}%25253D»
+docs: IQoJb3JpZ2luX2Vj{{alnum 20}}...
+different IQoJb3JpZ2luX2Vk{{alnum 300}}
+
 # aws-access-key-id
 seen «AKIA{{upper 16}}» here
 seen «AKIA{{upper 16}}»-us-east-1 here
