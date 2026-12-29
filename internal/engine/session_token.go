@@ -13,11 +13,16 @@ func matchAWSSessionToken(line string, from, at int, out []Finding) ([]Finding, 
 		if end+3 > len(line) || line[end] != '%' {
 			break
 		}
-		esc := line[end+1 : end+3]
+		next = end + 3
+		esc := line[end+1 : next]
+		if esc == "25" && next+2 <= len(line) {
+			esc = line[next : next+2]
+			next += 2
+		}
 		if !eqFold(esc, "2b") && !eqFold(esc, "2f") && !eqFold(esc, "3d") {
 			break
 		}
-		end += 3
+		end = next
 		size++
 	}
 	// Short prefixes also occur in documentation.
