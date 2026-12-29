@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"strings"
 )
 
@@ -11,31 +12,33 @@ import (
 // This common form uses two length bytes for both sequences (RFC 7292 §4).
 func matchPKCS12(line string, from, at int, out []Finding) ([]Finding, int) {
 	// The version anchor is six Base64 characters in. The leading
-	// characters depend on the size, and JSON can escape a slash.
+	// characters depend on the size, and JSON can escape characters.
 	start := at
 	for range 6 {
 		if start <= from {
 			return out, at + 1
+		}
+		if start-from >= 6 && strings.HasPrefix(line[start-6:start], `\u00`) {
+			start -= 6
+			continue
 		}
 		start--
 		if line[start] == '/' && start > from && line[start-1] == '\\' {
 			start--
 		}
 	}
-	if !strings.HasPrefix(line[start:], "MI") || !startsAt(line, start) || start > 0 && (line[start-1] == '+' || line[start-1] == '/') {
+	if !startsAt(line, start) || start > 0 && (line[start-1] == '+' || line[start-1] == '/') {
 		return out, at + 1
 	}
 	var encoded [40]byte
 	pos := start
 	for i := range encoded {
-		if pos >= len(line) {
+		c, width := base64Char(line[pos:])
+		if width == 0 {
 			return out, at + 1
 		}
-		if strings.HasPrefix(line[pos:], `\/`) {
-			pos++
-		}
-		encoded[i] = line[pos]
-		pos++
+		encoded[i] = c
+		pos += width
 	}
 	var head [30]byte
 	n, err := base64.StdEncoding.Decode(head[:], encoded[:])
@@ -52,12 +55,49 @@ func matchPKCS12(line string, from, at int, out []Finding) ([]Finding, int) {
 	if inner+11 > size || tagged+15 != inner || string(head[26:28]) != "\x04\x82" || octets < 256 || octets+4 != tagged {
 		return out, at + 1
 	}
-	run, end := scanBase64(line, start)
-	body := strings.TrimRight(line[start:end], "=")
-	padding := end - start - len(body)
-	if strings.Contains(body, "=") || run.n-padding != base64.RawStdEncoding.EncodedLen(size) ||
-		padding != 0 && run.n != base64.StdEncoding.EncodedLen(size) {
+	end, body, padding := pos, len(encoded), 0
+	for end < len(line) {
+		c, width := base64Char(line[end:])
+		if width == 0 {
+			break
+		}
+		if c == '=' {
+			padding++
+		} else if padding > 0 {
+			return out, end
+		} else {
+			body++
+		}
+		end += width
+	}
+	if body != base64.RawStdEncoding.EncodedLen(size) || padding != 0 && body+padding != base64.StdEncoding.EncodedLen(size) {
 		return out, end
 	}
 	return append(out, Finding{Start: start, End: end}), end
+}
+
+// base64Char reads a single Base64 character, including JSON escapes, and
+// reports its width in the original text. Only used after a format anchor.
+func base64Char(s string) (byte, int) {
+	if len(s) == 0 {
+		return 0, 0
+	}
+	c, width := s[0], 1
+	if c == '\\' {
+		if strings.HasPrefix(s, `\/`) {
+			return '/', 2
+		}
+		var b [1]byte
+		if len(s) < 6 || !strings.HasPrefix(s, `\u00`) {
+			return 0, 0
+		}
+		if _, err := hex.Decode(b[:], []byte(s[4:6])); err != nil {
+			return 0, 0
+		}
+		c, width = b[0], 6
+	}
+	if isAlnum(c) || c == '+' || c == '/' || c == '=' {
+		return c, width
+	}
+	return 0, 0
 }
