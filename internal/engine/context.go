@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/hex"
 	"strings"
 )
 
@@ -16,6 +17,7 @@ func contextDetectors() []detector {
 		{id: "one-time-code-in-text", anchors: []string{"code is"}, fold: true, match: matchCodeSentence},
 		{id: "foreign-name", anchors: foreignNames, match: matchForeignName},
 		{id: "authorization-header", anchors: []string{"authorization", "bearer"}, fold: true, match: matchAuthorizationHeader},
+		{id: "query-credential", anchors: []string{"?auth=", "&auth=", "&amp;auth=", `\u0026auth=`, "sig="}, fold: true, match: matchQueryCredential},
 		{id: "query-code", anchors: []string{"?code=", "&code=", "&amp;code=", `\u0026code=`}, fold: true, match: matchQueryCode},
 		{id: "url-password", anchors: []string{"://", `:\/\/`}, match: matchURLPassword},
 		{id: "cookie", anchors: []string{"cookie"}, fold: true, match: matchCookie},
@@ -544,13 +546,9 @@ var (
 // matchSignedURL hides what makes a URL grant access to a file: a signature in
 // its query.
 func matchSignedURL(line string, from, at int, out []Finding) ([]Finding, int) {
-	start := at
-	for start > from && !isSpace(line[start-1]) && strings.IndexByte("\"'`<>", line[start-1]) < 0 {
-		start--
-	}
-	end := urlEnd(line, at)
+	start, end := queryBounds(line, from, at)
 	if query := strings.IndexByte(line[start:end], '?'); query >= 0 {
-		return hideSignatures(line, start+query+1, end, out), end
+		return hideSignatures(line, start+query+1, end, false, out), end
 	}
 	// A shared access signature of Azure can stand alone, sv=…&sig=…, or in a
 	// connection string, between semicolons.
@@ -560,11 +558,76 @@ func matchSignedURL(line string, from, at int, out []Finding) ([]Finding, int) {
 			part++
 		}
 		if i := strings.Index(line[start:start+part], "sv="); i >= 0 && startsAt(line, start+i) {
-			out = hideSignatures(line, signatureStart(line, start, start+i), start+part, out)
+			out = hideSignatures(line, signatureStart(line, start, start+i), start+part, false, out)
 		}
 		start += part + 1
 	}
 	return out, end
+}
+
+func queryBounds(line string, from, at int) (int, int) {
+	start := at
+	for start > from && !isSpace(line[start-1]) && strings.IndexByte("\"'`<>", line[start-1]) < 0 {
+		start--
+	}
+	end := urlEnd(line, at)
+	// Shell commands can escape separators as \&. Keep scanning the
+	// same query so later parameters retain the path and question mark.
+	for strings.HasPrefix(line[end:], `\&`) {
+		end = urlEnd(line, end+2)
+	}
+	return start, end
+}
+
+// Keep a separate resume position so an early auth= cannot suppress a
+// later signed URL finding when the two see different URL boundaries.
+func matchQueryCredential(line string, from, at int, out []Finding) ([]Finding, int) {
+	start, end := queryBounds(line, from, at)
+	url, _, _ := strings.Cut(line[start:end], "#")
+	path, _, ok := strings.Cut(url, "?")
+	// A logged relative link can consist of the query alone.
+	if !ok {
+		return out, end
+	}
+	return hideSignatures(line, start+len(path)+1, start+len(url), true, out), end
+}
+
+// encodedCredential checks for an opaque percent-encoded value without
+// copying the decoded credential or losing its original byte offsets.
+func encodedCredential(s string) bool {
+	if len(s) < 18 || !strings.Contains(s, "%") {
+		return false
+	}
+	var seen [256]bool
+	var upper, lower bool
+	size, unique := 0, 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '%' {
+			if i+3 > len(s) {
+				return false
+			}
+			var b [1]byte
+			if _, err := hex.Decode(b[:], []byte(s[i+1:i+3])); err != nil {
+				return false
+			}
+			c = b[0]
+			i += 2
+		} else if !isAlnum(c) && !strings.ContainsRune("-._~+/=!*", rune(c)) {
+			return false
+		}
+		if c <= ' ' || c > 126 {
+			return false
+		}
+		size++
+		upper = upper || isUpper(c)
+		lower = lower || isLower(c)
+		if !seen[c] {
+			seen[c] = true
+			unique++
+		}
+	}
+	return size >= 16 && upper && lower && unique >= 8
 }
 
 // signatureStart returns where the parameters start of which one is at i:
@@ -592,7 +655,7 @@ func signatureStart(line string, from, i int) int {
 }
 
 // hideSignatures hides what signs a URL in its parameters, line[start:end].
-func hideSignatures(line string, start, end int, out []Finding) []Finding {
+func hideSignatures(line string, start, end int, encodedOnly bool, out []Finding) []Finding {
 	signed := false
 	for _, hide := range []bool{false, true} {
 		for i := start; i < end; {
@@ -609,13 +672,19 @@ func hideSignatures(line string, start, end int, out []Finding) []Finding {
 			case value >= i || line[value-1] != '=':
 			case !hide:
 				signed = signed || signedURLNames.has(key)
+			case encodedOnly:
+				if (eqFold(key, "auth") || !signed && eqFold(key, "sig")) && encodedCredential(line[value:i]) {
+					out = append(out, Finding{Start: value, End: i})
+				}
 			case signatures.has(key) || signed && signatureOf.has(key):
 				if v := strings.TrimRight(line[value+markerLen(line[value:i]):i], "."); len(v) > maxHarmlessLen || !harmless(v) {
 					out = append(out, Finding{Start: value, End: i})
 				}
 			}
-			// The separator can be &, &amp; or \u0026.
+			// The separator can be &, \&, &amp; or \u0026.
 			switch {
+			case strings.HasPrefix(line[i:end], `\&`):
+				i += 2
 			case strings.HasPrefix(line[i:end], "&amp;"):
 				i += len("&amp;")
 			case strings.HasPrefix(line[i:end], `\u0026`):
