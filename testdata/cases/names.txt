@@ -1797,3 +1797,8 @@ log: api_key= FLWPUBK-{{hex 32}}-X
 log: password= «FLWPUBK-{{hex 32}}-X»
 fernet_key: '«aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=»'
 fernet_key: dummy
+log: token= 0xAb12Cd34Ab12Cd34Ab12Cd34Ab12Cd34Ab12Cd34
+log: api_token= «0xAb12Cd34Ab12Cd34Ab12Cd34Ab12Cd34Ab12Cd34»
+FERNET_KEY is set to «aB12cD34{{url64 34}}A=»
+log: FERNET_KEY= «aB12cD34{{url64 34}}A=»
+{"message":"API key is set to «aB12cD34{{alnum 24}}»."}

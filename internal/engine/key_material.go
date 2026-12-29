@@ -23,11 +23,9 @@ func (n *name) generatedLiteral(line string) (span, bool) {
 		}
 		start = i + 1
 	case rest[0] == ' ':
-		for _, link := range []string{" is set to ", " was set to ", " set to ", " loaded: ", " received: ", " resolved: ", " verified: ", " is ", " was "} {
-			if hasPrefixFold(rest, link) {
-				start = n.end + len(link)
-				break
-			}
+		start = credentialConnector(line, n.end+1)
+		if start == n.end+1 {
+			return span{}, false
 		}
 	}
 	if start == 0 {
@@ -38,13 +36,26 @@ func (n *name) generatedLiteral(line string) (span, bool) {
 		return span{}, false
 	}
 	s, field := line[v.start:v.end], line[n.start:n.end]
-	if isPublicValue(field, s) || !n.credentialLabel(line) {
+	if n.class == classFernet {
+		return v, fernetKey(s)
+	}
+	if isPublicValue(field, s) || n.class == classToken && isPublicToken(s) || !n.credentialLabel(line) {
 		return span{}, false
 	}
 	if eqFold(field, "aes_key") && (len(s) == 32 || len(s) == 48 || len(s) == 64) && isHex(s) {
 		return v, true
 	}
 	return v, opaqueLength(s) == len(s) && !isUUID(s)
+}
+
+// Consume at most one connector. A bare "to" can introduce a recipient.
+func credentialConnector(line string, at int) int {
+	for _, link := range []string{"is set to ", "was set to ", "set to ", "loaded: ", "received: ", "resolved: ", "verified: ", "is ", "was "} {
+		if hasPrefixFold(line[at:], link) {
+			return skipHSpace(line, at+len(link))
+		}
+	}
+	return at
 }
 
 // Include qualifiers in "public API key" and "page token". The first
@@ -96,7 +107,7 @@ func credentialLiteral(line string, start int) (span, bool) {
 	if quoted {
 		return v, end < len(line) && line[end] == q
 	}
-	period := end < len(line) && line[end] == '.' && (end+1 == len(line) || isSpace(line[end+1]))
+	period := end < len(line) && line[end] == '.' && opaqueBoundary(line, end+1)
 	return v, period || opaqueBoundary(line, end)
 }
 
@@ -128,12 +139,7 @@ func matchKeyMaterial(line string, from, at int, out []Finding) ([]Finding, int)
 		} else if !isSpace(line[i-1]) {
 			return out, at + 1
 		}
-		if hasPrefixFold(line[i:], "is ") {
-			i = skipHSpace(line, i+3)
-		}
-		if hasPrefixFold(line[i:], "set to ") {
-			i = skipHSpace(line, i+7)
-		}
+		i = credentialConnector(line, i)
 	}
 	v, ok := credentialLiteral(line, i)
 	if !ok {
