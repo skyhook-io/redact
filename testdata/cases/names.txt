@@ -1759,3 +1759,29 @@ password: «*******aK23»
 token: «********aK23»
 token: «••••••••aK23»
 masked_token: «********aK23x»
+
+# named-value
+session secret is set to «aB12cD34{{alnum 24}}» now
+API key was set to "«aB12cD34{{alnum 24}}»" yesterday
+SESSION_SECRET set to «aB12cD34{{alnum 24}}»
+`APP_SECRET`: «aB12cD34{{alnum 24}}»
+log: API_KEY= «aB12cD34{{alnum 24}}» id=412
+HMAC_SECRET received: «aB12cD34{{alnum 24}}»
+`SECRET_KEY` = '«aB12cD34{{alnum 24}}»'
+cfg_secret_val=«aB12cD34{{alnum 24}}»
+FERNET_KEY=«aB12cD34{{url64 34}}A=»
+request ID is set to aB12cD34{{alnum 24}}
+nextPageToken is set to aB12cD34{{alnum 24}}
+public_key is set to aB12cD34{{alnum 24}}
+API key is set to process.env.API_KEY
+API key is set to the value in the config
+session secret is set to {{hex 64}}
+session secret is set to aB12cD34{{alnum 57}}
+secret is set to https://example.com/aB12cD34{{alnum 24}}
+token is set to request_id=aB12cD34{{alnum 24}}
+log: API_KEY= user=anna
+trace_id="aB12cD34{{alnum 24}}"
+SESSION_SECRET is set to «aB12cD34{{alnum 24}}». Next
+API_KEY is set to aB12cD34{{alnum 24}}.domain
+session secret is set to aB12cD34{{alnum 24}}:suffix
+AES_KEY= «{{hex 64}}»

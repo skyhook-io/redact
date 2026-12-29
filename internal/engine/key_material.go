@@ -1,0 +1,128 @@
+package engine
+
+import (
+	"encoding/base64"
+	"strings"
+)
+
+// Match a generated value immediately after a credential label. Don't
+// search past the connector: a nearby request ID can look just as random.
+func (n *name) generatedLiteral(line string, from int) (span, bool) {
+	if n.quote != 0 || n.plural || len(line)-n.end < 33 {
+		return span{}, false
+	}
+	rest := line[n.end:]
+	var start int
+	switch {
+	case strings.HasPrefix(rest, "= "):
+		start = n.end + 2
+	case rest[0] == '`' && n.start > 0 && line[n.start-1] == '`':
+		i := skipHSpace(line, n.end+1)
+		if i >= len(line) || line[i] != ':' && assignOpLen(line, i) != 1 {
+			return span{}, false
+		}
+		start = i + 1
+	case rest[0] == ' ':
+		for _, link := range []string{" is set to ", " was set to ", " set to ", " to ", " loaded: ", " received: ", " is ", " was "} {
+			if hasPrefixFold(rest, link) {
+				start = n.end + len(link)
+				break
+			}
+		}
+	}
+	if start == 0 || n.class < classSecret && !n.joined(line, from) {
+		return span{}, false
+	}
+	v, ok := credentialLiteral(line, skipHSpace(line, start))
+	if !ok {
+		return span{}, false
+	}
+	s := line[v.start:v.end]
+	if eqFold(line[n.start:n.end], "aes_key") && (len(s) == 32 || len(s) == 48 || len(s) == 64) && isHex(s) {
+		return v, true
+	}
+	return v, opaqueLength(s) == len(s) && !isUUID(s)
+}
+
+// Read a whole 32–64 byte literal, optionally quoted. Don't take a prefix
+// of a longer string or a piece of an expression.
+func credentialLiteral(line string, start int) (span, bool) {
+	if start >= len(line) {
+		return span{}, false
+	}
+	q := line[start]
+	quoted := q == '"' || q == '\'' || q == '`'
+	if quoted {
+		start++
+	}
+	end := start
+	for end < len(line) && end-start < 64 && (isBase64URL(line[end]) || line[end] == '+' || line[end] == '/' || line[end] == '=') {
+		end++
+	}
+	if end-start < 32 {
+		return span{}, false
+	}
+	v := span{start, end}
+	if quoted {
+		return v, end < len(line) && line[end] == q
+	}
+	period := end < len(line) && line[end] == '.' && (end+1 == len(line) || isSpace(line[end+1]))
+	return v, period || opaqueBoundary(line, end)
+}
+
+// AES labels give the exact key size in bits. Fernet keys encode 32 bytes
+// in padded URL-safe Base64. Only accept a literal in a constructor call.
+func matchKeyMaterial(line string, from, at int, out []Finding) ([]Finding, int) {
+	if !startsAt(line, at) {
+		return out, at + 1
+	}
+	fernet := lowerASCII(line[at]) == 'f'
+	constructor := fernet && line[at+len("fernet")] == '('
+	var i int
+	if constructor {
+		i = skipHSpace(line, at+len("fernet("))
+		if i < len(line) && line[i] == 'b' {
+			i++
+		}
+		if i == len(line) || line[i] != '"' && line[i] != '\'' {
+			return out, at + 1
+		}
+	} else {
+		i = at + len("aes-128 key")
+		if fernet {
+			i = at + len("fernet key")
+		}
+		i = skipHSpace(line, i)
+		if i < len(line) && (line[i] == ':' || line[i] == '=') {
+			i = skipHSpace(line, i+1)
+		} else if !isSpace(line[i-1]) {
+			return out, at + 1
+		}
+		if hasPrefixFold(line[i:], "is ") {
+			i = skipHSpace(line, i+3)
+		}
+		if hasPrefixFold(line[i:], "set to ") {
+			i = skipHSpace(line, i+7)
+		}
+	}
+	v, ok := credentialLiteral(line, i)
+	if !ok {
+		return out, at + 1
+	}
+	s := line[v.start:v.end]
+	if fernet {
+		if len(s) != 44 || s[43] != '=' {
+			return out, at + 1
+		}
+		var raw [33]byte
+		if n, err := base64.URLEncoding.Strict().Decode(raw[:], []byte(s)); err != nil || n != 32 {
+			return out, at + 1
+		}
+	} else {
+		bits := line[at+4 : at+7]
+		if !(bits == "128" && len(s) == 32 || bits == "192" && len(s) == 48 || bits == "256" && len(s) == 64) || !isHex(s) {
+			return out, at + 1
+		}
+	}
+	return append(out, Finding{Start: v.start, End: v.end}), at + 1
+}

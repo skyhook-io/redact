@@ -101,6 +101,9 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if v, ok := n.said(line, from); ok {
 		return append(out, Finding{Start: v.start, End: v.end}), v.end
 	}
+	if v, ok := n.generatedLiteral(line, from); ok {
+		out = append(out, Finding{Start: v.start, End: v.end})
+	}
 	f, val := n.separator(line)
 	if c == classPass && f == formAssign && val == end+1 && start > 0 && line[start-1] == ';' && val < len(line) && strings.IndexByte("/$", line[val]) < 0 {
 		c, n.class = classStrong, classStrong // Server=db;Uid=app;Pwd=…

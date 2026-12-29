@@ -30,7 +30,8 @@ Redact also recognizes Stripe publishable keys in fields like `STRIPE_PUB_KEY`, 
 - **A value after `pw`,** unless it has at least 8 characters, with letters and digits. The name also stands for a pulse width or a `PrintWriter`.
 - **A value that starts with `=`**, as in `password==a3J8…`: it looks like a comparison. After a name in all caps, where `env` and `docker inspect` print one, it is hidden if it is clearly a password. With characters such as `-`, `_` or `#` in it, it stays.
 - **Names that are not in English**, except the word for password in about 30 languages, and for key or token in some.
-- **An argument of a function in source code**, such as `login(user, "hunter2")`.
+- **An argument of a function in source code**, such as `login(user, "hunter2")`. Redact does recognize a quoted Fernet key in `Fernet("…")` or `Fernet(b'…')` if it decodes from padded URL-safe Base64 to 32 bytes.
+- **Credentials in prose.** Redact can catch a generated value directly after phrases like `session secret is set to`. It can miss shorter values, intervening words and hex strings. Labels like `AES-256 key` identify hex keys of the corresponding size.
 
 ## Text mode
 

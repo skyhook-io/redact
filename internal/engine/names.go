@@ -227,7 +227,7 @@ var (
 	referenceWords = wordSet{"name", "names", "ref", "refs", "reference", "path", "paths", "file", "files", "filename",
 		"dir", "id", "ids", "uri", "url", "arn", "selector", "mount", "volume", "version", "field", "var", "env"}
 	// trailingWords say which or in what form, after the word that matters.
-	trailingWords = wordSet{"base", "base64", "b64", "encoded", "hash", "hashed", "plain", "plaintext", "raw", "value", "values",
+	trailingWords = wordSet{"base", "base64", "b64", "encoded", "hash", "hashed", "plain", "plaintext", "raw", "value", "values", "val",
 		"data", "string", "text", "prod", "production", "bedrock", "dev", "staging", "stage", "test", "live", "sandbox",
 		"old", "new", "current", "previous", "primary", "secondary", "default", "private"}
 	// settingWords make a name a setting about a secret.
@@ -250,7 +250,7 @@ var (
 		"bot", "app", "user", "admin", "personal", "deploy", "registry", "github", "gitlab", "slack", "vault", "npm", "oauth",
 		"oauth2", "service", "webhook", "registration", "join", "bootstrap", "login", "identity", "private"}
 	strongKeys = wordSet{"api", "private", "secret", "access", "encryption", "signing", "license", "master", "account",
-		"subscription", "auth", "hmac", "jwt", "aes", "rsa", "ssh", "session", "admin", "app", "application", "decryption", "unseal", "write", "ingest", "ingestion", "integration",
+		"subscription", "auth", "hmac", "jwt", "fernet", "aes", "rsa", "ssh", "session", "admin", "app", "application", "decryption", "unseal", "write", "ingest", "ingestion", "integration",
 		"sdk", "service", "server", "shared", "preshared", "role", "storage", "setup"}
 	// publicWords are in names of keys that everyone may read, such as
 	// NEXT_PUBLIC_API_KEY.
