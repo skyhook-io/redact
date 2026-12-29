@@ -70,6 +70,13 @@ func (t *token) match(line string, from, at int, out []Finding) ([]Finding, int)
 		common && strings.HasSuffix(line[:start], "://") {
 		return out, max(at+1, end-tokenWindow)
 	}
+	// AWS publishes this exact ID in its examples. A credential field or
+	// explicit rule can still hide it independently.
+	if t.id == "aws-access-key-id" && line[start:end] == "AKIAIOSFODNN7EXAMPLE" &&
+		(start == 0 || !isWord(line[start-1]) && line[start-1] != '-') &&
+		(end == len(line) || !isWord(line[end]) && line[end] != '-') {
+		return out, end
+	}
 	body := line[start:end]
 	for _, a := range t.anchors {
 		if strings.HasPrefix(line[at:], a) && at+len(a) < end {

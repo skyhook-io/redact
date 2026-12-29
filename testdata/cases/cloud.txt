@@ -409,3 +409,9 @@ see the docs for the ptr_ prefix
 # tigris-secret-access-key
 storage secret «tsec_{{alnum 40}}» in the pipeline
 see the docs for the tsec_ prefix
+
+# aws-access-key-id
+example AKIAIOSFODNN7EXAMPLE and «AKIAIOSFODNN7EXAMPLF»
+x«AKIAIOSFODNN7EXAMPLE»
+«AKIAIOSFODNN7EXAMPLE»-extra
+«AKIAIOSFODNN7EXAMPLEmore»
