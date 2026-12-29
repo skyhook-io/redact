@@ -58,7 +58,8 @@ func (hint passwordHint) value(content string) Finding {
 	}
 	// A trailing '=' may be Base64 padding rather than an assignment.
 	if hasNameEqAfter(word, 0, false) {
-		if len(word)%4 != 0 || !strings.HasSuffix(word, "=") || !isMixedCase(word) {
+		_, end := scanBase64(word, 0)
+		if len(word)%4 != 0 || end != len(word) || strings.IndexByte(word, '=') != len(word)-1 {
 			return Finding{}
 		}
 	}
