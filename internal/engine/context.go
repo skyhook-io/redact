@@ -11,6 +11,14 @@ import (
 
 func contextDetectors() []detector {
 	return []detector{
+		{
+			id: "json-log", fold: true, match: (*index)(nil).matchJSONLog,
+			anchors: []string{
+				`"args"`, `"command"`,
+				`,"name"`, ` "name"`, "\t\"name\"",
+				`,"key"`, ` "key"`, "\t\"key\"",
+			},
+		},
 		{id: "named-value", anchors: nameAnchors, fold: true, match: matchNamedValue},
 		{id: "credential-field", anchors: credentialAnchors, fold: true, match: matchCredentialField},
 		{id: "one-time-code", anchors: codeAnchors, fold: true, match: matchNamedValue},

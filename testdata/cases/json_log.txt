@@ -1,0 +1,11 @@
+# json-log
+{"args":["redis-cli","-a","«{{alnum 12}}»","PING"]}
+INFO payload={"command":["docker","login","-p","«{{alnum 12}}»"]}
+{"value":"«{{alnum 12}}»","name":"DB_PASSWORD"}
+{"value":"«{{alnum 12}}»", "name":"DB_PASSWORD"}
+{"Value":"«{{alnum 12}}»",	"Name":"DB_PASSWORD"}
+{"value":"«{{alnum 12}}»","key":"DB_PASSWORD"}
+{"Value":"«{{alnum 12}}»", "Key":"DB_PASSWORD"}
+{"value":"«{{alnum 12}}»",	"key":"DB_PASSWORD"}
+{"args":["docker","run","-p","80:80","nginx"]}
+{"value":"debug","name":"LOG_LEVEL"}

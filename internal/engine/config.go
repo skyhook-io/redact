@@ -83,6 +83,11 @@ func Compile(c Config, validateOnly bool) (Rules, error) {
 		r.idx = newIndex(slices.Concat(builtins(), ds))
 		r.idx.customStart = len(builtins())
 		r.idx.fields = fields
+		for i, d := range r.idx.detectors {
+			if d.id == "json-log" {
+				r.idx.detectors[i].match = r.idx.matchJSONLog
+			}
+		}
 		for key := range fields {
 			r.idx.fieldLengths[len(key)] = true
 		}
