@@ -7,12 +7,18 @@ import (
 
 // Match a generated value immediately after a credential label. Don't
 // search past the connector: a nearby request ID can look just as random.
-func (n *name) generatedLiteral(line string) (span, bool) {
-	if n.quote != 0 || n.plural || len(line)-n.end < 33 {
+func (n name) generatedLiteral(line string) (span, bool) {
+	if n.plural || len(line)-n.end < 33 {
 		return span{}, false
 	}
-	end := n.end
-	markdown := line[end] == '`' && n.start > 0 && line[n.start-1] == '`'
+	// Read a quoted phrase on a copy, leaving the ordinary field scan alone.
+	if n.quote == 0 && line[n.end] == '"' {
+		if !n.readPhrase(line, 0, ' ') || n.plural {
+			return span{}, false
+		}
+	}
+	_, end := n.outer()
+	markdown := n.quote == 0 && line[end] == '`' && n.start > 0 && line[n.start-1] == '`'
 	if markdown {
 		end++
 	}
@@ -26,7 +32,10 @@ func (n *name) generatedLiteral(line string) (span, bool) {
 		start = i + 1
 	case strings.HasPrefix(line[end:], "= "):
 		start = end + 2
-	case i > end:
+	case i > end || line[i] == ':':
+		if line[i] == ':' {
+			i = skipHSpace(line, i+1)
+		}
 		start = credentialConnector(line, i)
 		if start == i {
 			return span{}, false
@@ -42,7 +51,7 @@ func (n *name) generatedLiteral(line string) (span, bool) {
 	if n.class == classFernet {
 		return v, fernetKey(s)
 	}
-	if eqFold(field, "key") && hasSuffixFold(line[:n.start], "api ") && startsAt(line, n.start-4) {
+	if eqFold(field, "api key") || eqFold(field, "key") && hasSuffixFold(line[:n.start], "api ") && startsAt(line, n.start-4) {
 		field = "api_key"
 	}
 	if strings.HasPrefix(s, "projects/") && strings.Contains(s, "/secrets/") {

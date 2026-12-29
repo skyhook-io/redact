@@ -1806,3 +1806,9 @@ API key is set to FLWPUBK-{{hex 32}}-X
 password is set to «FLWPUBK-{{hex 32}}-X»
 secret is set to projects/MyApp1/secrets/DbKey2/versions/3
 `APP_SECRET` is set to «aB12cD34{{alnum 24}}»
+"session secret" is set to "«aB12cD34{{alnum 24}}»"
+"SESSION_SECRET" is set to «aB12cD34{{alnum 24}}»
+"public API key" is set to aB12cD34{{alnum 24}}
+"API key" is set to FLWPUBK-{{hex 32}}-X
+log SESSION_SECRET: «loaded:» «aB12cD34{{alnum 24}}»
+request_id: loaded: aB12cD34{{alnum 24}}
