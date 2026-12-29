@@ -117,7 +117,7 @@ def main():
             ("Harmless examples changed", "fewer is better", [a[3] for a in accuracy], [percent(a[3], 1) for a in accuracy], True),
         ], theme), encoding="utf-8")
         fastest = speed[0][1]
-        (here / f"speed-{theme}.svg").write_text(chart("Logs per second, by tool", [s[0] for s in speed], [
+        (here / f"speed-{theme}.svg").write_text(chart("Log throughput in MiB/s, by tool", [s[0] for s in speed], [
             ("Log throughput on one core", "MiB/s, more is better", [s[1] / fastest for s in speed], [f"{s[1]:.3g} MiB/s" for s in speed], False),
         ], theme), encoding="utf-8")
 

@@ -192,12 +192,12 @@ PII-Shield and portcullis also look for personal data. A change we count here ca
 
 | Tool | Fully covered / 4,996 | Lookalikes touched / 13,613 | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|---:|
-| TF-IDF classifier | **3,760** | 1,903 | 40.7% | **81.8%** | 54.4% |
-| **redact** | 3,458 | 2,163 | 48.6% | 77.4% | **59.7%** |
-| Gitleaks | 1,726 | 1,183 | 58.2% | 37.0% | 45.3% |
-| detect-secrets | 1,530 | 2,157 | 38.5% | 34.1% | 36.2% |
-| TruffleHog | 632 | **104** | **75.6%** | 17.7% | 28.7% |
-| GLiNER PII | 184 | 381 | 21.0% | 4.2% | 7.1% |
+| TF-IDF classifier | **3,760 (75.3%)** | 1,903 (14.0%) | 40.7% | **81.8%** | 54.4% |
+| **redact** | 3,458 (69.2%) | 2,163 (15.9%) | 48.6% | 77.4% | **59.7%** |
+| Gitleaks | 1,726 (34.5%) | 1,183 (8.7%) | 58.2% | 37.0% | 45.3% |
+| detect-secrets | 1,530 (30.6%) | 2,157 (15.8%) | 38.5% | 34.1% | 36.2% |
+| TruffleHog | 632 (12.7%) | **104 (0.8%)** | **75.6%** | 17.7% | 28.7% |
+| GLiNER PII | 184 (3.7%) | 381 (2.8%) | 21.0% | 4.2% | 7.1% |
 
 The [official scorer](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/score.py) uses individual findings for precision, recall and F1. It credits partial matches once per secret and counts up to five false positives per text.
 
@@ -251,7 +251,7 @@ Service counts and rule counts measure different things. We grouped betterleaks 
 | detect-secrets (Python) | 737 µs | 146 ms | over 5 s | 117 ms |
 | flare-redact | 608 µs | 300 ms | 4.81 s | 301 ms |
 
-<sub>Apple M1 Pro, macOS ARM64, Go 1.27.4. The first two columns use the best of three runs. The last two time individual inputs with a five-second timeout. [Benchmark code](../compare/cmd/compare/bench.go)</sub>
+<sub>Apple M1 Pro, macOS ARM64, Go 1.27.4. The first two columns use the best of three runs. The last two time individual inputs with a five-second timeout. [Raw timings](img/timings.csv) · [Benchmark code](../compare/cmd/compare/bench.go)</sub>
 
 We also timed deliberately repetitive inputs such as `key=` thousands of times in a row. On these inputs goredact, mask-go and PII-Shield had a lower worst-case time than `redact`.
 

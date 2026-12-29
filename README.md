@@ -196,7 +196,7 @@ On one Apple M1 Pro core, `redact` processed **817 MiB/s** of generated logs in 
 
 We use these tests and logs to improve the rules. Each tool’s score excludes its own tests, our tests and [one file of generated strings](docs/comparison.md#secrets-hidden). For scanners, we mask the values they report.
 
-On [CredDetX](docs/comparison.md#creddetx), the benchmark’s TF-IDF classifier covered more secrets in full (75.3% vs. 69.2%) and flagged fewer harmless lookalikes (14.0% vs. 15.9%). `redact` scored higher on F1 (59.7% vs. 54.4%), which gives credit for partial matches. We’ve used this dataset to improve `redact`.
+On [CredDetX](docs/comparison.md#creddetx), the benchmark’s TF-IDF classifier covered more secrets in full (75.3% vs. 69.2%) and flagged fewer harmless lookalikes (14.0% vs. 15.9%). `redact` made fewer extra predictions, giving it higher precision (48.6% vs. 40.7%) and F1 (59.7% vs. 54.4%). We’ve used this dataset to improve `redact`.
 
 [Feature matrix](docs/comparison.md#feature-comparison) · [Results and methodology](docs/comparison.md#at-a-glance) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
 
