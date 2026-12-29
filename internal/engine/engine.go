@@ -292,6 +292,10 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 			if at < resume[e.detector] || b != nil && b.customOnly && e.detector < x.customStart {
 				continue
 			}
+			// The JSON matcher decodes its own strings from the original line.
+			if b == nil && x.detectors[e.detector].id == "json-log" {
+				continue
+			}
 			// In the decoded view of app:pass\u003dword@host, treating
 			// pass= as a field would swallow the host and skip later
 			// assignments in the query. The URL rule owns this span.

@@ -410,6 +410,8 @@ func TestMarkdownPasswordCRLF(t *testing.T) {
 func TestNoAllocs(t *testing.T) {
 	for _, s := range []string{
 		"2026-01-01T12:00:00Z INFO request completed status=200 latency=12ms path=/v1/healthz",
+		`{"level":"info","msg":"started","name":"checkout","value":"ready"}`,
+		`{"env":[{"name":"LOG_LEVEL","value":"info"},{"name":"CACHE_KEY_PREFIX","value":"v2"}]}`,
 		"eyJheader.eyJpayload.sig expected -----BEGIN PRIVATE KEY----- at the start",
 		`**Password:** choice\u0026option`, "**Password:** sha256", "Password: **12chars**",
 		"**Password:** [REDACTED-0123456789abcdef]",
