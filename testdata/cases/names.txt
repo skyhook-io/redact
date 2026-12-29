@@ -1853,6 +1853,14 @@ Auto-generated admin password:
 «correcthorse»
 Password:
 «Pa$$w0rd9»
+Password:
+«Pa55word$»
+Generated password:
+«/q8F3kLz+W1xT5v=»
+Generated password:
+«$9xK2vLmQ7pR»
+Generated password:
+«KzLmWxRbQt4=»
 password:
 «q8F/3kLz+W1xT5v=»
 password:
@@ -1876,6 +1884,16 @@ Password:
 2026-12-30
 Password:
 bash-5.1$
+Password:
+bash-5.1#
+Re-enter password:
+node01
+Generated password:
+${DB_PASSWORD}
+DB_PASSWORD:
+$DB_PASSWORD
+DB_PASSWORD:
+/var/run/app/secret
 Password:
 $DB_PASSWORD
 Password:

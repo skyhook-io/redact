@@ -39,7 +39,7 @@ func passwordLabel(line string, end int) passwordHint {
 	}
 	for word := range strings.FieldsSeq(prefix[max(0, len(prefix)-maxPrefix):]) {
 		switch {
-		case eqFold(word, "enter"), eqFold(word, "invalid"):
+		case eqFold(word, "enter"), eqFold(word, "re-enter"), eqFold(word, "invalid"):
 			return noPassword
 		case eqFold(word, "generated"), hasSuffixFold(word, "-generated"):
 			hint = explicitPassword
@@ -53,11 +53,14 @@ func passwordLabel(line string, end int) passwordHint {
 func (hint passwordHint) value(content string) Finding {
 	word := strings.TrimRight(content, " \t")
 	if len(word) < 4 || strings.ContainsAny(word, " \t") || strings.HasSuffix(word, ":") ||
-		word[0] == '/' || word[0] == '`' || word[0] == '$' || strings.Trim(word, "-=") == "" {
+		word[0] == '`' || strings.Trim(word, "-=") == "" {
 		return Finding{}
 	}
-	if hasNameEqAfter(word, 0, false) && !isGenerated(word) {
-		return Finding{}
+	// A trailing '=' may be Base64 padding rather than an assignment.
+	if hasNameEqAfter(word, 0, false) {
+		if len(word)%4 != 0 || !strings.HasSuffix(word, "=") || !isMixedCase(word) {
+			return Finding{}
+		}
 	}
 	if (word[0] == '{' || word[0] == '[') && json.Valid([]byte(word)) {
 		return Finding{}
@@ -82,7 +85,10 @@ func (hint passwordHint) value(content string) Finding {
 		if (has.lower || has.upper) && (!has.digit || len(word) < 6 || isMeasure(word)) {
 			return Finding{}
 		}
-		if strings.HasSuffix(word, "$") || strings.ContainsAny(word, "/:") && !isGenerated(word) {
+		if strings.ContainsAny(word, "/:") && !isGenerated(word) {
+			return Finding{}
+		}
+		if strings.Contains(word, ".") && strings.ContainsAny(word[len(word)-1:], "$#") { // bash-5.1$
 			return Finding{}
 		}
 	}
