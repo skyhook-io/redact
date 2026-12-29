@@ -12,11 +12,13 @@ type cut struct{ before, taken int }
 // uncolored returns text without its terminal sequences, such as the colors
 // that a logger puts between a name and its value, and where they were. It also
 // takes out those that were escaped, as in JSON: \u001b[32m.
-func uncolored(text string) (string, []cut) {
+// The last result lets the caller skip checking for other escapes.
+func uncolored(text string) (string, []cut, bool) {
 	raw := strings.Contains(text, "\x1b[")
-	escaped := strings.IndexByte(text, '\\') >= 0 && (strings.Contains(text, `\u001b[`) || strings.Contains(text, `\u001B[`) || strings.Contains(text, `\x1b[`) || strings.Contains(text, `\033[`))
+	slashes := strings.IndexByte(text, '\\') >= 0
+	escaped := slashes && (strings.Contains(text, `\u001b[`) || strings.Contains(text, `\u001B[`) || strings.Contains(text, `\x1b[`) || strings.Contains(text, `\033[`))
 	if !raw && !escaped {
-		return text, nil
+		return text, nil, slashes
 	}
 	var out strings.Builder
 	out.Grow(len(text))
@@ -34,7 +36,7 @@ func uncolored(text string) (string, []cut) {
 		last, i = end, end
 	}
 	out.WriteString(text[last:])
-	return out.String(), cuts
+	return out.String(), cuts, slashes
 }
 
 // sequence reports whether a terminal sequence starts at i, and returns its end
@@ -70,21 +72,26 @@ func sequence(text string, i int) (end int, ok bool) {
 	return j, false
 }
 
+// originalOffset includes every cut up to and including pos.
+func originalOffset(cuts []cut, pos int) int {
+	if n := sort.Search(len(cuts), func(k int) bool { return cuts[k].before > pos }); n > 0 {
+		return pos + cuts[n-1].taken
+	}
+	return pos
+}
+
 // restore moves findings in an uncolored text to where they are in the text
 // itself. A color right before or after one is not part of it.
 func restore(fs []Finding, cuts []cut) {
 	for i := range fs {
 		f := &fs[i]
-		empty := f.Start == f.End
-		if n := sort.Search(len(cuts), func(k int) bool { return cuts[k].before > f.Start }); n > 0 {
-			f.Start += cuts[n-1].taken
+		start := originalOffset(cuts, f.Start)
+		if f.Start == f.End {
+			f.End = start
+		} else {
+			// Map the last included byte so a trailing color stays outside.
+			f.End = originalOffset(cuts, f.End-1) + 1
 		}
-		if empty {
-			f.End = f.Start
-			continue
-		}
-		if n := sort.Search(len(cuts), func(k int) bool { return cuts[k].before >= f.End }); n > 0 {
-			f.End += cuts[n-1].taken
-		}
+		f.Start = start
 	}
 }

@@ -203,24 +203,29 @@ func (l *Lines) Next(line string) string {
 // find runs all detectors on the original text before any replacements.
 // b carries an unfinished block from one call to the next.
 func (x *index) find(text string, b *block, known *secrets) []Finding {
-	plain, cuts := uncolored(text)
-	if known == nil && cuts == nil {
+	plain, cuts, slashes := uncolored(text)
+	if known == nil && cuts == nil && !slashes {
 		return x.findPlain(text, b, nil)
 	}
 	out := x.findPlain(plain, b, nil)
-	base := len(out)
 	if known != nil {
 		out = known.find(plain, out, false)
 	}
+	n := len(out)
+	if slashes {
+		out = x.findEscaped(plain, known, out)
+	}
 	if cuts != nil {
 		restore(out, cuts)
+		if known != nil {
+			// A registered literal may itself include a terminal sequence.
+			out = known.find(text, out, false)
+		}
 	}
-	if cuts != nil && known != nil {
-		// Raw literals may include a terminal sequence. Keep --explain
-		// from listing ordinary matches twice when scanning both forms.
-		out = known.find(text, out, false)
-		sortFindings(out[base:])
-		out = out[:base+len(slices.Compact(out[base:]))]
+	if len(out) > n && n > 0 {
+		// The same rule can match in multiple views. Report it once.
+		sortFindings(out)
+		out = slices.Compact(out)
 	}
 	return out
 }
