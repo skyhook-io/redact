@@ -251,13 +251,6 @@ These examples use the built-in rules. You can supply an otherwise unrecognizabl
 
 ## Reproduce the results
 
-Use Go 1.27.4 or later. For all six external suites, [clone the pinned flare-redact release](../compare/README.md#running-the-harness) first. Its Go module omits the fixtures for 162 of the 3,457 secrets. Run this from the repository root.
+Run `make comparison-report` from the repository root with [these prerequisites](../compare/README.md#release-comparison). This runs all nine tools, including detect-secrets and the full flare-redact suite. The summary, charts, per-suite counts and timings land in `compare/results/release/`. Use the same revision and hardware when comparing speeds.
 
-```sh
-cd compare
-go run ./cmd/compare -src flare-redact=/path/to/flare-redact
-```
-
-The harness writes per-suite counts and timings to `results/RESULTS.md` and `results/results.json`. To get the headline detection rate, sum the hidden counts and divide by the total secrets across the included suites. Exclude our suite and the tool's own suite. See [binary size measurements](#dependencies-and-size) and [run the six examples](../compare/README.md#try-the-examples) separately.
-
-See the [setup instructions](../compare/README.md#running-the-harness) to include the detect-secrets scanner or run against public logs. [TruffleHog runs separately](../compare/README.md#trufflehog).
+For changes to Redact, `make evaluate BASE=main` reports gains and losses on the six external test suites and [additional datasets](../compare/README.md#evaluate-a-detector-change). [Binary sizes](#dependencies-and-size), [the six examples](../compare/README.md#try-the-examples) and [TruffleHog](../compare/README.md#trufflehog) run separately.

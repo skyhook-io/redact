@@ -50,6 +50,7 @@ func main() {
 	toolsFlag := flag.String("tools", "", "comma-separated tool names to run (default: all)")
 	missesFlag := flag.String("misses", "", "print every failed case (id, source, output) for this tool")
 	logsFlag := flag.String("logs", "", "run on private log files in dir and print counts per tool only (never content)")
+	logsJSON := flag.String("logs-json", "", "with -logs, write aggregate counts to this JSON file")
 	pythonFlag := flag.String("python", "python3", "interpreter for tools written in Python")
 	internalWorstTool := flag.String("internal-worst-tool", "", "")
 	internalWorstCase := flag.String("internal-worst-case", "", "")
@@ -107,7 +108,7 @@ func main() {
 	}
 
 	if *logsFlag != "" {
-		if err := runPrivateLogs(*logsFlag, tools); err != nil {
+		if err := runPrivateLogs(*logsFlag, *logsJSON, tools); err != nil {
 			fatalf("logs: %v", err)
 		}
 		return
@@ -590,7 +591,7 @@ func printMisses(reports []SetReport, toolName string) bool {
 
 // runPrivateLogs scans every regular file under dir line by line with each tool
 // and prints only aggregate counts per tool, never log content or rule ids.
-func runPrivateLogs(dir string, tools []compare.Tool) error {
+func runPrivateLogs(dir, output string, tools []compare.Tool) error {
 	var files []string
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -607,9 +608,9 @@ func runPrivateLogs(dir string, tools []compare.Tool) error {
 	slices.Sort(files)
 
 	type logStats struct {
-		lines   int
-		changed int
-		errors  int
+		Lines   int `json:"lines"`
+		Changed int `json:"changed"`
+		Errors  int `json:"errors"`
 		dur     time.Duration
 	}
 	stats := make([]logStats, len(tools))
@@ -628,11 +629,11 @@ func runPrivateLogs(dir string, tools []compare.Tool) error {
 					elapsed := tool.Stopwatch()
 					out, err := callTextSafe(tool, trimmed)
 					stats[ti].dur += elapsed()
-					stats[ti].lines++
+					stats[ti].Lines++
 					if err != nil {
-						stats[ti].errors++
+						stats[ti].Errors++
 					} else if out != trimmed {
-						stats[ti].changed++
+						stats[ti].Changed++
 					}
 				}
 			}
@@ -647,16 +648,25 @@ func runPrivateLogs(dir string, tools []compare.Tool) error {
 		f.Close()
 	}
 
+	summary := make(map[string]logStats)
 	fmt.Printf("Private logs summary (%d files):\n", len(files))
 	fmt.Printf("%-15s %10s %10s %8s %8s %10s\n", "Tool", "Lines", "Changed", "Pct", "Errors", "Time")
 	for ti, tool := range tools {
 		st := stats[ti]
+		summary[tool.Name] = st
 		pct := 0.0
-		if st.lines > 0 {
-			pct = 100.0 * float64(st.changed) / float64(st.lines)
+		if st.Lines > 0 {
+			pct = 100.0 * float64(st.Changed) / float64(st.Lines)
 		}
 		fmt.Printf("%-15s %10d %10d %7.2f%% %8d %10s\n",
-			tool.Name, st.lines, st.changed, pct, st.errors, st.dur.Round(time.Millisecond))
+			tool.Name, st.Lines, st.Changed, pct, st.Errors, st.dur.Round(time.Millisecond))
+	}
+	if output != "" {
+		data, err := json.MarshalIndent(summary, "", "  ")
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(output, data, 0600)
 	}
 	return nil
 }

@@ -93,6 +93,36 @@ jobs:
       - name: Compare benchmarks with the base commit
         run: scripts/bench-diff.sh "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
 
+  evaluate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache-dependency-path: compare/go.sum
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .work/evaluate
+          key: datasets-${{ hashFiles('compare/datasets.lock') }}
+      - run: python3 -B -m unittest discover -s compare -p 'test_*.py'
+      # Compare the tested merge tree against the base. Score deltas are informational.
+      - run: |
+          make evaluate BASE=HEAD^1
+          cat compare/results/evaluation.md >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() && hashFiles('compare/results/**') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: evaluation
+          path: compare/results/
+          if-no-files-found: error
+
   action:
     runs-on: ubuntu-latest
     steps:
