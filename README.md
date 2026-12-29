@@ -11,11 +11,9 @@ request_id=8fd2 connect failed: postgres://app:[REDACTED]@db:5432/orders
 
 We built `redact` for [Radar](https://github.com/skyhook-io/radar), our Kubernetes UI. You can deny an agent access to every Secret in the cluster and still give it the database password when it reads a pod’s crash log. Radar filters the logs before sending them over MCP.
 
-We [benchmarked `redact` against eight other tools](#benchmarks).
+In our [nine-tool benchmark](#benchmarks), `redact` masked **90.3%** of secrets and left all **32,000** public log lines untouched. Among [tools that changed less than 1% of those lines](docs/comparison.md#results-by-tool), the next best masked **59.4%**.
 
-- **Coverage.** `redact` masked **90.3%** of secrets in six other projects’ tests. PII-Shield came closest at 89.5%. The other seven topped out at 59.4%.
-- **Log lines changed.** Of [32,000 public log lines](docs/comparison.md#harmless-text-changed), PII-Shield changed **12,833 (40%)**. `redact` changed **zero**.
-- **Speed.** `redact` processed **817 MiB/s on one core**, **2.45×** the throughput of the runner-up (goredact) and **41×** that of PII-Shield.
+It processed **817 MiB/s on one core**, **2.45×** the throughput of the next fastest tool.
 
 [Install](#install) · [Agent hooks](#hide-secrets-from-claude-code-codex-and-other-agents) · [Go library](#go-library) · [Supported services](SERVICES.md) · [Custom rules](#custom-rules) · [Compare tools](docs/comparison.md#best-for) · [Limits](docs/limits.md)
 
@@ -213,6 +211,8 @@ Patterns use Go regular expressions with a fixed prefix of at least three ASCII 
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/accuracy-dark.svg">
   <img src="docs/img/accuracy-light.svg" alt="Redact hid 90% of the marked secrets, left all 32,000 Loghub lines unchanged and changed 2.0% of harmless examples. PII-Shield hid 89% and changed 45% of harmless examples.">
 </picture>
+
+PII-Shield also targets personal data and masks more aggressively. It caught **89.5%** of secrets but changed **40%** of the public log lines.
 
 On one Apple M1 Pro core, `redact` processed **817 MiB/s** of generated logs in 64 KiB chunks. The next fastest tool, goredact, processed **334 MiB/s**.
 
