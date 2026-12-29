@@ -379,6 +379,20 @@ https://eth-mainnet.g.alchemy.com/v2/«_{{alnum 31}}»
 SharedAccessSignature=se=2027-01-01T00%3A00%3A00Z&sig=«{{alnum 43}}%3D»&sp=r&sr=b&sv=2022-11-02
 se=2027-01-01&amp;sig=«{{alnum 43}}%3D»&amp;sv=2022-11-02
 
+# signed-url
+https://app.example/download?auth=«tA%26%26uKlvEzCj%2AriYB3Y»&page=1
+GET /download?page=1&AUTH=«uT93vKwUhb%2bySzP7j»#details
+<a href="https://app.example/?a=b&amp;auth=«K2kL%26z3zPq7Vc6SmX»">link</a>
+{"url":"https:\/\/app.example\/a?x=y\u0026auth=«rT%25u1Jf3Hb3QPv6z»\u0026limit=9"}
+https://app.example/?sig=«D%5E%25uMbQAWDEBNczy5%40w»&sig=«Ju9ig%2FFZkwfN4A2fg%3D%3D»#page
+https://app.example/?auth=basic&sig=v2
+https://app.example/?sig=Ja12345678%2B#page
+https://app.example/?sig=a%2Fb%2Fc%2Fd%2Fe%2Ff%2Fg%2Fh%2Fi
+https://app.example/?sig=K2kL%26z3zPq7Vc6SmX%ZZ
+https://app.example/#?sig=K2kL%26z3zPq7Vc6SmX
+https://app.example/?q=a#frag&sig=K2kL%26z3zPq7Vc6SmX
+process sig=K2kL%26z3zPq7Vc6SmX
+
 # link-token
 import useOAuth2PKCECallback from "./hooks/useOAuth2PKCECallback";
 reset https://example.com/auth/reset-password/«{{alnum 32}}» sent

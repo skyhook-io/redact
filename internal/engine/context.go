@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/hex"
 	"strings"
 )
 
@@ -27,7 +28,7 @@ func contextDetectors() []detector {
 		{id: "secret-url", anchors: secretURLHosts(), match: matchSecretURL},
 		{id: "password-share-link", anchors: shareHosts, fold: true, match: matchShareLink},
 		{id: "link-token", anchors: []string{"password/", "password-reset/", "password_reset/", "hooks/", "hook/"}, fold: true, match: matchLinkToken},
-		{id: "signed-url", anchors: []string{"signature=", "x-amz-security-token=", "sig="}, fold: true, match: matchSignedURL},
+		{id: "signed-url", anchors: []string{"signature=", "x-amz-security-token=", "sig=", "?auth=", "&auth=", "&amp;auth=", `\u0026auth=`}, fold: true, match: matchSignedURL},
 		{id: "encoded-url-password", anchors: []string{"%3a%2f%2f", "%253a%252f%252f"}, fold: true, match: matchEncodedURL},
 		{id: "encoded-secret", anchors: []string{"ZXlK", "LS0tLS1CRUdJTi", "BEGIN%20", "BEGIN+"}, match: matchEncoded},
 		{id: "putty-key", anchors: []string{"Private-Lines:", "Private-MAC:"}, match: matchPuTTY},
@@ -548,7 +549,15 @@ func matchSignedURL(line string, from, at int, out []Finding) ([]Finding, int) {
 	}
 	end := urlEnd(line, at)
 	if query := strings.IndexByte(line[start:end], '?'); query >= 0 {
-		return hideSignatures(line, start+query+1, end, out), end
+		path := line[start : start+query]
+		queryEnd := 0
+		if !strings.Contains(path, "#") && (isURLPath(path) || strings.Contains(path, `:\/\/`)) {
+			queryEnd = end
+			if i := strings.IndexByte(line[start+query:end], '#'); i >= 0 {
+				queryEnd = start + query + i
+			}
+		}
+		return hideSignatures(line, start+query+1, end, queryEnd, out), end
 	}
 	// A shared access signature of Azure can stand alone, sv=…&sig=…, or in a
 	// connection string, between semicolons.
@@ -558,11 +567,49 @@ func matchSignedURL(line string, from, at int, out []Finding) ([]Finding, int) {
 			part++
 		}
 		if i := strings.Index(line[start:start+part], "sv="); i >= 0 && startsAt(line, start+i) {
-			out = hideSignatures(line, signatureStart(line, start, start+i), start+part, out)
+			out = hideSignatures(line, signatureStart(line, start, start+i), start+part, 0, out)
 		}
 		start += part + 1
 	}
 	return out, end
+}
+
+// encodedCredential checks for an opaque percent-encoded value without
+// copying the decoded credential or losing its original byte offsets.
+func encodedCredential(s string) bool {
+	if len(s) < 18 || !strings.Contains(s, "%") {
+		return false
+	}
+	var seen [256]bool
+	var upper, lower bool
+	size, unique := 0, 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '%' {
+			if i+3 > len(s) {
+				return false
+			}
+			var b [1]byte
+			if _, err := hex.Decode(b[:], []byte(s[i+1:i+3])); err != nil {
+				return false
+			}
+			c = b[0]
+			i += 2
+		} else if !isAlnum(c) && !strings.ContainsRune("-._~+/=", rune(c)) {
+			return false
+		}
+		if c <= ' ' || c > 126 {
+			return false
+		}
+		size++
+		upper = upper || isUpper(c)
+		lower = lower || isLower(c)
+		if !seen[c] {
+			seen[c] = true
+			unique++
+		}
+	}
+	return size >= 16 && upper && lower && unique >= 8
 }
 
 // signatureStart returns where the parameters start of which one is at i:
@@ -590,7 +637,7 @@ func signatureStart(line string, from, i int) int {
 }
 
 // hideSignatures hides what signs a URL in its parameters, line[start:end].
-func hideSignatures(line string, start, end int, out []Finding) []Finding {
+func hideSignatures(line string, start, end, queryEnd int, out []Finding) []Finding {
 	signed := false
 	for _, hide := range []bool{false, true} {
 		for i := start; i < end; {
@@ -610,6 +657,10 @@ func hideSignatures(line string, start, end int, out []Finding) []Finding {
 			case signatures.has(key) || signed && signatureOf.has(key):
 				if v := strings.TrimRight(line[value+markerLen(line[value:i]):i], "."); len(v) > maxHarmlessLen || !harmless(v) {
 					out = append(out, Finding{Start: value, End: i})
+				}
+			case value < queryEnd && (eqFold(key, "auth") || eqFold(key, "sig")):
+				if stop := min(i, queryEnd); encodedCredential(line[value:stop]) {
+					out = append(out, Finding{Start: value, End: stop})
 				}
 			}
 			// The separator can be &, &amp; or \u0026.
