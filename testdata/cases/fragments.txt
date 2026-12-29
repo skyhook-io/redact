@@ -23,3 +23,4 @@ GITHUB_TOKEN_«ghp_{{alnum 8}}***WXYZ»
 «sk_live_{{alnum 24}}***WXYZ»
 ***«sk_live_{{alnum 24}}****WXYZ***»
 ***«ghp_{{alnum 32}}***WXYZ***»
+****«sk_live_{{alnum 24}}***WXYZ»

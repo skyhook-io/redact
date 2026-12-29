@@ -48,7 +48,7 @@ suffix:
 	}
 	// Leave Markdown emphasis around a complete token to the full-token
 	// detector so --ids uses the same bytes as the unformatted token.
-	if complete && (!hasSuffix || strings.HasSuffix(line[:at], "***") &&
+	if complete && (!hasSuffix || strings.HasSuffix(line[:at], "***") && (at == 3 || line[at-4] != '*') &&
 		strings.HasPrefix(line[mask:], "***") && !strings.ContainsAny(line[mask+3:i], "*•")) {
 		return out, at + 1
 	}
