@@ -91,7 +91,7 @@ func (r Rules) Find(text string) []Finding {
 	var b block
 	fs := r.index().find(text, &b, r.known)
 	sortFindings(fs)
-	return fs
+	return slices.Compact(fs)
 }
 
 func sortFindings(fs []Finding) {
@@ -201,26 +201,27 @@ func (l *Lines) Next(line string) string {
 }
 
 // find runs all detectors on the original text before any replacements.
-// b carries an unfinished block from one call to the next.
+// b carries an unfinished block from one call to the next. Only sort and
+// compact duplicate detections for reporting. When rendering, insertion
+// order breaks ties (e.g. a quoted numeric field and a registered literal).
 func (x *index) find(text string, b *block, known *secrets) []Finding {
-	plain, cuts := uncolored(text)
-	if known == nil && cuts == nil {
+	plain, cuts, slashes := uncolored(text)
+	if known == nil && cuts == nil && !slashes {
 		return x.findPlain(text, b, nil)
 	}
 	out := x.findPlain(plain, b, nil)
-	base := len(out)
 	if known != nil {
 		out = known.find(plain, out, false)
 	}
+	if slashes {
+		out = x.findEscaped(plain, known, out)
+	}
 	if cuts != nil {
 		restore(out, cuts)
-	}
-	if cuts != nil && known != nil {
-		// Raw literals may include a terminal sequence. Keep --explain
-		// from listing ordinary matches twice when scanning both forms.
-		out = known.find(text, out, false)
-		sortFindings(out[base:])
-		out = out[:base+len(slices.Compact(out[base:]))]
+		if known != nil {
+			// A registered literal may itself include a terminal sequence.
+			out = known.find(text, out, false)
+		}
 	}
 	return out
 }
@@ -264,6 +265,7 @@ func lineEnd(text string, i int) int {
 
 // scan runs the detectors on text[start:limit], whole lines, and returns where
 // it stopped: at limit, or after the line in which a block opened.
+// A nil block scans a single decoded line for inline values only.
 func (x *index) scan(text string, start, limit int, b *block, out []Finding) (int, []Finding) {
 	// Most lines have no anchor, and then run's resume marks are not needed.
 	for i := x.next(text, start, limit); i < limit; i = x.next(text, i+1, limit) {
@@ -280,13 +282,20 @@ func (x *index) scan(text string, start, limit int, b *block, out []Finding) (in
 func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (int, []Finding) {
 	var resume [maxDetectors]int
 	var quotes quoteCursor
+	var password span
 	opened := false // a block, on this line
 	// The current line is text[bol:eol], found when its first anchor is.
 	bol, eol := start, -1
 	for ; i < limit; i = x.next(text, i+1, limit) {
 		for _, e := range x.at(text, i) {
 			at := e.find(text, start, i, limit)
-			if at < resume[e.detector] || b.customOnly && e.detector < x.customStart {
+			if at < resume[e.detector] || b != nil && b.customOnly && e.detector < x.customStart {
+				continue
+			}
+			// In the decoded view of app:pass\u003dword@host, treating
+			// pass= as a field would swallow the host and skip later
+			// assignments in the query. The URL rule owns this span.
+			if at >= password.start && at < password.end && x.detectors[e.detector].id == "named-value" {
 				continue
 			}
 			if at >= eol {
@@ -319,12 +328,18 @@ func (x *index) run(text string, start, i, limit int, b *block, out []Finding) (
 				out[j].Start += bol
 				out[j].End += bol
 			}
+			if b == nil && len(out) > n && out[n].Rule == "url-password" {
+				password = span{out[n].Start, out[n].End}
+			}
 			if len(out) == n || out[len(out)-1].opens == opensNothing {
 				continue
 			}
 			f := out[len(out)-1]
 			if f.Start == f.End {
 				out = out[:len(out)-1]
+			}
+			if b == nil {
+				continue
 			}
 			if f.Rule == customField {
 				// A line inside a YAML block is data, even if the text

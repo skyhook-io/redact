@@ -1820,3 +1820,13 @@ log SESSION_SECRET: loaded: «aB12cD34{{alnum 24}}» id=412
 SESSION_SECRET: loaded: «aB12cD34{{alnum 24}}» # note
 SESSION_SECRET: loaded: «aB12cD34{{alnum 24}}».
 SESSION_SECRET: «loaded: aB12cD34{{alnum 24}}. more words»
+
+# named-value
+password\u003d«hunter2»
+password\u003d«hunter2-swordfish»
+api_key\u003D«{{alnum 24}}»
+password\u003d\u001b[32m«hunter2»\u001b[0m ok
+password\\u003dhunter2
+password\u003
+password\u003xfoo
+request_id\u003d1234567
