@@ -1,6 +1,6 @@
 # redact
 
-**Mask secrets in logs, shell output and Kubernetes manifests.** Pipe text through `redact`, call it from Go or install a hook for Claude Code or Codex. It runs locally with zero third-party dependencies.
+**Mask secrets in logs, shell output and Kubernetes manifests.** Pipe logs through `redact` before shipping them to a collector, filter tool results before Claude Code or Codex reads them, or call it from Go. It runs locally with zero third-party dependencies.
 
 ```console
 $ echo 'request_id=8fd2 connect failed: postgres://app:hunter2@db:5432/orders' | redact
@@ -9,11 +9,11 @@ request_id=8fd2 connect failed: postgres://app:[REDACTED]@db:5432/orders
 
 <a id="why-we-built-it"></a>
 
-We built `redact` for [Radar](https://github.com/skyhook-io/radar), our Kubernetes UI. You can deny an agent access to every Secret in the cluster and still give it the database password when it reads a pod’s crash log. Radar filters the logs before sending them over MCP.
+We built `redact` for [Radar](https://github.com/skyhook-io/radar), our Kubernetes UI. You can deny an agent access to every Secret in the cluster and still give it the database password when it reads a pod’s crash log. So Radar filters logs and Kubernetes objects before sending them over MCP.
 
 We [benchmarked `redact` against eight other open source tools](#benchmarks). It masked **90.3%** of secrets, compared to **59.4%** for the [next best comparable tool](#comparable-tools).
 
-It processed **817 MiB/s on one core**, **2.45×** as fast as the runner-up.
+On a [1 MiB Kubernetes pod list](docs/comparison.md#speed), `redact` took **2.5 ms**. Gitleaks took **261 ms**. For streaming logs, `redact` processed **817 MiB/s on one core**, **2.45×** as fast as the runner-up.
 
 [Install](#install) · [Agent hooks](#hide-secrets-from-claude-code-codex-and-other-agents) · [Go library](#go-library) · [Supported services](SERVICES.md) · [Custom rules](#custom-rules) · [Compare tools](docs/comparison.md#best-for) · [Limits](docs/limits.md)
 
@@ -218,7 +218,11 @@ Patterns use Go regular expressions with a fixed prefix of at least three ASCII 
 >
 > [PII-Shield](docs/comparison.md#why-we-list-pii-shield-separately) also targets personal data and masks more aggressively. It caught **89.5%** of secrets but changed **40%** of the 32,000 log lines. `redact` changed **none**.
 
-On one Apple M1 Pro core, `redact` processed **817 MiB/s** of generated logs in 64 KiB chunks. The next fastest tool, goredact, processed **334 MiB/s**.
+### How much time does redaction add?
+
+**Agent tool calls.** When an agent lists pods or fetches logs, it waits for the filter even when there’s nothing to hide. We passed each tool the same [1 MiB JSON list of Kubernetes pods](docs/comparison.md#speed) with no planted secrets. `redact` took **2.5 ms**, betterleaks **160 ms**, Gitleaks **261 ms** and flare-redact **4.81 seconds**. These times cover text processing only, excluding CLI startup and agent hooks.
+
+**Streaming logs.** We fed each tool 64 KiB chunks of generated logs on one Apple M1 Pro core. `redact` processed **817 MiB/s**, goredact **334 MiB/s** and Gitleaks **1.47 MiB/s**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/speed-dark.svg">

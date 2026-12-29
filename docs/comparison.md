@@ -267,7 +267,13 @@ Counting rules gives a different answer. For example, [Gitleaks v8.30.1](https:/
 
 ## Speed
 
-| | a log line | 64 KiB of logs | 1 MiB of JSON, a list of pods | slowest hostile 64 KiB |
+**How long does it take to filter one tool result?** We generated a [1 MiB Kubernetes `PodList`](../compare/cmd/compare/bench.go#L197-L208) as a single line of JSON with no planted secrets. Even a clean response needs to pass through the filter before the agent can read it. `redact` took **2.5 ms** and goredact **3.0 ms**. The same input took **160 ms** with betterleaks, **261 ms** with Gitleaks and **4.81 seconds** with flare-redact.
+
+Gitleaks can tell you which commit introduced a secret. To use it as a filter, [our benchmark](../compare/gitleaks.go#L14-L27) calls `DetectString` and masks the values it reports. We timed that work against `redact.Text` on the same JSON text. These measurements exclude tool startup, the Kubernetes API call and agent hooks.
+
+**Can the filter keep up with a live log stream?** Suppose your apps write 10 MiB/s. On one core in [our test](#log-throughput), `redact` (817 MiB/s) and goredact (334 MiB/s) could keep up with that rate. Gitleaks (1.47 MiB/s) and betterleaks (3.74 MiB/s) would fall behind.
+
+| Tool | One log line | 64 KiB of logs | 1 MiB pod list (JSON) | Slowest repetitive 64 KiB input |
 |---|---:|---:|---:|---:|
 | **redact** | 0.18 µs | 0.076 ms | 2.5 ms | 5.8 ms |
 | goredact | 0.62 µs | 0.19 ms | 3.0 ms | 0.85 ms |
@@ -279,7 +285,7 @@ Counting rules gives a different answer. For example, [Gitleaks v8.30.1](https:/
 | detect-secrets (Python) | 737 µs | 146 ms | over 5 s | 117 ms |
 | flare-redact | 608 µs | 300 ms | 4.81 s | 301 ms |
 
-<sub>Apple M1 Pro, macOS ARM64, Go 1.27.4. The first two columns use the best of three runs. The last two time individual inputs with a five-second timeout. [Raw timings](img/timings.csv) · [Benchmark code](../compare/cmd/compare/bench.go)</sub>
+<sub>Apple M1 Pro, macOS ARM64, Go 1.27.4. The first two columns use the best of three runs. For the last two we warmed up each tool, then took the fastest of up to five calls with a five-second timeout. [Raw timings](img/timings.csv) · [Benchmark code](../compare/cmd/compare/bench.go)</sub>
 
 We also timed deliberately repetitive inputs such as `key=` thousands of times in a row. On these inputs goredact, mask-go and PII-Shield had a lower worst-case time than `redact`.
 
