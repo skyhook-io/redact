@@ -614,7 +614,7 @@ func mapFieldCtx(ctx walkCtx, k string, isSecret, isSecretList bool, pair, value
 	if pair != "" {
 		name = pair
 	}
-	if !ctx.pluralStrong && isPublicKey(name, value) {
+	if !ctx.pluralStrong && isPublicValue(name, value) {
 		return child
 	}
 	switch c, plural := classifyAny(name); {

@@ -370,3 +370,33 @@ func BenchmarkCustom(b *testing.B) {
 		}
 	}
 }
+
+func TestPublicValuesRespectExplicitRules(t *testing.T) {
+	for name, v := range map[string]string{
+		"masked_token": "********aK23",
+		"stripeKey":    "pk_test_" + strings.Repeat("Ab9x", 6),
+		"example":      "AKIAIOSFODNN7EXAMPLE",
+	} {
+		in := map[string]any{name: v}
+		got, err := Object(in)
+		if err != nil || got.(map[string]any)[name] != v {
+			t.Errorf("public %s: %v, %v", name, got, err)
+		}
+		secret, err := Object(map[string]any{"kind": "Secret", "stringData": in})
+		if err != nil || strings.Contains(fmt.Sprint(secret), v) {
+			t.Errorf("Secret %s: %v, %v", name, secret, err)
+		}
+		known, err := Rules{}.WithSecrets(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range []Rules{known, customRules(t, Config{Fields: []string{name}})} {
+			if s := r.Text(name + "=" + v); s != name+"="+Marker {
+				t.Errorf("text: %s", s)
+			}
+			if o, err := r.Object(in); err != nil || o.(map[string]any)[name] != Marker {
+				t.Errorf("%s: %v, %v", name, o, err)
+			}
+		}
+	}
+}

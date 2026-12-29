@@ -467,3 +467,9 @@ code={{alnum 44}} status_code={{alnum 49}}
 ?code=«{{alnum 48}}»\u0022
 ?code=«{{alnum 48}}»|status=200
 curl https://example.org/cb?code=«{{alnum 48}}»\&state=ok
+
+# session-id
+Twilio Account SID: AC{{hex 32}}
+Account SID: AC{{hex 32}}
+sid=«AC{{hex 32}}»
+account SID: «AB{{hex 32}}»
