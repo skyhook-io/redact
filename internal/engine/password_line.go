@@ -56,10 +56,11 @@ func (hint passwordHint) value(content string) Finding {
 		word[0] == '`' || strings.Trim(word, "-=") == "" {
 		return Finding{}
 	}
-	// A trailing '=' may be Base64 padding rather than an assignment.
+	// A name followed by a single '=' can also be padded Base64.
+	// Of the name characters, only '.' is outside the URL-safe alphabet.
 	if hasNameEqAfter(word, 0, false) {
-		_, end := scanBase64(word, 0)
-		if len(word)%4 != 0 || end != len(word) || strings.IndexByte(word, '=') != len(word)-1 {
+		key, rhs, _ := strings.Cut(word, "=")
+		if rhs != "" || len(word)%4 != 0 || strings.Contains(key, ".") || isAllUpperName(key) {
 			return Finding{}
 		}
 	}

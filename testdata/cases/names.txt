@@ -1867,6 +1867,10 @@ password:
 «a8vzDS2Y7jmOjRw=»
 Generated password:
 «a8vzdS2y7jmojRw=»
+Generated password:
+«a8vz_S2y7jmojRw=»
+Generated password:
+«a8vz-S2y7jmojRw=»
 password:
 "«hunter2»
 --- end
@@ -1912,6 +1916,8 @@ password:
 REDIS_HOST=db01
 DB_PASSWORD:
 REDIS_HOST=
+Generated password:
+REDIS_PORT2=
 password:
 {"status":200}
 password:
