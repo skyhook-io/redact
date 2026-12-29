@@ -583,7 +583,8 @@ func matchQueryCredential(line string, from, at int, out []Finding) ([]Finding, 
 	start, end := queryBounds(line, from, at)
 	url, _, _ := strings.Cut(line[start:end], "#")
 	path, _, ok := strings.Cut(url, "?")
-	if !ok || !(strings.HasPrefix(path, "/") || strings.Contains(path, "://") || strings.Contains(path, `:\/\/`)) {
+	// A logged relative link can consist of the query alone.
+	if !ok {
 		return out, end
 	}
 	return hideSignatures(line, start+len(path)+1, start+len(url), true, out), end

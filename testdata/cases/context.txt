@@ -388,6 +388,11 @@ https://app.example/?expires=1234\&sig=«K2kL%26z3zPq7Vc6SmX»
 curl https://acct.blob.core.windows.net/c?si=policy\&sig=«K2kL%26z3zPq7Vc6SmX»\&sr=c\&sv=2022-11-02
 
 # query-credential
+download?sig=«K2kL%26z3zPq7Vc6SmX»
+?sig=«K2kL%26z3zPq7Vc6SmX»
+?auth=«K2kL%26z3zPq7Vc6SmX»&id=7
+download#part?sig=K2kL%26z3zPq7Vc6SmX
+?auth=basic&sig=v2
 curl https://app.example/?auth=basic\&auth=«K2kL%26z3zPq7Vc6SmX»\&page=1
 https://app.example/file;version=1?sig=«K2kL%26z3zPq7Vc6SmX»
 https://app.example/?auth=«tA%26!uKlvEzCj*riYB3Y»
