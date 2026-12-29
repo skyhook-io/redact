@@ -6,7 +6,7 @@
 
 | What you need | Our pick | Why |
 |---|---|---|
-| General-purpose secret redaction | **[redact](../README.md#install)** | Filter logs, shell output and JSON with a CLI or Go library. [Fastest on our logs](#results-by-tool) at 817 MiB/s on one core. |
+| General-purpose secret redaction | **[redact](../README.md#install)** | Filter logs, shell output and JSON with a CLI or Go library. [Highest coverage and throughput](#results-by-tool) in our nine-tool test. |
 | Filter what a coding agent reads | **[redact](agents.md)** | Hooks for Claude Code and Codex filter shell output and successful MCP results after the tool finishes. There’s also an [opencode plugin](agents.md#opencode). |
 | Share Kubernetes manifests | **[redact](#what-the-tools-mask)** | The only library of the seven we tested that masked both the password in a Pod’s `env` list and the value of `stringData.color` in a Secret. |
 | Find secrets in Git history or check staged changes | [Gitleaks](https://github.com/gitleaks/gitleaks) | Track a finding back to a file, line and commit, or catch it in a pre-commit hook. |
@@ -94,7 +94,9 @@ Only betterleaks hid **both** copies in this example. It [looks for repeats](htt
 
 ## At a glance
 
-With its built-in rules, [`redact` v0.4.2](https://github.com/skyhook-io/redact/releases/tag/v0.4.2) hid **3,121 of 3,457 secrets** across six other projects’ tests. It changed **24 of 1,197 [harmless examples](#harmless-text-changed)** that two AI models agreed contained nothing resembling a credential. We use these tests and public logs to develop the rules.
+[`redact` v0.4.2](https://github.com/skyhook-io/redact/releases/tag/v0.4.2) hid **90.3%** of the secrets in six other projects’ tests. PII-Shield came closest at **89.5%**. The other seven tools ranged from 16.9% to 59.4%. We exclude each tool’s own tests and ours.
+
+The biggest difference between the top two was how much else they masked. On the same **32,000 public log lines**, `redact` changed **zero** and PII-Shield changed **12,833 (40.1%)**. PII-Shield also targets personal data. The logs have no labels, so we count changes here. On the [examples labeled harmless](#harmless-text-changed), `redact` changed **2.0%** and PII-Shield changed **45.4%**. We use these tests and logs to improve `redact`.
 
 [CredDetX](#creddetx) tests a different mix of inputs including source code, tickets and chat. There we also check whether the tool covered every character of a secret.
 
@@ -110,7 +112,7 @@ With its built-in rules, [`redact` v0.4.2](https://github.com/skyhook-io/redact/
   <img src="img/speed-light.svg" alt="Single-core log throughput in MiB/s. Redact 817, goredact 334, mask-go 92.7, PII-Shield 19.8, portcullis 9.19, betterleaks 3.74, Gitleaks 1.47, detect-secrets 0.427, flare-redact 0.208.">
 </picture>
 
-Throughput is the best of three runs on one Apple M1 Pro core, using the same generated logs in 64 KiB chunks. Timing excludes setup and CLI startup.
+At **817 MiB/s**, `redact` processed **2.45×** as much log data per second as goredact, the runner-up, and **41×** as much as PII-Shield. Throughput is the best of three runs on one Apple M1 Pro core, using the same generated logs in 64 KiB chunks. Timing excludes setup and CLI startup.
 
 ### Results by tool
 
@@ -196,18 +198,18 @@ PII-Shield and portcullis also look for personal data. A change we count here ca
 
 [CredDetX v0.2](https://huggingface.co/datasets/CobuildX-AI/CredDetX/tree/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69) puts synthetic credentials in logs, config files, code, tickets, documents and chats. The test split has 4,511 texts. We’ve used this dataset to improve `redact`, so these results measure performance on familiar data.
 
-**What’s TF-IDF doing here?** It’s the benchmark authors’ [reference classifier](#what-is-the-tf-idf-classifier). The chart uses its published predictions for this test set. The authors don’t ship a trained model for new logs.
+**TF-IDF is the benchmark’s [research baseline](#what-is-the-tf-idf-classifier).** The authors published the locations their classifier flagged in these 4,511 texts. They didn’t publish a trained model or a log filter you can run on new input.
 
 **How often does the whole secret disappear?** The chart counts a secret only if the findings cover every character of its label. If the label spans a database URL, masking just the password gets no credit. The horizontal axis counts labeled lookalikes such as placeholders and hashes that overlap any finding.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/creddetx-dark.svg">
-  <img src="img/creddetx-light.svg" alt="TF-IDF covered 75.3% of secrets and touched 14.0% of lookalikes. Redact covered 69.2% and touched 15.9%. Gitleaks covered 34.5% and touched 8.7%.">
+  <img src="img/creddetx-light.svg" alt="The TF-IDF research baseline covered 75.3% of secrets and touched 14.0% of lookalikes. Redact covered 69.2% and touched 15.9%. Gitleaks covered 34.5% and touched 8.7%.">
 </picture>
 
-| Tool | Fully covered / 4,996 | Lookalikes touched / 13,613 | Precision | Recall | F1 |
+| Tool or model | Fully covered / 4,996 | Lookalikes touched / 13,613 | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|---:|
-| TF-IDF classifier | **3,760 (75.3%)** | 1,903 (14.0%) | 40.7% | **81.8%** | 54.4% |
+| TF-IDF (research baseline) | **3,760 (75.3%)** | 1,903 (14.0%) | 40.7% | **81.8%** | 54.4% |
 | **redact** | 3,458 (69.2%) | 2,163 (15.9%) | 48.6% | 77.4% | **59.7%** |
 | Gitleaks | 1,726 (34.5%) | 1,183 (8.7%) | 58.2% | 37.0% | 45.3% |
 | detect-secrets | 1,530 (30.6%) | 2,157 (15.8%) | 38.5% | 34.1% | 36.2% |

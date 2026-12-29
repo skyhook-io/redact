@@ -23,9 +23,9 @@
 <line x1="832.0" y1="52" x2="832.0" y2="372" stroke="#344150"/>
 <text x="832" y="397" font-size="16" text-anchor="middle" fill="#9198a1" font-weight="400">20%</text>
 <text x="447" y="422" font-size="18" text-anchor="middle" fill="#efefef" font-weight="600">Labeled lookalikes touched →</text>
-<g><title>TF-IDF: 75.26% covered, 13.98% touched</title>
+<g><title>TF-IDF (research baseline): 75.26% covered, 13.98% touched</title>
 <circle cx="600.2" cy="71.0" r="6" fill="#9198a1"/>
-<text x="585.2" y="76" font-size="16" text-anchor="end" fill="#efefef" font-weight="500">TF-IDF</text>
+<text x="585.2" y="76" font-size="16" text-anchor="end" fill="#efefef" font-weight="500">TF-IDF (research baseline)</text>
 </g>
 <g><title>redact: 69.22% covered, 15.89% touched</title>
 <circle cx="673.7" cy="95.1" r="14" fill="#338ced" opacity=".15"/>

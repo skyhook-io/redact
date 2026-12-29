@@ -11,7 +11,11 @@ request_id=8fd2 connect failed: postgres://app:[REDACTED]@db:5432/orders
 
 We built `redact` for [Radar](https://github.com/skyhook-io/radar), our Kubernetes UI. You can deny an agent access to every Secret in the cluster and still give it the database password when it reads a pod’s crash log. Radar filters the logs before sending them over MCP.
 
-`redact` was the [fastest of nine tools](#benchmarks) on our log benchmark at **817 MiB/s** on one core. It masked **90.3%** of the secrets in six other projects’ tests.
+We [benchmarked `redact` against eight other tools](#benchmarks).
+
+- **Coverage.** `redact` masked **90.3%** of secrets in six other projects’ tests. PII-Shield came closest at 89.5%. The other seven topped out at 59.4%.
+- **Log lines changed.** Of [32,000 public log lines](docs/comparison.md#harmless-text-changed), PII-Shield changed **12,833 (40%)**. `redact` changed **zero**.
+- **Speed.** `redact` processed **817 MiB/s on one core**, **2.45×** the throughput of the runner-up (goredact) and **41×** that of PII-Shield.
 
 [Install](#install) · [Agent hooks](#hide-secrets-from-claude-code-codex-and-other-agents) · [Go library](#go-library) · [Supported services](SERVICES.md) · [Custom rules](#custom-rules) · [Compare tools](docs/comparison.md#best-for) · [Limits](docs/limits.md)
 
@@ -219,9 +223,7 @@ On one Apple M1 Pro core, `redact` processed **817 MiB/s** of generated logs in 
 
 We use these tests and logs to improve the rules. Each tool’s score excludes its own tests, our tests and [one file of generated strings](docs/comparison.md#secrets-hidden). For scanners, we mask the values they report.
 
-[CredDetX](docs/comparison.md#creddetx) also tests code, tickets and chats. Its TF-IDF classifier found 75.3% of secrets in full (`redact` found 69.2%) and flagged fewer lookalikes (14.0% vs. 15.9%). That result comes from saved predictions on the test set. The benchmark doesn’t include a trained model you can run on your own logs.
-
-[Full results and methodology](docs/comparison.md#at-a-glance) · [How the TF-IDF classifier works](docs/comparison.md#what-is-the-tf-idf-classifier)
+[Full results and methodology](docs/comparison.md#at-a-glance) · [CredDetX results on code, logs, tickets and chats](docs/comparison.md#creddetx) · [Other public datasets](docs/comparison.md#other-public-datasets)
 
 ## Questions
 

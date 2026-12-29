@@ -7,7 +7,7 @@ from charts import THEMES
 
 # Published filename, display name and label offset at the v0.2 test points.
 TOOLS = [
-    ("bag-of-words", "TF-IDF", -15, 5),
+    ("bag-of-words", "TF-IDF (research baseline)", -15, 5),
     ("redact", "redact", 16, 6),
     ("gitleaks", "Gitleaks", -13, 6),
     ("detect-secrets", "detect-secrets", -14, 6),
