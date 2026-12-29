@@ -1830,3 +1830,98 @@ password\\u003dhunter2
 password\u003
 password\u003xfoo
 request_id\u003d1234567
+
+# named-value
+--- input
+password:
+«hunter2»
+ready
+DB_PASSWORD:
+«correcthorse»
+INFO generated Passphrase:
+
+«correcthorse»
+pwd:
+«hunter2»
+'password' :
+"«hunter2»"
+passwd:
+«!@#$%^&*»
+password:
+«密碼»
+Auto-generated admin password:
+«correcthorse»
+Password:
+«Pa$$w0rd9»
+password:
+«q8F/3kLz+W1xT5v=»
+password:
+«a8vzDS2Y7jmOjRw=»
+password:
+"«hunter2»
+--- end
+
+--- input
+Password:
+correcthorse
+Password:
+ready
+Enter password:
+build2024
+Enter your current password:
+node01
+invalid password:
+node01
+Password:
+2026-12-30
+Password:
+bash-5.1$
+Password:
+$DB_PASSWORD
+Password:
+--------
+Password:
+10.0.0.5
+user@host's password:
+node01
+pwd:
+/home/app
+DB_PASSWORD:
+vault:secret/data/app
+password:
+REDIS_HOST=db01
+DB_PASSWORD:
+REDIS_HOST=
+password:
+{"status":200}
+password:
+Login failed for bob
+password:
+username:
+bob
+DB_PASSWORD=
+hunter2
+--- end
+
+--- input
+password:
+
+«hunter2»
+password:
+
+
+hunter2
+password:
+# a comment
+hunter2
+password:
+# still YAML
+  «correcthorse»
+--- end
+
+--- input
+env:
+  - name: DB_PASSWORD
+    description: Generated password:
+    value: «correcthorse»
+--- end
