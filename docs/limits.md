@@ -8,6 +8,8 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 ## Public examples and previews
 
+For GitHub tokens with a prefix like `ghp_` and Stripe secret or restricted keys (`sk_live_`, `rk_test_` and their live or test counterparts), Redact hides the whole preview when at least eight letters or digits follow the prefix and then at least three stars or bullets. That includes a visible suffix after the mask. With `--ids`, a preview gets its own ID because the input differs from the full token.
+
 Redact leaves the [AWS documentation ID](https://docs.aws.amazon.com/cli/latest/userguide/welcome-examples.html) `AKIAIOSFODNN7EXAMPLE` readable on its own. A password field or an explicit rule can still mask it. To test your installation, use `DB_PASSWORD=hunter2`.
 
 Redact also recognizes Stripe publishable keys in fields like `STRIPE_PUB_KEY`, Twilio’s `Account SID:` label and previews like `masked_token=********aK23`. A preview needs a masked or preview label, at least eight stars or bullets and exactly four trailing letters or digits. Register the value if you use it as a credential.
