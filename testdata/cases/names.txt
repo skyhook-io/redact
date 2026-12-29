@@ -1815,3 +1815,8 @@ SESSION_SECRET: loaded: «aB12cD34{{alnum 24}}»
 SESSION_SECRET: received: "«aB12cD34{{alnum 24}}»"
 SESSION_SECRET: «loaded: aB12cD34{{alnum 24}} more words»
 request_id: loaded: aB12cD34{{alnum 24}}
+log SESSION_SECRET: loaded: «aB12cD34{{alnum 24}}» id=412
+{"msg":"SESSION_SECRET: loaded: «aB12cD34{{alnum 24}}»"}
+SESSION_SECRET: loaded: «aB12cD34{{alnum 24}}» # note
+SESSION_SECRET: loaded: «aB12cD34{{alnum 24}}».
+SESSION_SECRET: «loaded: aB12cD34{{alnum 24}}. more words»

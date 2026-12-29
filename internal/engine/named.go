@@ -109,7 +109,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		if found {
 			out = append(out, Finding{Start: v.start, End: v.end})
 		}
-		if f == formColon && onlyCredential(line, val, v, found) {
+		if f == formColon && n.onlyCredential(line, val, v, found) {
 			return out, next
 		}
 	}

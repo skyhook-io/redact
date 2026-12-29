@@ -19,9 +19,15 @@ func TestCredentialLiteral(t *testing.T) {
 	if got := r.Text(label + value + " password=" + value); got != label+id+" password="+id {
 		t.Errorf("different IDs: %q", got)
 	}
-	for _, prefix := range []string{"SESSION_SECRET: loaded: ", "log SESSION_SECRET: received: ", "SESSION_SECRET: verified: ", "SESSION_SECRET: resolved: "} {
-		want := prefix + id
-		if got := r.Text(prefix + value); got != want || r.Text(got) != want {
+	for _, tc := range []struct{ prefix, suffix string }{
+		{"SESSION_SECRET: loaded: ", ""},
+		{"log SESSION_SECRET: received: ", " id=412"},
+		{"SESSION_SECRET: verified: ", " # note"},
+		{"SESSION_SECRET: resolved: ", "."},
+		{`{"msg":"SESSION_SECRET: loaded: `, `"}`},
+	} {
+		want := tc.prefix + id + tc.suffix
+		if got := r.Text(tc.prefix + value + tc.suffix); got != want || r.Text(got) != want {
 			t.Errorf("connector changed ID or second pass: %q", got)
 		}
 	}

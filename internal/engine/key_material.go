@@ -69,7 +69,7 @@ func (n name) generatedLiteral(line string) (span, bool) {
 // For "SECRET: loaded: <value>", keep the connector outside the mask
 // and its ID. Leave longer YAML scalars to the ordinary field rules.
 // Recognize an existing marker too, so a second pass keeps the same label.
-func onlyCredential(line string, val int, v span, found bool) bool {
+func (n *name) onlyCredential(line string, val int, v span, found bool) bool {
 	start := credentialConnector(line, val)
 	if start == val || start == len(line) {
 		return false
@@ -95,7 +95,16 @@ func onlyCredential(line string, val int, v span, found bool) bool {
 		}
 		end++
 	}
-	return isBlank(line[end:])
+	// In a log, the next field is independent. At the start of a line
+	// preserve the full YAML scalar unless only punctuation or a comment follows.
+	if !startsLine(line, n.start) {
+		return true
+	}
+	if end < len(line) && line[end] == '.' {
+		end++
+	}
+	end = skipHSpace(line, end)
+	return isBlank(line[end:]) || isComment(line, end)
 }
 
 // Consume at most one connector. A bare "to" can introduce a recipient.
