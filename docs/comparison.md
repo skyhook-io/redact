@@ -94,9 +94,7 @@ Only betterleaks hid **both** copies in this example. It [looks for repeats](htt
 
 ## At a glance
 
-[`redact` v0.4.2](https://github.com/skyhook-io/redact/releases/tag/v0.4.2) hid **90.3%** of the secrets in six other projects’ tests. PII-Shield came closest at **89.5%**. The other seven tools ranged from 16.9% to 59.4%. We exclude each tool’s own tests and ours.
-
-The biggest difference between the top two was how much else they masked. On the same **32,000 public log lines**, `redact` changed **zero** and PII-Shield changed **12,833 (40.1%)**. PII-Shield also targets personal data. The logs have no labels, so we count changes here. On the [examples labeled harmless](#harmless-text-changed), `redact` changed **2.0%** and PII-Shield changed **45.4%**. We use these tests and logs to improve `redact`.
+[`redact` v0.4.2](https://github.com/skyhook-io/redact/releases/tag/v0.4.2) masked **90.3%** of secrets in six other projects’ tests and left all **32,000 public log lines** untouched. Of the [eight tools that changed less than 1% of those lines](#results-by-tool), flare-redact came second at **59.4%**. We exclude each tool’s own tests and ours. We use these tests and logs to improve `redact`.
 
 [CredDetX](#creddetx) tests a different mix of inputs including source code, tickets and chat. There we also check whether the tool covered every character of a secret.
 
@@ -105,7 +103,15 @@ The biggest difference between the top two was how much else they masked. On the
   <img src="img/accuracy-light.svg" alt="Redact hid 90% of the marked secrets, left all 32,000 Loghub lines unchanged and changed 2.0% of harmless examples. PII-Shield hid 89% and changed 45% of harmless examples.">
 </picture>
 
-[Gitleaks](https://github.com/gitleaks/gitleaks) and [detect-secrets](https://github.com/Yelp/detect-secrets) report findings. Our harness replaces the values they report before grading the text. `gitleaks --redact` masks its own reports. We gave the tools plain text without a file path or Git history.
+### Why we list PII-Shield separately
+
+PII-Shield also targets personal information. Its broader rules can catch card numbers, but they can also mask the IDs you need to trace a request across services.
+
+PII-Shield came closest on secret coverage at **89.5%**. It also changed **12,833 of 32,000** public log lines (40.1%). Every other tool changed less than 1%. That’s why the README compares those eight tools and the charts here show all nine.
+
+The public logs have no labels, so we can’t tell how many changes were false positives. On the [examples labeled harmless](#harmless-text-changed), PII-Shield changed **45.4%** and `redact` changed **2.0%**.
+
+### Log throughput
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/speed-dark.svg">
@@ -129,6 +135,8 @@ At **817 MiB/s**, `redact` processed **2.45×** as much log data per second as g
 | goredact | 551/3,265 (16.9%) | 16/1,123 (1.4%) | 5 | 334 |
 
 We exclude each tool’s own cases and ours, so the denominators differ. Every tool saw the same 32,000 [Loghub lines](#harmless-text-changed). For accuracy we used goredact’s deep profile and flare-redact’s fixed mask. For speed we used their defaults. [Exact settings](../compare/tools.go) · [Binary sizes and dependencies](#dependencies-and-size)
+
+[Gitleaks](https://github.com/gitleaks/gitleaks) and [detect-secrets](https://github.com/Yelp/detect-secrets) report findings. Our harness replaces the values they report before grading the text. `gitleaks --redact` masks its own reports. We gave the tools plain text without a file path or Git history.
 
 ## Secrets hidden
 
