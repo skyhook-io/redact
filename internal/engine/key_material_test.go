@@ -9,6 +9,11 @@ import (
 func TestCredentialLiteral(t *testing.T) {
 	value := strings.Repeat("aZ12cD34", 4)
 	label := "session secret is set to "
+	for _, in := range []string{"API_KEY= " + value, "log API_KEY= " + value, label + value} {
+		if got := Find(in); len(got) != 1 || in[got[0].Start:got[0].End] != value {
+			t.Errorf("expected one finding for %q, got %v", in, got)
+		}
+	}
 	r := Rules{IDs: NewIDKey()}
 	id := strings.TrimPrefix(r.Text("password="+value), "password=")
 	if got := r.Text(label + value + " password=" + value); got != label+id+" password="+id {
@@ -16,7 +21,7 @@ func TestCredentialLiteral(t *testing.T) {
 	}
 	obj, err := Object(map[string]any{
 		"message": label + value, "request_id": value,
-		"fernet_key": value, "aes_key": value,
+		"fernet_key": strings.Repeat("a", 42) + "A=", "aes_key": value,
 	})
 	if err != nil {
 		t.Fatal(err)

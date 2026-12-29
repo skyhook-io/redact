@@ -19,6 +19,7 @@ const (
 	classVerifier                // PKCE code_verifier
 	classAbbrev                  // abbreviated secret or token, only with a generated value
 	classWeak                    // may hold a secret: a bare key, pass, auth or credentials
+	classFernet                  // a Fernet key, including keys without digits
 	classPass                    // a bare pass or pwd: a password, a test that passed, a directory
 	classSecret                  // a bare secret, which is often the name of a Kubernetes Secret
 	classToken                   // a bare token
@@ -173,6 +174,9 @@ func classify(name string) (c class, plural bool) {
 		if plural && eqFold(prev, "shared") { // the columns that two tables have
 			return classNone, false
 		}
+		if eqFold(prev, "fernet") {
+			return classFernet, plural
+		}
 		if strongKeys.has(prev) || hasPrefixFold(name, "x-functions-") { // of Azure
 			return classStrong, plural
 		}
@@ -250,7 +254,7 @@ var (
 		"bot", "app", "user", "admin", "personal", "deploy", "registry", "github", "gitlab", "slack", "vault", "npm", "oauth",
 		"oauth2", "service", "webhook", "registration", "join", "bootstrap", "login", "identity", "private"}
 	strongKeys = wordSet{"api", "private", "secret", "access", "encryption", "signing", "license", "master", "account",
-		"subscription", "auth", "hmac", "jwt", "fernet", "aes", "rsa", "ssh", "session", "admin", "app", "application", "decryption", "unseal", "write", "ingest", "ingestion", "integration",
+		"subscription", "auth", "hmac", "jwt", "aes", "rsa", "ssh", "session", "admin", "app", "application", "decryption", "unseal", "write", "ingest", "ingestion", "integration",
 		"sdk", "service", "server", "shared", "preshared", "role", "storage", "setup"}
 	// publicWords are in names of keys that everyone may read, such as
 	// NEXT_PUBLIC_API_KEY.

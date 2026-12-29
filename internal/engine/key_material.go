@@ -7,7 +7,7 @@ import (
 
 // Match a generated value immediately after a credential label. Don't
 // search past the connector: a nearby request ID can look just as random.
-func (n *name) generatedLiteral(line string, from int) (span, bool) {
+func (n *name) generatedLiteral(line string) (span, bool) {
 	if n.quote != 0 || n.plural || len(line)-n.end < 33 {
 		return span{}, false
 	}
@@ -23,25 +23,55 @@ func (n *name) generatedLiteral(line string, from int) (span, bool) {
 		}
 		start = i + 1
 	case rest[0] == ' ':
-		for _, link := range []string{" is set to ", " was set to ", " set to ", " to ", " loaded: ", " received: ", " is ", " was "} {
+		for _, link := range []string{" is set to ", " was set to ", " set to ", " loaded: ", " received: ", " resolved: ", " verified: ", " is ", " was "} {
 			if hasPrefixFold(rest, link) {
 				start = n.end + len(link)
 				break
 			}
 		}
 	}
-	if start == 0 || n.class < classSecret && !n.joined(line, from) {
+	if start == 0 {
 		return span{}, false
 	}
 	v, ok := credentialLiteral(line, skipHSpace(line, start))
 	if !ok {
 		return span{}, false
 	}
-	s := line[v.start:v.end]
-	if eqFold(line[n.start:n.end], "aes_key") && (len(s) == 32 || len(s) == 48 || len(s) == 64) && isHex(s) {
+	s, field := line[v.start:v.end], line[n.start:n.end]
+	if isPublicValue(field, s) || !n.credentialLabel(line) {
+		return span{}, false
+	}
+	if eqFold(field, "aes_key") && (len(s) == 32 || len(s) == 48 || len(s) == 64) && isHex(s) {
 		return v, true
 	}
 	return v, opaqueLength(s) == len(s) && !isUUID(s)
+}
+
+// Include qualifiers in "public API key" and "page token". The first
+// word of "secret key" can itself have triggered the name detector.
+func (n *name) credentialLabel(line string) bool {
+	if n.class >= classSecret && !eqFold(line[n.start:n.end], "token") {
+		return true
+	}
+	if n.class != classWeak && n.class != classToken {
+		return false
+	}
+	start := n.start
+	for range 2 {
+		if start == 0 || line[start-1] != ' ' {
+			break
+		}
+		i := start - 1
+		for i > 0 && start-i < maxNameLen && isAlpha(line[i-1]) {
+			i--
+		}
+		if i == start-1 {
+			break
+		}
+		start = i
+	}
+	c, _ := classify(line[start:n.end])
+	return c == classStrong || c == classToken
 }
 
 // Read a whole 32–64 byte literal, optionally quoted. Don't take a prefix
@@ -111,11 +141,7 @@ func matchKeyMaterial(line string, from, at int, out []Finding) ([]Finding, int)
 	}
 	s := line[v.start:v.end]
 	if fernet {
-		if len(s) != 44 || s[43] != '=' {
-			return out, at + 1
-		}
-		var raw [33]byte
-		if n, err := base64.URLEncoding.Strict().Decode(raw[:], []byte(s)); err != nil || n != 32 {
+		if !fernetKey(s) {
 			return out, at + 1
 		}
 	} else {
@@ -125,4 +151,13 @@ func matchKeyMaterial(line string, from, at int, out []Finding) ([]Finding, int)
 		}
 	}
 	return append(out, Finding{Start: v.start, End: v.end}), at + 1
+}
+
+func fernetKey(s string) bool {
+	if len(s) != 44 || s[43] != '=' {
+		return false
+	}
+	var raw [33]byte
+	n, err := base64.URLEncoding.Strict().Decode(raw[:], []byte(s))
+	return err == nil && n == 32
 }

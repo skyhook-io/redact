@@ -1785,3 +1785,15 @@ SESSION_SECRET is set to «aB12cD34{{alnum 24}}». Next
 API_KEY is set to aB12cD34{{alnum 24}}.domain
 session secret is set to aB12cD34{{alnum 24}}:suffix
 AES_KEY= «{{hex 64}}»
+assigned API key to aB12cD34{{alnum 24}}
+public API key is set to aB12cD34{{alnum 24}}
+publishable key is set to aB12cD34{{alnum 24}}
+next page token is set to aB12cD34{{alnum 24}}
+secret key is set to «aB12cD34{{alnum 24}}»
+secret_key verified: «aB12cD34{{alnum 24}}»
+secret_key resolved: «aB12cD34{{alnum 24}}»
+api_key= "FLWPUBK-{{hex 32}}-X"
+log: api_key= FLWPUBK-{{hex 32}}-X
+log: password= «FLWPUBK-{{hex 32}}-X»
+fernet_key: '«aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=»'
+fernet_key: dummy

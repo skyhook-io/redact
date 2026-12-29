@@ -1012,7 +1012,7 @@ func flagHidesValue(arg, value string) bool {
 	}
 	c, _ := classify(name)
 	switch c {
-	case classAbbrev, classVerifier, classDeviceCode:
+	case classAbbrev, classVerifier, classDeviceCode, classFernet:
 		return c.fits(value)
 	}
 	return c.likely() || c == classCode || name == "pw"

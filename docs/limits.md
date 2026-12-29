@@ -30,7 +30,7 @@ Redact also recognizes Stripe publishable keys in fields like `STRIPE_PUB_KEY`, 
 - **A value after `pw`,** unless it has at least 8 characters, with letters and digits. The name also stands for a pulse width or a `PrintWriter`.
 - **A value that starts with `=`**, as in `password==a3J8…`: it looks like a comparison. After a name in all caps, where `env` and `docker inspect` print one, it is hidden if it is clearly a password. With characters such as `-`, `_` or `#` in it, it stays.
 - **Names that are not in English**, except the word for password in about 30 languages, and for key or token in some.
-- **An argument of a function in source code**, such as `login(user, "hunter2")`. Redact does recognize a quoted Fernet key in `Fernet("…")` or `Fernet(b'…')` if it decodes from padded URL-safe Base64 to 32 bytes.
+- **An argument of a function in source code**, such as `login(user, "hunter2")`. Redact does recognize a quoted Fernet key in `Fernet("…")` or `Fernet(b'…')` if it decodes from padded URL-safe Base64 to 32 bytes. Use `--json` when JSON escapes the quotes.
 - **Credentials in prose.** Redact can catch a generated value directly after phrases like `session secret is set to`. It can miss shorter values, intervening words and hex strings. Labels like `AES-256 key` identify hex keys of the corresponding size.
 
 ## Text mode
@@ -64,7 +64,7 @@ For HTTPS links from 1Password, Bitwarden Send and Proton Pass, `redact` hides t
 - **An unquoted password with spaces in it**, as in `password = correct horse`: only the first word is hidden. In a sentence, such as `the password is "correct horse"`, a quoted one with spaces stays as well.
 - **The second line of a password in quotes** in an `.env` file.
 - **A value on the line after its name**, except in YAML and JSON. What follows `password:` in a terminal is mostly the output of a command.
-- **A value without quotes after `=` and a space, if there is text before the name**, as in `login password= hunter2`, other than a prefix like `INFO:root:`. Mostly the value is empty there and the next argument or field follows, as in `mysql --password= mydb`.
+- **A value without quotes after `=` and a space, if there is text before the name**, as in `login password= hunter2`, other than a prefix like `INFO:root:`. Redact can still hide a generated value of 32 to 64 bytes after a credential name. Mostly the value is empty there and the next argument or field follows, as in `mysql --password= mydb`.
 - **Other places where a hidden value appears again** without its name.
 - **A password with an unescaped `/` in a URL.** In the URL of a database it is hidden, unless it starts like a port: `app:1234/abc@db`.
 

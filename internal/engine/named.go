@@ -101,10 +101,14 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	if v, ok := n.said(line, from); ok {
 		return append(out, Finding{Start: v.start, End: v.end}), v.end
 	}
-	if v, ok := n.generatedLiteral(line, from); ok {
-		out = append(out, Finding{Start: v.start, End: v.end})
-	}
 	f, val := n.separator(line)
+	// A mid-line NAME= value normally counts as an empty assignment.
+	// Leave assignments with a value to hideValue, including quoted tails.
+	if f == formSpace || f == formNone || f == formAssign && val == end+1 {
+		if v, ok := n.generatedLiteral(line); ok {
+			out = append(out, Finding{Start: v.start, End: v.end})
+		}
+	}
 	if c == classPass && f == formAssign && val == end+1 && start > 0 && line[start-1] == ';' && val < len(line) && strings.IndexByte("/$", line[val]) < 0 {
 		c, n.class = classStrong, classStrong // Server=db;Uid=app;Pwd=…
 	}
@@ -1227,6 +1231,8 @@ func (c class) fitsValue(v string, env bool) bool {
 // be anything else.
 func (c class) fits(v string) bool {
 	switch {
+	case c == classFernet && fernetKey(v):
+		return true
 	case c == classDeviceCode:
 		return len(v) >= 20 && isGenerated(v)
 	case c == classVerifier:

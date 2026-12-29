@@ -13,11 +13,12 @@ func TestClassify(t *testing.T) {
 		classStrong: `client_assertion clientAssertion password Password DB_PASSWORD dbPassword db-password config.db.password dbpassword passwd passphrase
 			PASSWORD_2 password1 MYSQL_ROOT_PASSWORD DB_PASS DB_PWD client_secret clientSecret client-secret CLIENT_SECRET
 			apiKey api_key API_KEY APIKey x-api-key X-Api-Key STRIPE_API_KEY apikey private_key privateKey secretKey
-			FERNET_KEY SECRET_KEY_BASE BW_SESSION ingestion-key setup-key AWS_SECRET_ACCESS_KEY access_token accessToken auth_token refreshToken SLACK_TOKEN
+			SECRET_KEY_BASE BW_SESSION ingestion-key setup-key AWS_SECRET_ACCESS_KEY access_token accessToken auth_token refreshToken SLACK_TOKEN
 			API_KEY_PROD MJ_APIKEY_PRIVATE webhookSecret passwords API_KEYS access_tokens sharedAccessKey AccountKey`,
 		classPass:   `pass PWD pwd`,
 		classCode:   `otp OTP otp_code totp mfa_code verificationCode verification_code one_time_code oneTimeCode sms_code reset_code 2FA_CODE 2fa_code`,
 		classAbbrev: `client_sec appSec ACCESS_TOK refreshTok api_tok bearer-tok auth_tok`,
+		classFernet: `FERNET_KEY fernetKey fernet-key`,
 		classWeak:   `key auth bearer API_BEARER credentials creds keys REDIS_AUTH STRIPE_KEY GITHUB_PAT github-pat DUO_SKEY skey`,
 		classSecret: `secret SECRET secrets cfg_secret_val db.secrets MY_SECRET`,
 		classToken:  `token TOKEN tokens build_token`,
