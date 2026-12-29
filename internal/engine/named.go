@@ -618,6 +618,10 @@ func (n *name) holdsSecret(line string, f form, val int) bool {
 		return true
 	case f == formFlag || f == formElement:
 		return n.class.likely()
+	case f == formColon && n.class == classToken && (strings.HasPrefix(line[val:], "***") || strings.HasPrefix(line[val:], "•••")):
+		// Keep partially masked tokens protected unless the label and
+		// complete value identify a preview.
+		return true
 	case isAllUpperName(line[n.start:n.end]):
 		return n.class >= classSecret
 	case f == formColon && n.class == classToken && startsLine(line, n.start):

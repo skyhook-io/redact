@@ -1753,3 +1753,9 @@ password: *alias
 `let apiKey = import.meta.env.GATEWAY_SECRET`
 `const apiKey = «process.env.GATEWAY_SECRET»;
 `const apiKey = «process.env.GATEWAY_SECRET» || "«example-4567»";`
+masked_token: «*******aK23»
+masked_token: ********aK23
+password: «*******aK23»
+token: «********aK23»
+token: «••••••••aK23»
+masked_token: «********aK23x»
