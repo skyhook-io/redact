@@ -15,3 +15,6 @@ task_live_{{alnum 12}}****
 pk_live_{{alnum 12}}****
 ghp_{{alnum 14}} docs
 masked_token=********aK23
+STRIPE_KEY_«sk_live_{{alnum 8}}***WXYZ»
+ghp_xxxxxxxx***
+sk_test_XXXXXXXX•••

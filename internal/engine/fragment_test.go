@@ -14,8 +14,12 @@ func TestTokenFragment(t *testing.T) {
 		}
 	}
 	withID := Rules{IDs: NewIDKey()}
+	full := prefix + strings.Repeat("a8Z", 9)
+	if got := withID.Text("***" + full + "***"); got != "***"+withID.Text(full)+"***" {
+		t.Errorf("emphasis changed ID: %s", got)
+	}
 	id := withID.Text(preview)
-	if !strings.HasPrefix(id, "[REDACTED-") || withID.Text(preview+" "+preview) != id+" "+id || id == withID.Text(prefix+strings.Repeat("a8Z", 8)) {
+	if !strings.HasPrefix(id, "[REDACTED-") || withID.Text(preview+" "+preview) != id+" "+id || id == withID.Text(full) {
 		t.Errorf("unexpected preview ID %q", id)
 	}
 	obj, err := Object(map[string]any{"message": preview, "request_id": "r-24"})
@@ -34,7 +38,8 @@ func TestTokenFragment(t *testing.T) {
 }
 
 func BenchmarkTokenFragment(b *testing.B) {
-	text := strings.Repeat("ghp_abc12345** ", 4096)
+	const prefixForBench = "ghp_" + "abc12345"
+	text := strings.Repeat(prefixForBench+"** ", 4096)
 	b.SetBytes(int64(len(text)))
 	b.ReportAllocs()
 	for b.Loop() {
