@@ -18,8 +18,9 @@ func TestClassify(t *testing.T) {
 		classPass:   `pass PWD pwd`,
 		classCode:   `otp OTP otp_code totp mfa_code verificationCode verification_code one_time_code oneTimeCode sms_code reset_code 2FA_CODE 2fa_code`,
 		classAbbrev: `client_sec appSec ACCESS_TOK refreshTok api_tok bearer-tok auth_tok`,
+		classFernet: `FERNET_KEY fernetKey fernet-key`,
 		classWeak:   `key auth bearer API_BEARER credentials creds keys REDIS_AUTH STRIPE_KEY GITHUB_PAT github-pat DUO_SKEY skey`,
-		classSecret: `secret SECRET secrets db.secrets MY_SECRET`,
+		classSecret: `secret SECRET secrets cfg_secret_val db.secrets MY_SECRET`,
 		classToken:  `token TOKEN tokens build_token`,
 		classReference: `bearerName secretName secret_name tokenSecretRef passwordFile PASSWORD_FILE secretKeyRef.name token-file
 			existingSecret tls.secret imagePullSecret imagePullSecrets passwordRef api_key_id AWS_ACCESS_KEY_ID privateKeyPath otp_version`,

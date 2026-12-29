@@ -19,6 +19,7 @@ const (
 	classVerifier                // PKCE code_verifier
 	classAbbrev                  // abbreviated secret or token, only with a generated value
 	classWeak                    // may hold a secret: a bare key, pass, auth or credentials
+	classFernet                  // a Fernet key, including keys without digits
 	classPass                    // a bare pass or pwd: a password, a test that passed, a directory
 	classSecret                  // a bare secret, which is often the name of a Kubernetes Secret
 	classToken                   // a bare token
@@ -173,6 +174,9 @@ func classify(name string) (c class, plural bool) {
 		if plural && eqFold(prev, "shared") { // the columns that two tables have
 			return classNone, false
 		}
+		if eqFold(prev, "fernet") {
+			return classFernet, plural
+		}
 		if strongKeys.has(prev) || hasPrefixFold(name, "x-functions-") { // of Azure
 			return classStrong, plural
 		}
@@ -227,7 +231,7 @@ var (
 	referenceWords = wordSet{"name", "names", "ref", "refs", "reference", "path", "paths", "file", "files", "filename",
 		"dir", "id", "ids", "uri", "url", "arn", "selector", "mount", "volume", "version", "field", "var", "env"}
 	// trailingWords say which or in what form, after the word that matters.
-	trailingWords = wordSet{"base", "base64", "b64", "encoded", "hash", "hashed", "plain", "plaintext", "raw", "value", "values",
+	trailingWords = wordSet{"base", "base64", "b64", "encoded", "hash", "hashed", "plain", "plaintext", "raw", "value", "values", "val",
 		"data", "string", "text", "prod", "production", "bedrock", "dev", "staging", "stage", "test", "live", "sandbox",
 		"old", "new", "current", "previous", "primary", "secondary", "default", "private"}
 	// settingWords make a name a setting about a secret.

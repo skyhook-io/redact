@@ -72,7 +72,7 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 	}
 	n := name{start: start, end: end, class: c, plural: plural}
 	n.readQuote(line)
-	if n.quote == 0 && n.readPhrase(line, from) {
+	if n.quote == 0 && n.readPhrase(line, from, ':') {
 		c = n.class
 	}
 	n.unsure = pw
@@ -102,6 +102,17 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 		return append(out, Finding{Start: v.start, End: v.end}), v.end
 	}
 	f, val := n.separator(line)
+	// A mid-line NAME= value normally counts as an empty assignment.
+	// Leave assignments with a value to hideValue, including quoted tails.
+	if f == formSpace || f == formNone || f == formColon || f == formAssign && val == end+1 {
+		v, found := n.generatedLiteral(line)
+		if found {
+			out = append(out, Finding{Start: v.start, End: v.end})
+		}
+		if f == formColon && n.onlyCredential(line, val, v, found) {
+			return out, next
+		}
+	}
 	if c == classPass && f == formAssign && val == end+1 && start > 0 && line[start-1] == ';' && val < len(line) && strings.IndexByte("/$", line[val]) < 0 {
 		c, n.class = classStrong, classStrong // Server=db;Uid=app;Pwd=…
 	}
@@ -431,10 +442,10 @@ func (n *name) readQuote(line string) {
 
 // readPhrase reads a name of several words in quotes, "API key", of which the
 // last one was found.
-func (n *name) readPhrase(line string, from int) bool {
+func (n *name) readPhrase(line string, from int, after byte) bool {
 	k := countBackslashesForward(line, n.end)
 	i := n.end + k
-	if n.start == 0 || line[n.start-1] != ' ' || i+1 >= len(line) || line[i] != '"' || line[i+1] != ':' {
+	if n.start == 0 || line[n.start-1] != ' ' || i+1 >= len(line) || line[i] != '"' || line[i+1] != after {
 		return false
 	}
 	start := n.start - 1
@@ -1224,6 +1235,8 @@ func (c class) fitsValue(v string, env bool) bool {
 // be anything else.
 func (c class) fits(v string) bool {
 	switch {
+	case c == classFernet && fernetKey(v):
+		return true
 	case c == classDeviceCode:
 		return len(v) >= 20 && isGenerated(v)
 	case c == classVerifier:
