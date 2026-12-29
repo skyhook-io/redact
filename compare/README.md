@@ -42,7 +42,7 @@ We use these sets to develop the detectors. Treat the results as regression meas
 
 ### CredDetX scoring
 
-`make evaluate` checks Redact and TF-IDF. To reproduce the [six-tool chart](../docs/comparison.md#creddetx) and table, use the pinned [CredDetX v0.2 files](https://huggingface.co/datasets/CobuildX-AI/CredDetX/tree/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69) and the authors’ [scorer](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/score.py). Run from the repository root. The commands use the v0.4.2 library with the comparison harness from the current commit. You need the v0.4.2 tag locally. Review the downloaded scorer before running the second block.
+`make evaluate` checks Redact and TF-IDF. To reproduce the [six-tool chart](../docs/comparison.md#creddetx) and table, use the pinned [CredDetX v0.2 files](https://huggingface.co/datasets/CobuildX-AI/CredDetX/tree/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69) and the authors’ [scorer](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/score.py). Run from the repository root. The commands use the v0.4.2 library with the comparison harness from the current commit. You’ll also need the v0.4.2 tag locally, `shasum`, `mktemp` and `tar`. Review the downloaded scorer before running the second block.
 
 ```sh
 (
@@ -70,7 +70,8 @@ We use these sets to develop the detectors. Treat the results as regression meas
   git archive -o "$src/compare.tar" HEAD compare
   tar -xf "$src/lib.tar" -C "$src"
   tar -xf "$src/compare.tar" -C "$src"
-  (cd "$src/compare" && go run ./cmd/evaluate -creddetx) < "$data/test.jsonl" > "$data/preds/redact.jsonl"
+  (cd "$src/compare" && go run ./cmd/evaluate -creddetx) < "$data/test.jsonl" > "$src/redact.jsonl"
+  mv "$src/redact.jsonl" "$data/preds/redact.jsonl"
   python3 -B docs/img/creddetx.py "$data"
   for tool in redact bag-of-words gitleaks detect-secrets trufflehog gliner-pii; do
     python3 .work/creddetx/score.py --gold "$data/test.jsonl" \
