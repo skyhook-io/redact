@@ -40,6 +40,45 @@ PRs compare the tested merge commit with its first parent. Read the Actions summ
 
 We use these sets to develop the detectors. Treat the results as regression measurements. A full-span hit can still hide surrounding text. The six-suite grader separately checks the rendered output for surviving secret fragments.
 
+### CredDetX scoring
+
+`make evaluate` checks Redact and TF-IDF. To reproduce the [six-tool chart](../docs/comparison.md#creddetx) and table, use the pinned [CredDetX v0.2 files](https://huggingface.co/datasets/CobuildX-AI/CredDetX/tree/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69) and the authors’ [scorer](https://huggingface.co/datasets/CobuildX-AI/CredDetX/blob/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69/score.py). Run from the repository root. Review the downloaded scorer before running the second block.
+
+```sh
+(
+  set -e
+  base=https://huggingface.co/datasets/CobuildX-AI/CredDetX/resolve/9e2e4e14c25e98395b0a7c1dff1c6e2390e98b69
+  mkdir -p .work/creddetx/data/preds
+  cd .work/creddetx
+  for file in checksums.sha256 score.py data/test.jsonl; do
+    curl -fsSL "$base/$file" -o "$file"
+  done
+  for tool in bag-of-words gitleaks detect-secrets trufflehog gliner-pii; do
+    curl -fsSL "$base/data/preds/$tool.jsonl" -o "data/preds/$tool.jsonl"
+  done
+  echo "b6263acb41b08e667299021891e3f0198f3b2b3897c8166f8fffefa65f9e969b  score.py" | shasum -a 256 -c -
+  grep -E '  data/(test|preds/[^/]+)\.jsonl$' checksums.sha256 | shasum -a 256 -c -
+)
+```
+
+```sh
+(
+  set -e
+  data=.work/creddetx/data
+  (cd compare && go run ./cmd/evaluate -creddetx) < "$data/test.jsonl" > "$data/preds/redact.jsonl"
+  python3 -B docs/img/creddetx.py "$data"
+  for tool in redact bag-of-words gitleaks detect-secrets trufflehog gliner-pii; do
+    python3 .work/creddetx/score.py --gold "$data/test.jsonl" \
+      --pred "$data/preds/$tool.jsonl" --policy strict --boot 0 --out "$data/$tool.json"
+  done
+)
+```
+
+- **Chart.** The script writes both SVGs to `.work/creddetx/data/`. It counts a secret if the union of findings covers the entire label and a lookalike if any finding overlaps it. The denominators are 4,996 secrets and 13,613 lookalikes.
+- **Precision, recall and F1.** Use the JSON reports’ `overlap` section (`precision_capped`, `recall`, `f1_capped`). Each tool supplies individual findings in Unicode code points. We leave adjacent and overlapping matches separate for every tool. CredDetX pairs findings with labels one-to-one and caps false positives at five per text.
+- **TF-IDF.** The authors’ `bag-of-words.jsonl` contains one run (split 0). Their dataset card also reports an average across 20 runs.
+
+
 ### Local MAISecrets holdout
 
 ```sh

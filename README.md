@@ -8,7 +8,7 @@ msg="connect failed" dsn=postgres://app:[REDACTED]@db:5432/orders
 DB_PASSWORD=[REDACTED] DB_HOST=db.internal secretName=db-creds
 ```
 
-`redact` processed **906 MiB/s** of logs on one core in our [benchmark](#benchmarks). It hid **3,129 of 3,457 secrets (91%)** across six other projects’ test suites. [Test data and exclusions](docs/comparison.md#secrets-hidden)
+In our [nine-tool comparison](#benchmarks), `redact` hid **3,121 of 3,457 secrets** in six other projects’ tests and processed **817 MiB/s** of logs on one core.
 
 [Install](#install) · [Go](#use) · [Agent setup](#hide-secrets-from-claude-code-codex-and-other-agents) · [Custom rules](#custom-rules) · [Feature comparison](docs/comparison.md#feature-comparison) · [Benchmarks](#benchmarks) · [Limits](docs/limits.md)
 
@@ -111,7 +111,7 @@ redact.Contains("password=hunter2") // true
 
 [Go API](https://pkg.go.dev/github.com/skyhook-io/redact) · [Go loggers](docs/recipes.md#how-do-i-redact-secrets-from-go-logs) · [MCP servers](docs/recipes.md#how-do-i-keep-secrets-out-of-what-my-own-ai-agent-or-mcp-server-returns) · [All recipes](docs/recipes.md)
 
-`redact` uses only the Go standard library and adds [541 KB](docs/comparison.md#dependencies-and-size) to our test server binary. The API may change before v1.0.
+`redact` uses only the Go standard library and adds [571 KB](docs/comparison.md#dependencies-and-size) to our test server binary. The API may change before v1.0.
 
 ## Hide values you already know
 
@@ -180,27 +180,36 @@ Patterns use Go regular expressions with a fixed prefix of at least three ASCII 
 
 ## Benchmarks
 
-We [compared nine tools](docs/comparison.md#at-a-glance). `redact` hid **91% of the marked secrets** and changed **25 of 1,197 harmless examples**. It left all **32,000 [public log lines](docs/comparison.md#harmless-text-changed)** unchanged.
+[`redact` v0.4.2](https://github.com/skyhook-io/redact/releases/tag/v0.4.2) hid **90.3%** of the marked secrets in six other projects’ test suites. It changed **24 of 1,197** [harmless examples](docs/comparison.md#harmless-text-changed) and left all **32,000** public log lines unchanged.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/accuracy-dark.svg">
-  <img src="docs/img/accuracy-light.svg" alt="Redact hides 91% of marked secrets, leaves all 32,000 public log lines unchanged and changes 2.1% of harmless examples. PII-Shield hides 89% and changes 40% of log lines and 45% of harmless examples. Betterleaks changes the fewest harmless examples in this chart (0.7%).">
+  <img src="docs/img/accuracy-light.svg" alt="Redact hid 90% of the marked secrets, left all 32,000 Loghub lines unchanged and changed 2.0% of harmless examples. PII-Shield hid 89% and changed 45% of harmless examples.">
 </picture>
 
-On one Apple M-series core, `redact` processed **906 MiB/s** of generated logs in 64 KiB chunks with the built-in rules.
+On one Apple M1 Pro core, `redact` processed **817 MiB/s** of generated logs in 64 KiB chunks. The next fastest tool, goredact, processed **334 MiB/s**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/speed-dark.svg">
-  <img src="docs/img/speed-light.svg" alt="Log throughput in MiB/s on one core. redact 906, goredact 335, mask-go 91.4, PII-Shield 20.2, portcullis 9.1, betterleaks 3.71, Gitleaks 1.46, detect-secrets 0.378, flare-redact 0.211.">
+  <img src="docs/img/speed-light.svg" alt="Single-core log throughput in MiB/s. Redact 817, goredact 334, mask-go 92.7, PII-Shield 19.8, portcullis 9.19, betterleaks 3.74, Gitleaks 1.47, detect-secrets 0.427, flare-redact 0.208.">
 </picture>
 
-The test suites and public logs are tuning data for `redact`. The comparison excludes [one file of generated strings](docs/comparison.md#secrets-hidden). For scanners that only report findings, the benchmark masks the values they flag.
+We use these tests and logs to improve the rules. Each tool’s score excludes its own tests, our tests and [one file of generated strings](docs/comparison.md#secrets-hidden). For scanners, we mask the values they report.
+
+On [CredDetX](docs/comparison.md#creddetx), the benchmark’s TF-IDF classifier covered more secrets in full (75.3% vs. 69.2%) and flagged fewer harmless lookalikes (14.0% vs. 15.9%). `redact` scored higher on F1 (59.7% vs. 54.4%), which gives credit for partial matches. We’ve used this dataset to improve `redact`.
 
 [Feature matrix](docs/comparison.md#feature-comparison) · [Results and methodology](docs/comparison.md#at-a-glance) · [When to use another tool](docs/comparison.md#when-to-use-another-tool)
 
 ## What it hides, and what it doesn't
 
-`redact` recognizes token formats, field names and structures such as Kubernetes environment lists. It also handles passwords in URLs, authorization headers, cookies, private keys and signed URLs.
+`redact` recognizes token formats, field names such as `API_KEY` and structures such as Kubernetes environment lists. It also handles passwords in URLs, authorization headers, cookies, private keys and signed URLs. [Exact formats and limits](docs/limits.md)
+
+In this example, `redact` keeps the environment variable name and masks the fallback value.
+
+```console
+$ echo 'const apiKey = process.env.API_KEY || "demo-9876"' | redact
+const apiKey = process.env.API_KEY || "[REDACTED]"
+```
 
 Our [tests cover 1,056 services](SERVICES.md). We recognize standalone token formats for **316 services** and named settings for **249 more**. For [491 integrations](SERVICES.md#connector-fields), we test specific connector fields across 129 distinct field paths.
 
