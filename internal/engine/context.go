@@ -12,11 +12,11 @@ import (
 func contextDetectors() []detector {
 	return []detector{
 		{
-			id: "json-log", fold: true, match: (*index)(nil).matchJSONLog,
+			id: "json-log", fold: true, match: Rules{}.matchJSONLog,
 			anchors: []string{
 				`"args"`, `"command"`,
-				`,"name"`, ` "name"`, "\t\"name\"",
-				`,"key"`, ` "key"`, "\t\"key\"",
+				`,"name"`, ` "name"`, "\t\"name\"", "\r\"name\"",
+				`,"key"`, ` "key"`, "\t\"key\"", "\r\"key\"",
 			},
 		},
 		{id: "named-value", anchors: nameAnchors, fold: true, match: matchNamedValue},

@@ -124,7 +124,7 @@ $ kubectl get deploy my-app -o yaml | redact
 
 ## JSON and CI checks
 
-For prefixed logs like `INFO payload={"args":["redis-cli","-a","demoPass42"]}`, pipe the log through `redact`. It masks the password and keeps the prefix and formatting. See [which JSON fields text mode checks](docs/limits.md).
+For prefixed logs like `INFO payload={"args":["redis-cli","-a","demoPass42"]}`, pipe the log through `redact`. It masks the password and keeps the prefix and formatting. See [which JSON fields text mode checks](docs/limits.md#text-mode).
 
 Use `--json` for a single document and `--jsonl` for one JSON value per line. Both match decoded values and preserve the JSON structure. If a JSON Lines record is invalid, the command stops and reports the line number. Earlier records have already been written.
 

@@ -7,6 +7,14 @@ import (
 
 func TestJSONLogOffsets(t *testing.T) {
 	for _, tc := range []struct{ line, secret string }{
+		{`{"command":["docker","login","--password"],"args":["\u0024{PW:-demoPass123}"]}`, "demoPass123"},
+		{`{"args":["\u0024{PW:-demoPass123}"],"command":["docker","login","--password"]}`, "demoPass123"},
+		{`{"args":["redis-cli",` + "\r" + `"-a","demoPass42"]}`, "demoPass42"},
+		{`{"args":["redis-cli","-a","demoPass42",null]}`, "demoPass42"},
+		{`{"command":["redis-cli","-a","demoPass42"],"args":[123]}`, "demoPass42"},
+		{`{"args":["mysql","-pa\ud800b"]}`, `a\ud800b`},
+		{`{"args":["mysql","-pa` + "\xff" + `b"]}`, "a\xffb"},
+		{`{"args":["redis-cli","-a","\u001b[32mdemoPass42\u001b[0m"]}`, "demoPass42"},
 		{`[INFO] {"args":["mysql","\u002dpabc\u003ddef"]}`, `abc\u003ddef`},
 		{`INFO payload={"command":["redis-cli","-a","demo\"a\/b"]}`, `demo\"a\/b`},
 		{`{"args":["curl","-u","na\ud83d\ude80me:demo\u0040pw"]}`, `demo\u0040pw`},
@@ -31,6 +39,7 @@ func TestJSONLogBoundaries(t *testing.T) {
 	const cmd = `{"args":["redis-cli","-a","demoPass42"]}`
 	const ordinary = `,"password":"demoRaw99"`
 	for _, raw := range []string{
+		`{"nested"` + "\r" + `:` + cmd + ordinary + `,"nested":false}`,
 		`{"nested":` + cmd + ordinary + `,"nested":false}`,
 		`{"nested":` + cmd + ordinary + `,"\u006eested":true}`,
 		`{"nested":` + cmd + ordinary + `,}`,
@@ -41,6 +50,7 @@ func TestJSONLogBoundaries(t *testing.T) {
 		}
 	}
 	for _, raw := range []string{
+		`{"command":["redis-cli","-a",null],"args":["safe"]}`,
 		`{"command":["redis-cli"],"other":{"args":["-a","demoPass42"]}}`,
 		`{"value":"info","other":{"name":"DB_PASSWORD"}}`,
 		`{"value":"$DB_PASSWORD","name":"DB_PASSWORD"}`,
@@ -64,8 +74,8 @@ func TestJSONLogRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const raw = `{"value":"abc","name":"INTERNAL_REF","note":"demoExact"}`
-	const want = `{"value":"[REDACTED]","name":"INTERNAL_REF","note":"[REDACTED]"}`
+	const raw = `{"value":"abc","name":"/app/INTERNAL_REF","note":"demoExact"}`
+	const want = `{"value":"[REDACTED]","name":"/app/INTERNAL_REF","note":"[REDACTED]"}`
 	if got := r.Text(raw); got != want || Text(raw) != raw {
 		t.Fatal(got)
 	}
