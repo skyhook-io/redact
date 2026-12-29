@@ -569,6 +569,11 @@ func queryBounds(line string, from, at int) (int, int) {
 		start--
 	}
 	end := urlEnd(line, at)
+	// Shell commands can escape separators as \&. Keep scanning the
+	// same query so later parameters retain the path and question mark.
+	for strings.HasPrefix(line[end:], `\&`) {
+		end = urlEnd(line, end+2)
+	}
 	return start, end
 }
 
@@ -576,11 +581,6 @@ func queryBounds(line string, from, at int) (int, int) {
 // later signed URL finding when the two see different URL boundaries.
 func matchQueryCredential(line string, from, at int, out []Finding) ([]Finding, int) {
 	start, end := queryBounds(line, from, at)
-	// Shell commands can escape separators as \&. Keep scanning the
-	// same query so later parameters retain the path and question mark.
-	for strings.HasPrefix(line[end:], `\&`) {
-		end = urlEnd(line, end+2)
-	}
 	url, _, _ := strings.Cut(line[start:end], "#")
 	path, _, ok := strings.Cut(url, "?")
 	if !ok || !(strings.HasPrefix(path, "/") || strings.Contains(path, "://") || strings.Contains(path, `:\/\/`)) {
@@ -678,9 +678,9 @@ func hideSignatures(line string, start, end int, encodedOnly bool, out []Finding
 					out = append(out, Finding{Start: value, End: i})
 				}
 			}
-			// The separator can be &, &amp; or \u0026.
+			// The separator can be &, \&, &amp; or \u0026.
 			switch {
-			case encodedOnly && strings.HasPrefix(line[i:end], `\&`):
+			case strings.HasPrefix(line[i:end], `\&`):
 				i += 2
 			case strings.HasPrefix(line[i:end], "&amp;"):
 				i += len("&amp;")

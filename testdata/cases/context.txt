@@ -383,6 +383,10 @@ se=2027-01-01&amp;sig=«{{alnum 43}}%3D»&amp;sv=2022-11-02
 https://example.com/file?auth=basic\&X-Amz-Signature=«abc123xyz999»
 https://example.com/file?auth=basic&foo=)&X-Amz-Signature=«abc123xyz999»
 
+https://app.example/?sig=«K2kL%26z3zPq7Vc6SmX»\&expires=1234
+https://app.example/?expires=1234\&sig=«K2kL%26z3zPq7Vc6SmX»
+curl https://acct.blob.core.windows.net/c?si=policy\&sig=«K2kL%26z3zPq7Vc6SmX»\&sr=c\&sv=2022-11-02
+
 # query-credential
 curl https://app.example/?auth=basic\&auth=«K2kL%26z3zPq7Vc6SmX»\&page=1
 https://app.example/file;version=1?sig=«K2kL%26z3zPq7Vc6SmX»
