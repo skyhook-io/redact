@@ -355,7 +355,13 @@ func (cfg configuration) runText(in io.Reader, out io.Writer, mode outputMode) e
 			return err
 		}
 		fs := st.Find(lines)
-		slices.SortStableFunc(fs, func(a, b engine.Finding) int { return cmp.Compare(a.Start, b.Start) })
+		// Raw and decoded matches can report the same column and rule.
+		slices.SortFunc(fs, func(a, b engine.Finding) int {
+			return cmp.Or(cmp.Compare(a.Start, b.Start), strings.Compare(a.Rule, b.Rule))
+		})
+		fs = slices.CompactFunc(fs, func(a, b engine.Finding) bool {
+			return a.Start == b.Start && a.Rule == b.Rule
+		})
 		at := 0
 		for line := range strings.Lines(lines) {
 			for len(fs) > 0 && fs[0].Start < at+len(line) {

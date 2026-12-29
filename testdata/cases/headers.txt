@@ -131,3 +131,7 @@ Authorization: Bearer «{access-token»
 Authorization: Bearer «{token}suffix»
 Authorization: Bearer «{token»}-prod
 Authorization: Bearer «{token»}.prod
+
+# authorization-header
+level=error Authorization\u003a Bearer «{{jwt}}»
+Authorization\u003A Bearer {access_token}

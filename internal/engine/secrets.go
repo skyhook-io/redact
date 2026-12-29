@@ -165,8 +165,15 @@ func (m *secrets) contains(s string) bool {
 	if len(m.find(s, buf[:0], true)) != 0 {
 		return true
 	}
-	plain, cuts := uncolored(s)
-	return cuts != nil && len(m.find(plain, buf[:0], true)) != 0
+	plain, cuts, slashes := uncolored(s)
+	if cuts != nil && len(m.find(plain, buf[:0], true)) != 0 {
+		return true
+	}
+	if slashes {
+		decoded, changes := decodeDelimiters(plain)
+		return changes != nil && len(m.find(decoded, buf[:0], true)) != 0
+	}
+	return false
 }
 
 // Diagnostic protects metadata such as paths and user-supplied rule names.

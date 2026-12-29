@@ -39,6 +39,7 @@ func TestLines(t *testing.T) {
 		"colored key":   "\x1b[32m-----BEGIN RSA PRIVATE KEY-----\x1b[0m\n\x1b[32m" + body + "\x1b[0m\n-----END RSA PRIVATE KEY-----\nready",
 		"django":        "csrftoken\r\n\r\n\x1b[32mu'abcdef0123456789abcdef0123456789'\x1b[0m\r\nready",
 		"next line":     "config:\n  password:\n    hunter2xyz\nready",
+		"escaped block": "password: |\n  hunter2\\u0040db\n  hunter3xyz\nready",
 		"block":         "password: |\n  hunter2xyz\n  hunter3xyz\nready",
 		"list of names": "env:\n- name: DB_PASSWORD\n  value: hunter2xyz\n- name: PORT\n  value: \"80\"\nready",
 		"Secret":        "kind: Secret\ndata:\n  foo: aHVudGVyMnh5eg==\nready",

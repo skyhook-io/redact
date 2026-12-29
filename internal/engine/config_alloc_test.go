@@ -16,6 +16,9 @@ func TestCustomAllocs(t *testing.T) {
 
 func TestExampleAllocs(t *testing.T) {
 	for _, input := range []string{
+		`https:\/\/db\/shop`,
+		`path=C:\work\logs request=ok\u0026status=200`,
+		`password\\u003dhunter2`,
 		"const apiKey = process.env.TOKEN;",
 		"const token = await getToken();",
 		"apiKey: process.env.STRIPE_KEY!,",

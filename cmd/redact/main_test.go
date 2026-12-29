@@ -146,6 +146,15 @@ func TestRunLiveFlush(t *testing.T) {
 	}
 }
 
+func TestExplainEscapedDelimiters(t *testing.T) {
+	in := `password\u003dhunter2` + "\n" + `postgres://app:pass\u003dword@db/shop`
+	var out, errOut bytes.Buffer
+	code := run([]string{"--explain"}, strings.NewReader(in), &out, &errOut)
+	if code != 0 || out.String() != "1:15 named-value\n2:16 url-password\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+}
+
 func TestRunExplain(t *testing.T) {
 	aws := expandTest(t, "AKIA{{upper 16}}")
 	jwt := expandTest(t, "{{jwt}}")

@@ -83,3 +83,22 @@ http://proxy:internal/path@v2
 redis://:«1234/abc»@cache:6379/0
 redis://cache:${REDIS_PORT}/0?notify=ops@example.com
 redis://cache:<port>/0?notify=ops@example.com
+
+# url-password
+{"level":"error","msg":"a","msg":"b","url":"postgres://app:«hunter2-swordfish»\u0040db:5432/shop"}
+level=info url="postgres://app:«hunter2»\u0040db/shop"
+level=info url='postgres://app:«hunter2»\u0040db:5432/shop'
+level=info url=postgres://app:«hunter2»\u0040db/shop
+5" disk url="postgres://app:«hunter2»\u0040db/shop"
+postgres\u003a//app\u003A«hunter2»@db:5432/shop
+postgres:\u002f\u002Fapp:«hunter2»@db/shop
+https:\/\/app:«hunter2»\u0040db\/shop
+https:\u002f\/app:«hunter2»@db\/shop
+https:\/\u002Fapp:«hunter2»@db\/shop
+postgres://app:«pass\u003dword»@db:5432/shop
+postgres://app\u003a«p\u003dw»\u0040db:5432/shop
+postgres://app:{{esc}}[32m«hunter2»{{esc}}[0m\u0040db/shop
+postgres://app:hunter2\\u0040db:5432/shop
+https:\/\/example.org\/path
+https:\u002f\u002fexample.org/path?email=me\u0040example.org
+connect to db\u003a5432 as app\u0040example.org
