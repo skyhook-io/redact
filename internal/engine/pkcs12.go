@@ -10,20 +10,23 @@ import (
 // Check the PKCS#7 data OID and lengths without decoding the whole file.
 // This common form uses two length bytes for both sequences (RFC 7292 §4).
 func matchPKCS12(line string, from, at int, out []Finding) ([]Finding, int) {
-	const headerSize = 32
+	const headerSize = 40
 	if len(line)-at < headerSize || !startsAt(line, at) || at > 0 && (line[at-1] == '+' || line[at-1] == '/') {
 		return out, at + 1
 	}
-	var head [24]byte
+	var head [30]byte
 	n, err := base64.StdEncoding.Decode(head[:], []byte(line[at:at+headerSize]))
 	if err != nil || n != len(head) || head[0] != 0x30 || head[1] != 0x82 ||
 		string(head[4:9]) != "\x02\x01\x03\x30\x82" ||
-		string(head[11:23]) != "\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01\xa0" {
+		string(head[11:24]) != "\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01\xa0\x82" {
 		return out, at + 1
 	}
 	size := 4 + int(binary.BigEndian.Uint16(head[2:4]))
 	inner := int(binary.BigEndian.Uint16(head[9:11]))
-	if inner < 256 || inner+11 > size {
+	// ContentInfo contains the OID and a tagged OCTET STRING.
+	tagged := int(binary.BigEndian.Uint16(head[24:26]))
+	octets := int(binary.BigEndian.Uint16(head[28:30]))
+	if inner+11 > size || tagged+15 != inner || string(head[26:28]) != "\x04\x82" || octets < 256 || octets+4 != tagged {
 		return out, at + 1
 	}
 	run, end := scanBase64(line, at)
