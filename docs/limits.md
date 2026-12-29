@@ -8,7 +8,7 @@ What `redact` leaves readable although it may be a secret. Some of it is on purp
 
 ## Public examples and previews
 
-Redact can miss shortened tokens. For GitHub prefixes like `ghp_` and Stripe `sk_` or `rk_` live and test keys, it hides a preview with at least eight letters or digits after the prefix followed by three or more stars or bullets. It also hides a visible suffix. Shorter fragments, ellipses and other prefixes such as `github_pat_` can pass through. Use `--json` for bullets written as `\u2022`. With `--ids`, a preview has a different ID from the full token.
+Redact can miss shortened tokens. For GitHub prefixes like `ghp_` and Stripe `sk_` or `rk_` live and test keys, it hides a preview with at least eight letters or digits after the prefix followed by three or more stars or bullets. It hides an attached suffix too. Exactly three stars on each side of a full-length token count as Markdown emphasis, so a word after those stars stays readable. Shorter fragments, ellipses and other prefixes such as `github_pat_` can pass through. Use `--json` for bullets written as `\u2022`. With `--ids`, the ID depends on the exact bytes hidden.
 
 Redact leaves the [AWS documentation ID](https://docs.aws.amazon.com/cli/latest/userguide/welcome-examples.html) `AKIAIOSFODNN7EXAMPLE` readable on its own. A password field or an explicit rule can still mask it. To test your installation, use `DB_PASSWORD=hunter2`.
 
