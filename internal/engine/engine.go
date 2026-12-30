@@ -44,6 +44,7 @@ const (
 	opensItem           // the value of a flag, as the next item of a list
 	opensCSRF           // a CSRF token in a Django debug table
 	opensSession        // a session key in the same table
+	opensPassword       // password label outside a structured field
 	opensHeaders        // the values of an HTTP header, as a list
 )
 

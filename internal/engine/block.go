@@ -24,6 +24,7 @@ type block struct {
 	// inQuotes says that the name of a value on the next line is, as in JSON,
 	// and list that the values are between brackets.
 	inQuotes, list bool
+	password       passwordHint // fallback for a single unindented word after a password label
 
 	// column is that of the name of a pair, if other fields can be between it
 	// and the value, or -1.
@@ -54,7 +55,7 @@ type block struct {
 
 // start opens a block at line[at:], where a private key's header is.
 func (b *block) start(line string, kind opens, at int) {
-	if (kind == opensCSRF || kind == opensSession) && b.kind != opensNothing {
+	if (kind == opensCSRF || kind == opensSession || kind == opensPassword) && b.kind != opensNothing {
 		return // a lone label must not displace an active block
 	}
 	*b = block{pending: b.pending, kind: kind, left: 1, indent: -1, column: -1, manifest: b.manifest, inManifest: b.inManifest || b.kind == opensManifest, budget: b.budget}
@@ -103,6 +104,9 @@ func (b *block) start(line string, kind opens, at int) {
 		b.name.class, _ = classify(line[b.name.start:at])
 		b.inQuotes = at < len(line) && (line[at] == '"' || line[at] == '\'')
 		b.list = strings.HasSuffix(strings.TrimRight(line, " \t"), "[")
+	}
+	if kind == opensValue || kind == opensPassword {
+		b.password = passwordLabel(line, at)
 	}
 	if kind == opensItem {
 		b.indent = lineStart(line)
@@ -241,6 +245,14 @@ func (b *block) line(line string) (f Finding, skip bool) {
 		b.kind = opensNothing
 		return f, false
 	}
+	if b.kind == opensPassword {
+		if isBlank(content) && b.left > 0 {
+			b.left--
+			return f, false
+		}
+		b.kind = opensNothing
+		return b.password.value(content), false
+	}
 	if b.kind == opensValue {
 		if key, col, _ := manifestField(content); len(key) < 2 || col <= b.indent || content[lineStart(content)] == '-' || b.name.class != classStrong {
 			return b.value(content), false
@@ -364,8 +376,17 @@ func (b *block) line(line string) (f Finding, skip bool) {
 func (b *block) value(content string) (f Finding) {
 	start := lineStart(content)
 	if start == len(content) || content[start] == '#' {
+		// YAML can continue past comments and blank lines. A log label
+		// expires after one blank line or any intervening text.
+		if start == len(content) && b.left > 0 {
+			b.left--
+		} else {
+			b.password = noPassword
+		}
 		return f
 	}
+	hint := b.password
+	b.password = noPassword
 	b.kind = opensNothing
 	item := start >= b.indent && strings.HasPrefix(content[start:], "- ")
 	if item {
@@ -373,6 +394,9 @@ func (b *block) value(content string) (f Finding) {
 	}
 	v, after, ok := quoted(content, start)
 	if start <= b.indent && !(ok && b.inQuotes && start == b.indent) || start == len(content) {
+		if hint != noPassword && start == 0 {
+			return hint.value(content)
+		}
 		return f
 	}
 	if !ok {

@@ -132,8 +132,13 @@ func matchNamedValue(line string, from, at int, out []Finding) ([]Finding, int) 
 				outer = 0
 			}
 		}
-		if c >= classToken && (f == formColon || f == formField) && startsLine(line, outer) {
-			return append(out, Finding{Start: end, End: end, opens: opensValue}), next
+		if f == formColon || f == formField {
+			if c >= classToken && startsLine(line, outer) {
+				return append(out, Finding{Start: end, End: end, opens: opensValue}), next
+			}
+			if val == len(line) && passwordLabel(line, end) != noPassword {
+				return append(out, Finding{Start: end, End: end, opens: opensPassword}), next
+			}
 		}
 		return out, next
 	}
